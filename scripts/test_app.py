@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""Streamlit 界面冒烟测试（基于 AppTest）。
+
+用法：
+    python scripts/test_app.py
+
+覆盖内容：
+1. 应用首屏渲染：4 个页签、控制台 KPI 卡片与 3 张分布图表；
+2. 控制台快速诊断：输入故障现象、示例按钮触发、前 3 条匹配摘要展示；
+3. 引导联动：同步查询到「故障诊断」页并自动完成诊断；
+4. 原有页面回归：故障诊断页仍可正常出结果，知识库浏览筛选控件存在；
+5. 未匹配输入的提示行为。
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR))
+
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+from knowledge_base import load_knowledge_base  # noqa: E402
+
+EXPECTED_TABS = ["运维控制台", "故障诊断", "知识库浏览", "使用说明"]
+CONSOLE_QUERY = "能上内网不能上网，NAT可能有问题"
+
+failures: list[str] = []
+
+
+def check(condition: bool, description: str) -> None:
+    print(f"[{'通过' if condition else '失败'}] {description}")
+    if not condition:
+        failures.append(description)
+
+
+def markdown_text(at: AppTest) -> str:
+    return "\n".join(element.value for element in at.markdown)
+
+
+def find_button(at: AppTest, label: str):
+    matches = [button for button in at.button if button.label == label]
+    return matches[0] if matches else None
+
+
+def main() -> int:
+    kb = load_knowledge_base()
+    expected_case = kb.get_case("INET-01")
+    assert expected_case is not None
+
+    at = AppTest.from_file(str(PROJECT_DIR / "app.py"), default_timeout=120)
+    at.run()
+
+    # ---------- 1. 首屏渲染 ----------
+    check(not at.exception, "应用首屏渲染无异常")
+    check([tab.label for tab in at.tabs] == EXPECTED_TABS, "页签结构与顺序正确（含运维控制台）")
+
+    chart_count = len(at.get("vega_lite_chart"))
+    check(chart_count >= 4, f"控制台与浏览页图表渲染数量：{chart_count}（至少 4）")
+
+    metric_pairs = {(metric.label, metric.value) for metric in at.metric}
+    for label, value in [
+        ("案例总数", str(kb.case_count)),
+        ("故障分类", str(kb.category_count)),
+    ]:
+        check((label, value) in metric_pairs, f"控制台 KPI 卡片：{label} = {value}")
+
+    header_text = markdown_text(at)
+    for header in ["知识库态势", "分类分布", "严重程度分布", "发生频率分布", "快速诊断"]:
+        check(header in header_text, f"控制台区块渲染：{header}")
+
+    # ---------- 2. 控制台快速诊断（手动输入） ----------
+    at.text_input(key="console_query").set_value(CONSOLE_QUERY)
+    diagnose_button = find_button(at, "快速诊断")
+    check(diagnose_button is not None, "控制台存在“快速诊断”按钮")
+    diagnose_button.click()
+    at.run()
+
+    check(not at.exception, "控制台快速诊断执行无异常")
+    result_text = markdown_text(at)
+    check("INET-01" in result_text, "快速诊断 Top 结果命中 INET-01")
+    check("首要原因" in result_text and "首要解决方案" in result_text, "摘要包含首要原因与解决方案")
+    check(expected_case["causes"][0] in result_text, "摘要展示 INET-01 的首要原因内容")
+    check(expected_case["solutions"][0] in result_text, "摘要展示 INET-01 的首要解决方案内容")
+    check("相似度" in result_text, "摘要展示相似度")
+    check("查看完整排查与处置建议" in "\n".join(e.label for e in at.expander), "结果卡片提供完整案例展开入口")
+
+    # ---------- 3. 引导到完整诊断页 ----------
+    sync_button = at.button(key="console_sync")
+    sync_button.click()
+    at.run()
+
+    check(not at.exception, "同步到故障诊断页执行无异常")
+    success_text = "\n".join(element.value for element in at.success)
+    check("已同步本次查询" in success_text, "控制台显示同步成功提示")
+    check(
+        f"针对“{CONSOLE_QUERY}”匹配到" in success_text,
+        "故障诊断页已自动执行同一查询",
+    )
+    check("第 1 名" in markdown_text(at), "故障诊断页展示完整排序结果")
+
+    # ---------- 4. 控制台示例按钮 ----------
+    at.button(key="console_example_0").click()
+    at.run()
+
+    check(not at.exception, "控制台示例按钮执行无异常")
+    check(
+        "DHCP-01" in markdown_text(at),
+        "示例“电脑获取不到 IP”触发诊断并命中 DHCP-01",
+    )
+
+    # ---------- 5. 未匹配输入提示 ----------
+    at.text_input(key="console_query").set_value("今天午饭吃什么")
+    find_button(at, "快速诊断").click()
+    at.run()
+
+    check(not at.exception, "未匹配输入执行无异常")
+    warning_text = "\n".join(element.value for element in at.warning)
+    check("未匹配到相似案例" in warning_text, "未匹配输入给出明确提示")
+
+    # ---------- 6. 原有页面回归 ----------
+    at.text_area[0].set_value("打印机显示脱机，打印不了")
+    start_button = find_button(at, "开始诊断")
+    check(start_button is not None, "故障诊断页保留“开始诊断”按钮")
+    start_button.click()
+    at.run()
+
+    check(not at.exception, "故障诊断页执行无异常")
+    check("OFFICE-03" in markdown_text(at), "故障诊断页回归用例命中 OFFICE-03")
+
+    select_labels = [select.label for select in at.selectbox]
+    check("按分类筛选" in select_labels, "知识库浏览页保留分类筛选控件")
+    text_input_labels = [item.label for item in at.text_input]
+    check("关键词检索" in text_input_labels, "知识库浏览页保留关键词检索控件")
+
+    print()
+    if failures:
+        print(f"结果：{len(failures)} 项失败")
+        for item in failures:
+            print(f"  - {item}")
+        return 1
+    print("结果：界面冒烟测试全部通过")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

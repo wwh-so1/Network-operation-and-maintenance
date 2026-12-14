@@ -1,0 +1,17 @@
+# 本机虚拟环境（一键启动脚本自动创建，可删除重建）
+.venv/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 临时文件
+*.tmp
+*.bak
+*.log
+*~
+Thumbs.db
+.DS_Store
+
+# Streamlit 密钥（config.toml 主题配置需要保留）
+.streamlit/secrets.toml

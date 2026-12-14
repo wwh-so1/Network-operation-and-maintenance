@@ -1,0 +1,3 @@
+cd C:\Users\Administrator\PycharmProjects\pythonProject\network-troubleshooting-tool 5.0
+streamlit run main.py
+http://192.168.3.24:8501
