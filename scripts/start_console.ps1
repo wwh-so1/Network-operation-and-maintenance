@@ -15,6 +15,7 @@
 #     保证 Windows PowerShell 5.1 下中文注释与提示正常显示。
 # ============================================================
 
+# 端口参数：默认 8501；命令行执行「启动控制台.bat 8602」时由启动壳透传进来
 param(
     [string]$Port = "8501"
 )
@@ -43,6 +44,7 @@ try {
 } catch {
 }
 
+# 统一的错误出口：红色打印错误信息并以退出码 1 结束（启动壳据此 pause 保留窗口）
 function Show-Fail([string]$Message) {
     Write-Host ""
     Write-Host "[错误] $Message" -ForegroundColor Red
@@ -51,6 +53,7 @@ function Show-Fail([string]$Message) {
 }
 
 # ---------- 0. 校验端口参数 ----------
+# 仅接受 1~65535 的纯数字端口，其余一律报错退出
 if ($Port -notmatch "^\d{1,5}$" -or [int]$Port -lt 1 -or [int]$Port -gt 65535) {
     Show-Fail "端口参数无效：$Port`n       用法：双击直接运行使用默认端口 8501，或在命令行执行「启动控制台.bat 8602」指定端口。"
 }
@@ -67,8 +70,11 @@ if (-not (Test-Path -LiteralPath "requirements.txt")) {
 }
 
 # ---------- 1. 检测 Python ----------
+# 用候选解释器执行一行版本探测脚本：
+#   >= 3.10 输出 OK，< 3.10 输出 OLD，无法执行返回 $null
 function Test-PythonCandidate([string]$Exe, [string[]]$PreArgs) {
     try {
+        # & 调用外部命令，@PreArgs 展开前置参数（如 py 的 -3）
         $output = & $Exe @PreArgs -c "import sys; print('OK' if sys.version_info >= (3, 10) else 'OLD')" 2>$null
     } catch {
         return $null
@@ -82,6 +88,7 @@ function Test-PythonCandidate([string]$Exe, [string[]]$PreArgs) {
     return $null
 }
 
+# 候选顺序：优先 Windows 的 py 启动器（-3 选最新 Python 3），其次 PATH 中的 python
 $candidates = @(
     @{ Exe = "py"; Args = @("-3") },
     @{ Exe = "python"; Args = @() }
@@ -118,17 +125,18 @@ if (-not $pythonExe) {
     exit 1
 }
 
-$versionOutput = & $pythonExe @pythonArgs --version 2>$null
+$versionOutput = & $pythonExe @pythonArgs --version 2>$null   # 取版本号用于界面提示
 $versionText = ($versionOutput | Out-String).Trim()
 Write-Host "[环境] 已检测到 $versionText"
 
 # ---------- 2. 创建或复用虚拟环境 ----------
-$VenvDir = Join-Path $ProjectDir ".venv"
-$VenvPython = Join-Path $VenvDir "Scripts\python.exe"
-$DepsFlag = Join-Path $VenvDir ".deps_ready"
+$VenvDir = Join-Path $ProjectDir ".venv"                    # 虚拟环境目录（已入 .gitignore）
+$VenvPython = Join-Path $VenvDir "Scripts\python.exe"       # 虚拟环境内的解释器
+$DepsFlag = Join-Path $VenvDir ".deps_ready"                # 依赖就绪标记文件，存 requirements.txt 的哈希
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     Write-Host "[环境] 首次运行，正在创建虚拟环境 .venv …"
+    # python -m venv：在项目根目录创建 .venv 虚拟环境
     & $pythonExe @pythonArgs -m venv $VenvDir
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $VenvPython)) {
         Write-Host "[错误] 虚拟环境创建失败。请确认 Python 安装完整（包含 venv 与 pip 组件）。" -ForegroundColor Red
@@ -139,10 +147,12 @@ if (-not (Test-Path -LiteralPath $VenvPython)) {
 
 # ---------- 3. 安装依赖（首次或依赖变化时） ----------
 $RequirementsPath = Join-Path $ProjectDir "requirements.txt"
+# 计算 requirements.txt 的 MD5 指纹，与上次安装记录比对，决定是否重装
 $RequirementsHash = (Get-FileHash -LiteralPath $RequirementsPath -Algorithm MD5).Hash
 $NeedInstall = $true
 
 if (Test-Path -LiteralPath $DepsFlag) {
+    # 读取上次安装成功时记录的哈希（文件损坏按“无记录”处理）
     $savedHash = ""
     try {
         $savedHash = (Get-Content -LiteralPath $DepsFlag -Raw -ErrorAction Stop).Trim()
@@ -150,13 +160,14 @@ if (Test-Path -LiteralPath $DepsFlag) {
         $savedHash = ""
     }
 
+    # 导入四个核心依赖验证环境完整性（用户可能手动删过包）
     & $VenvPython -c "import streamlit,pandas,sklearn,altair" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[环境] 检测到依赖不完整，将重新安装。"
     } elseif ($savedHash -ne $RequirementsHash) {
         Write-Host "[环境] requirements.txt 已更新，将重新安装依赖。"
     } else {
-        $NeedInstall = $false
+        $NeedInstall = $false   # 标记存在、导入正常、哈希一致：跳过安装
     }
 }
 
@@ -166,6 +177,7 @@ if ($NeedInstall) {
     # 升级 pip（失败不阻断，后续安装会给出明确结果）
     & $VenvPython -m pip install --upgrade pip --disable-pip-version-check 2>$null | Out-Null
 
+    # pip install -r：按 requirements.txt 安装全部依赖到 .venv
     & $VenvPython -m pip install -r $RequirementsPath --disable-pip-version-check
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
@@ -175,6 +187,7 @@ if ($NeedInstall) {
         exit 1
     }
 
+    # 安装后再次导入验证，防止“pip 成功但包不完整”的假阳性
     & $VenvPython -c "import streamlit,pandas,sklearn,altair" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
@@ -182,6 +195,7 @@ if ($NeedInstall) {
         exit 1
     }
 
+    # 记录本次 requirements.txt 的哈希，下次运行据此跳过安装
     Set-Content -LiteralPath $DepsFlag -Value $RequirementsHash -Encoding ASCII -NoNewline
     Write-Host "[依赖] 依赖安装完成。"
 } else {
@@ -195,8 +209,13 @@ Write-Host "[地址] http://localhost:$PortNumber"
 Write-Host "[提示] 关闭本窗口或按 Ctrl+C 可停止服务。"
 Write-Host ""
 
+# 用 .venv 内的解释器启动 Streamlit（前台运行，本窗口即控制台）：
+#   --server.port             监听端口（默认 8501，可由参数指定）
+#   --server.headless false   启动后自动打开系统默认浏览器
+#   --browser.gatherUsageStats false  关闭 Streamlit 匿名统计上报
+#   --server.showEmailPrompt false    不弹出“输入邮箱订阅”提示（否则阻塞无人值守启动）
 & $VenvPython -m streamlit run (Join-Path $ProjectDir "app.py") --server.port $PortNumber --server.headless false --browser.gatherUsageStats false --server.showEmailPrompt false
-$exitCode = $LASTEXITCODE
+$exitCode = $LASTEXITCODE   # 用户关闭窗口/Ctrl+C 或异常退出后返回
 
 if ($exitCode -ne 0) {
     Write-Host ""
