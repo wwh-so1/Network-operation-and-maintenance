@@ -18,38 +18,47 @@ import sys
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+# 把项目根目录加入搜索路径，以便 AppTest 加载 app.py 并导入 knowledge_base
 sys.path.insert(0, str(PROJECT_DIR))
 
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from knowledge_base import load_knowledge_base  # noqa: E402
 
+# 期望的页签结构与顺序（与 app.py 中 st.tabs 定义一致）
 EXPECTED_TABS = ["运维控制台", "故障诊断", "知识库浏览", "使用说明"]
+# 控制台快速诊断的测试查询：刻意不加空格，模拟真实口语输入，应命中 INET-01
 CONSOLE_QUERY = "能上内网不能上网，NAT可能有问题"
 
+# 收集所有失败项，跑完统一汇总（而非首个失败即中止）
 failures: list[str] = []
 
 
 def check(condition: bool, description: str) -> None:
+    """断言包装：打印单项结果，失败时记入 failures。"""
     print(f"[{'通过' if condition else '失败'}] {description}")
     if not condition:
         failures.append(description)
 
 
 def markdown_text(at: AppTest) -> str:
+    """把页面上全部 st.markdown 元素拼成一段文本，便于做包含性断言。"""
     return "\n".join(element.value for element in at.markdown)
 
 
 def find_button(at: AppTest, label: str):
+    """按可见文字查找按钮（同一页面可能存在多个按钮），找不到返回 None。"""
     matches = [button for button in at.button if button.label == label]
     return matches[0] if matches else None
 
 
 def main() -> int:
+    # 先加载知识库拿到预期案例内容，供后文断言摘要文本使用
     kb = load_knowledge_base()
     expected_case = kb.get_case("INET-01")
     assert expected_case is not None
 
+    # 以无浏览器方式加载并运行整个 app.py（default_timeout 覆盖首次 TF-IDF 构建耗时）
     at = AppTest.from_file(str(PROJECT_DIR / "app.py"), default_timeout=120)
     at.run()
 
@@ -72,6 +81,7 @@ def main() -> int:
         check(header in header_text, f"控制台区块渲染：{header}")
 
     # ---------- 2. 控制台快速诊断（手动输入） ----------
+    # 模拟用户在控制台输入框填入查询并点击“快速诊断”按钮
     at.text_input(key="console_query").set_value(CONSOLE_QUERY)
     diagnose_button = find_button(at, "快速诊断")
     check(diagnose_button is not None, "控制台存在“快速诊断”按钮")
@@ -88,6 +98,7 @@ def main() -> int:
     check("查看完整排查与处置建议" in "\n".join(e.label for e in at.expander), "结果卡片提供完整案例展开入口")
 
     # ---------- 3. 引导到完整诊断页 ----------
+    # 点击“在「故障诊断」页查看更多结果”：查询应带入诊断页并自动执行
     sync_button = at.button(key="console_sync")
     sync_button.click()
     at.run()
@@ -102,6 +113,7 @@ def main() -> int:
     check("第 1 名" in markdown_text(at), "故障诊断页展示完整排序结果")
 
     # ---------- 4. 控制台示例按钮 ----------
+    # 示例按钮应把预置查询填入输入框并自动触发诊断
     at.button(key="console_example_0").click()
     at.run()
 
@@ -112,6 +124,7 @@ def main() -> int:
     )
 
     # ---------- 5. 未匹配输入提示 ----------
+    # 与网络运维无关的输入应显示 warning 提示而非报错或空结果
     at.text_input(key="console_query").set_value("今天午饭吃什么")
     find_button(at, "快速诊断").click()
     at.run()
@@ -121,6 +134,7 @@ def main() -> int:
     check("未匹配到相似案例" in warning_text, "未匹配输入给出明确提示")
 
     # ---------- 6. 原有页面回归 ----------
+    # 故障诊断页：text_area 输入 + “开始诊断”按钮仍按原逻辑工作
     at.text_area[0].set_value("打印机显示脱机，打印不了")
     start_button = find_button(at, "开始诊断")
     check(start_button is not None, "故障诊断页保留“开始诊断”按钮")

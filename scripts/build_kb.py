@@ -23,6 +23,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SCRIPT_DIR.parent
+# 把 scripts 目录加入模块搜索路径，以便直接 import 同目录下的 kb_* 数据模块
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import kb_categories  # noqa: E402
@@ -34,14 +35,18 @@ DATA_DIR = PROJECT_DIR / "data"
 JSON_PATH = DATA_DIR / "fault_knowledge_base.json"
 CSV_PATH = DATA_DIR / "fault_knowledge_base.csv"
 
+# 每条案例必须包含的字段，缺任何一个即校验失败
 REQUIRED_FIELDS = [
     "id", "category", "title", "phenomenon", "symptoms", "causes",
     "troubleshooting", "solutions", "commands", "severity", "frequency", "tags",
 ]
+# 必须为“非空字符串列表”的字段（commands 允许为空列表，但元素不能是空串）
 LIST_FIELDS = ["symptoms", "causes", "troubleshooting", "solutions", "commands", "tags"]
+# 严重程度与发生频率仅允许三个枚举值
 SEVERITY_VALUES = {"高", "中", "低"}
 FREQUENCY_VALUES = {"高", "中", "低"}
 
+# CSV 中文表头；多值字段合并为一格，以“；”分隔（见 build() 中的写入逻辑）
 CSV_HEADERS = [
     "编号", "分类", "分类名称", "故障标题", "故障现象", "常见描述",
     "可能原因", "排查思路", "解决方案", "相关命令", "严重程度", "发生频率", "标签",
@@ -50,7 +55,10 @@ CSV_HEADERS = [
 
 def validate(categories, cases):
     """校验知识库结构与内容完整性，发现问题抛出 ValueError。"""
+    # 一次性收集全部问题再统一报错，避免“改一处跑一次”
     errors = []
+
+    # 分类定义：id 全局唯一，五个字段齐全且 focus 为非空列表
     category_ids = [c["id"] for c in categories]
     if len(category_ids) != len(set(category_ids)):
         errors.append("分类 id 存在重复")
@@ -62,6 +70,7 @@ def validate(categories, cases):
         if not isinstance(category.get("focus"), list) or not category.get("focus"):
             errors.append(f"分类 {category.get('id', '?')} 的 focus 必须为非空列表")
 
+    # 案例逐条校验：必填字段、编号唯一、分类引用、文本非空、列表合法、枚举取值
     seen_ids = set()
     for index, case in enumerate(cases, start=1):
         label = case.get("id") or f"第 {index} 条"
@@ -90,10 +99,12 @@ def validate(categories, cases):
 
 
 def build():
+    # 汇总分类定义与三批案例，先整体校验再生成文件（校验失败不落盘）
     categories = kb_categories.CATEGORIES
     cases = kb_part1.CASES + kb_part2.CASES + kb_part3.CASES
     validate(categories, cases)
 
+    # JSON 结构：metadata（版本、统计与字段说明）+ categories + faults
     payload = {
         "metadata": {
             "name": "企业组网故障知识库",
@@ -123,11 +134,14 @@ def build():
         "faults": cases,
     }
 
+    # 写 JSON 主数据：ensure_ascii=False 保留中文原文，缩进 2 格便于人工比对
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with JSON_PATH.open("w", encoding="utf-8") as handle:
         json.dump(payload, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
 
+    # 写 CSV 等价导出：utf-8-sig 带 BOM，Excel 双击打开不乱码；
+    # 列表字段用“；”拼接为一格，并额外补充“分类名称”列方便阅读
     category_name = {c["id"]: c["name"] for c in categories}
     with CSV_PATH.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
@@ -149,6 +163,7 @@ def build():
                 "；".join(case["tags"]),
             ])
 
+    # 构建结果摘要：总数 + 按分类统计案例数
     print(f"知识库构建完成：{len(cases)} 个案例，{len(categories)} 个分类")
     print(f"  JSON: {JSON_PATH}")
     print(f"  CSV : {CSV_PATH}")

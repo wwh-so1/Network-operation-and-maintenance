@@ -17,12 +17,14 @@ import sys
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+# 把项目根目录加入搜索路径，以便导入 diagnosis / knowledge_base 模块
 sys.path.insert(0, str(PROJECT_DIR))
 
 from diagnosis import DiagnosisEngine, DEFAULT_MIN_SCORE  # noqa: E402
 from knowledge_base import REQUIRED_CASE_FIELDS, load_knowledge_base  # noqa: E402
 
-# (查询描述, 期望 Top1 案例编号)
+# 严格用例：(查询描述, 期望 Top1 案例编号)，要求期望案例排在第 1 位，
+# 覆盖 15 个分类最典型的故障描述；查询刻意不加空格，模拟真实口语输入
 STRICT_CASES = [
     ("电脑获取不到IP，显示169.254开头的地址", "DHCP-01"),
     ("整个部门同一个VLAN都上不了网，网关也ping不通", "VLAN-01"),
@@ -41,7 +43,8 @@ STRICT_CASES = [
     ("局域网内ARP欺骗，部分用户断网", "ARP-01"),
 ]
 
-# (查询描述, 可接受的 Top3 案例编号集合)
+# 宽容用例：(查询描述, 可接受案例编号集合)，期望案例出现在前 3 名即算通过，
+# 覆盖无线信号弱、丢包、视频会议卡顿等边界模糊的口语场景
 FLEX_CASES = [
     ("无线信号只有一格，上网很慢", {"WLAN-01", "WLAN-04"}),
     ("WiFi连上了但是上不了网", {"WLAN-02", "INET-01"}),
@@ -50,6 +53,7 @@ FLEX_CASES = [
     ("跨交换机同一VLAN不通，trunk可能有问题", {"VLAN-02"}),
 ]
 
+# 无关与边界输入：闲聊、空串、空白、单字符，均应返回 0 条结果
 NO_MATCH_CASES = ["今天午饭吃什么", "", "   ", "a"]
 
 
@@ -64,6 +68,7 @@ def check_schema(kb) -> None:
 
 
 def run() -> int:
+    # 加载知识库并做结构校验，随后构建诊断引擎（TF-IDF 向量化在此完成）
     kb = load_knowledge_base()
     check_schema(kb)
     engine = DiagnosisEngine(kb)
@@ -81,6 +86,7 @@ def run() -> int:
     print("== 严格用例（要求 Top1 命中） ==")
     for query, expected in STRICT_CASES:
         total += 1
+        # 取前 3 名：第 1 名必须等于期望编号，其余仅用于失败时人工分析
         hits = engine.diagnose(query, top_k=3)
         top1 = hits[0].case["id"] if hits else "无结果"
         ok = top1 == expected
@@ -100,6 +106,7 @@ def run() -> int:
         total += 1
         hits = engine.diagnose(query, top_k=3)
         ids = [hit.case["id"] for hit in hits]
+        # 前 3 名与可接受集合有交集即通过
         ok = bool(set(ids) & expected_set)
         mark = "通过" if ok else "失败"
         print(f"[{mark}] {query}")
@@ -111,6 +118,7 @@ def run() -> int:
     print("== 无关与边界输入 ==")
     for query in NO_MATCH_CASES:
         total += 1
+        # 低于默认阈值的无关输入应被全部过滤，返回空列表
         hits = engine.diagnose(query, top_k=5)
         ok = len(hits) == 0
         mark = "通过" if ok else "失败"
@@ -118,7 +126,7 @@ def run() -> int:
         if not ok:
             failures += 1
 
-    # 关闭模糊匹配后仍能给出合理结果
+    # 参数边界一：关闭模糊匹配（仅 TF-IDF + 关键词）后仍能给出合理结果
     total += 1
     hits = engine.diagnose("DHCP地址池耗尽，新终端拿不到IP", top_k=3, use_fuzzy=False)
     top1 = hits[0].case["id"] if hits else "无结果"
@@ -127,7 +135,7 @@ def run() -> int:
     if not ok:
         failures += 1
 
-    # 阈值过高时应过滤为空
+    # 参数边界二：综合相似度阈值调到 0.99 时，弱相关查询应被全部过滤
     total += 1
     hits = engine.diagnose("网络有点慢", top_k=5, min_score=0.99)
     ok = len(hits) == 0

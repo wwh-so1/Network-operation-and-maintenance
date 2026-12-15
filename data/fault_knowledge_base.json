@@ -2,7 +2,7 @@
   "metadata": {
     "name": "企业组网故障知识库",
     "version": "1.0.0",
-    "updated": "2026-12-14",
+    "updated": "2026-12-15",
     "case_count": 68,
     "category_count": 15,
     "description": "面向企业组网与运维场景的结构化故障知识库，覆盖终端接入、VLAN、STP、ARP、DHCP、DNS、路由、无线、防火墙与VPN、链路质量、出口、设备、服务器、办公终端与安全运维等常见故障类型。",

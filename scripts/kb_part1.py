@@ -1,5 +1,16 @@
 # -*- coding: utf-8 -*-
-"""知识库案例（第一批）：终端接入、VLAN、STP、ARP、DHCP。"""
+"""知识库案例（第一批）：终端接入、VLAN、STP、ARP、DHCP。
+
+每条案例是一个字典，字段与 build_kb.py 的 REQUIRED_FIELDS 一致：
+    id（分类代码-序号）/ category（分类 id，见 kb_categories.py）/ title /
+    phenomenon（故障现象）/ symptoms（用户常见描述）/ causes（可能原因）/
+    troubleshooting（排查步骤，有序）/ solutions（解决方案）/
+    commands（相关命令）/ severity、frequency（高/中/低）/ tags（检索标签）
+
+案例按分类分组，组间以「# ---- 分类名 ----」注释分隔。
+修改后需执行 python scripts/build_kb.py 重建 JSON/CSV，
+再执行 python scripts/build_manual.py 重新生成手册。
+"""
 
 CASES = [
     # ---------------- 终端接入与IP配置 ----------------

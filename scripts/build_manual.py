@@ -25,6 +25,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 JSON_PATH = PROJECT_DIR / "data" / "fault_knowledge_base.json"
 MD_PATH = PROJECT_DIR / "docs" / "企业组网案例故障排除手册.md"
 
+# 固定章节「一、排障方法论」：内容与具体案例无关，原样嵌入每份手册
 METHODOLOGY = """## 一、排障方法论
 
 网络故障排查强调“先恢复业务、再定位根因”，在时间压力下可先执行回滚、切换备用链路等止损操作，随后再按下列方法系统定位。
@@ -62,6 +63,7 @@ METHODOLOGY = """## 一、排障方法论
 
 
 def load_payload() -> dict:
+    """读取 build_kb.py 生成的知识库 JSON，缺失或结构异常时直接报错退出。"""
     if not JSON_PATH.exists():
         raise SystemExit(
             f"知识库文件不存在：{JSON_PATH}\n请先运行 python scripts/build_kb.py 生成知识库。"
@@ -74,12 +76,16 @@ def load_payload() -> dict:
 
 
 def md_escape(text: str) -> str:
+    """转义单元格文本中的竖线，避免破坏 Markdown 表格结构。"""
     return str(text).replace("|", "\\|").strip()
 
 
 def render_case(case: dict, category_name: str, lines: list) -> None:
+    """把单个案例渲染为手册中的四级小节，追加到 lines。"""
+    # 案例标题：#### 编号　标题
     lines.append(f"#### {case['id']}　{case['title']}")
     lines.append("")
+    # 元信息行：分类｜严重程度｜发生频率｜标签
     tags = "、".join(case.get("tags", [])) or "无"
     lines.append(
         f"- 所属分类：{category_name}　｜　严重程度：{case['severity']}　｜　"
@@ -87,6 +93,7 @@ def render_case(case: dict, category_name: str, lines: list) -> None:
     )
     lines.append("")
 
+    # 故障表现：现象描述 + 用户常见描述（口语化说法）
     lines.append("**故障表现**")
     lines.append("")
     lines.append(case["phenomenon"])
@@ -96,24 +103,28 @@ def render_case(case: dict, category_name: str, lines: list) -> None:
         lines.append(f"常见描述：{'；'.join(symptoms)}。")
     lines.append("")
 
+    # 排查思路：有序步骤列表
     lines.append("**排查思路**")
     lines.append("")
     for index, step in enumerate(case.get("troubleshooting", []), start=1):
         lines.append(f"{index}. {step}")
     lines.append("")
 
+    # 可能原因：无序列表
     lines.append("**可能原因**")
     lines.append("")
     for cause in case.get("causes", []):
         lines.append(f"- {cause}")
     lines.append("")
 
+    # 解决方案：有序列表
     lines.append("**解决方案**")
     lines.append("")
     for index, solution in enumerate(case.get("solutions", []), start=1):
         lines.append(f"{index}. {solution}")
     lines.append("")
 
+    # 相关命令：代码块（案例无命令时整段省略）
     commands = case.get("commands", [])
     if commands:
         lines.append("**相关命令**")
@@ -122,11 +133,13 @@ def render_case(case: dict, category_name: str, lines: list) -> None:
         lines.extend(commands)
         lines.append("```")
         lines.append("")
+    # 案例之间的水平分隔线
     lines.append("---")
     lines.append("")
 
 
 def build_glossary() -> str:
+    """附录 C 术语表：固定条目，渲染为两列 Markdown 表格。"""
     entries = [
         ("VLAN", "虚拟局域网，在二层隔离广播域，不同 VLAN 需经三层网关互通。"),
         ("Trunk", "承载多个 VLAN 的干道链路，需两端允许列表与 Native VLAN 一致。"),
@@ -163,6 +176,7 @@ def build_glossary() -> str:
 
 
 def build_manual(payload: dict) -> str:
+    """按固定章节顺序渲染整份手册，返回完整 Markdown 文本。"""
     metadata = payload.get("metadata", {})
     categories = payload["categories"]
     faults = payload["faults"]
@@ -170,6 +184,7 @@ def build_manual(payload: dict) -> str:
     updated = metadata.get("updated", date.today().isoformat())
 
     lines: list[str] = []
+    # 手册头部：标题、版本与统计信息、"自动生成勿手改"声明
     lines.append("# 企业组网案例故障排除手册")
     lines.append("")
     lines.append("> 网络运维工具手册 · 智能网络故障诊断系统 配套文档")
@@ -181,6 +196,7 @@ def build_manual(payload: dict) -> str:
     lines.append(">")
     lines.append("> 本文档由 scripts/build_manual.py 根据 data/fault_knowledge_base.json 自动生成，请勿手工编辑。")
     lines.append("")
+    # 前言与目录（目录中的分类清单按知识库顺序动态生成）
     lines.append("## 前言")
     lines.append("")
     lines.append(
@@ -208,8 +224,10 @@ def build_manual(payload: dict) -> str:
     lines.append("- 附录 D 知识库维护与工具联动")
     lines.append("")
 
+    # 第一章：排障方法论（固定内容）
     lines.append(METHODOLOGY)
 
+    # 第二章：分类速览表，案例数按分类实时统计
     lines.append("## 二、故障分类速览")
     lines.append("")
     lines.append("| 分类 | 代码 | 案例数 | 排查重点 |")
@@ -223,6 +241,7 @@ def build_manual(payload: dict) -> str:
         )
     lines.append("")
 
+    # 第三章：案例详解，每个分类一节（导语 + 排查重点 + 案例小节）
     lines.append("## 三、案例详解")
     lines.append("")
     for index, category in enumerate(categories, start=1):
@@ -267,7 +286,7 @@ def build_manual(payload: dict) -> str:
             lines.append(f"- `{command}` —— 见案例 {case_id} {title}")
         lines.append("")
 
-    # 附录 B：字段说明
+    # 附录 B：字段说明（取自知识库 metadata 的 fields 定义，与 JSON 保持一致）
     lines.append("## 附录 B 知识库字段说明")
     lines.append("")
     fields = metadata.get("fields", {})
@@ -283,8 +302,10 @@ def build_manual(payload: dict) -> str:
     )
     lines.append("")
 
+    # 附录 C：术语表
     lines.append(build_glossary())
 
+    # 附录 D：知识库维护流程与工具联动说明（固定内容）
     lines.append("## 附录 D 知识库维护与工具联动")
     lines.append("")
     lines.append("### D.1 数据文件")
@@ -317,6 +338,7 @@ def build_manual(payload: dict) -> str:
 
 
 def main() -> int:
+    # 主流程：读知识库 JSON → 渲染 Markdown → 写入 docs/ 并打印统计
     payload = load_payload()
     content = build_manual(payload)
     MD_PATH.parent.mkdir(parents=True, exist_ok=True)
