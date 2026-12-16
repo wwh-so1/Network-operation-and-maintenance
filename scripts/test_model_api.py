@@ -1,0 +1,282 @@
+# -*- coding: utf-8 -*-
+"""大模型适配层测试，不访问外部网络。"""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR))
+
+from model_api import (  # noqa: E402
+    ModelAPIError,
+    ModelClient,
+    ModelConfig,
+    ModelConfigurationError,
+    build_assistant_messages,
+    build_retrieval_query,
+    load_model_config,
+)
+
+
+class LocalModelHandler(BaseHTTPRequestHandler):
+    """模拟兼容 Chat Completions 协议的本地服务。"""
+
+    def do_POST(self) -> None:  # noqa: N802
+        length = int(self.headers.get("Content-Length", "0"))
+        self.server.requests.append(
+            {
+                "headers": dict(self.headers),
+                "body": json.loads(self.rfile.read(length).decode("utf-8")),
+            }
+        )
+        body = self.server.response_raw
+        if body is None:
+            body = json.dumps(self.server.response_payload).encode("utf-8")
+        self.send_response(self.server.response_status)
+        self.send_header("Content-Type", self.server.response_content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args) -> None:
+        return
+
+
+class ModelConfigTests(unittest.TestCase):
+    def test_environment_overrides_secrets_and_key_is_optional(self) -> None:
+        config = load_model_config(
+            {
+                "LLM_API_URL": "https://env.example/v1/chat/completions",
+                "LLM_MODEL": "env-model",
+            },
+            {
+                "llm": {
+                    "api_url": "https://secret.example/v1/chat/completions",
+                    "model": "secret-model",
+                    "api_key": "secret-key",
+                }
+            },
+        )
+        self.assertEqual(config.model, "env-model")
+        self.assertEqual(config.service_host, "env.example")
+        self.assertTrue(config.is_ready)
+        self.assertEqual(config.max_requests_per_hour, 20)
+
+        no_key = load_model_config(
+            {
+                "LLM_API_URL": "http://127.0.0.1:11434/v1/chat/completions",
+                "LLM_MODEL": "local",
+                "LLM_MAX_REQUESTS_PER_HOUR": "0",
+            }
+        )
+        self.assertTrue(no_key.is_ready)
+        self.assertEqual(no_key.api_key, "")
+        self.assertEqual(no_key.max_requests_per_hour, 0)
+
+    def test_secret_names_and_repr_do_not_expose_key(self) -> None:
+        config = load_model_config(
+            {},
+            {
+                "llm": {
+                    "api_url": "https://model.example/v1/chat/completions",
+                    "model": "demo",
+                    "api_key": "do-not-print",
+                }
+            },
+        )
+        self.assertEqual(config.model, "demo")
+        self.assertNotIn("do-not-print", repr(config))
+
+    def test_incomplete_or_invalid_configuration(self) -> None:
+        config = load_model_config({"LLM_MODEL": "demo"}, {})
+        self.assertFalse(config.is_ready)
+        self.assertEqual(config.missing_fields, ["LLM_API_URL"])
+        with self.assertRaises(ModelConfigurationError):
+            load_model_config({"LLM_API_URL": "file:///tmp/model", "LLM_MODEL": "demo"}, {})
+        with self.assertRaises(ModelConfigurationError) as caught:
+            load_model_config(
+                {
+                    "LLM_API_URL": "http://model.example/v1/chat/completions",
+                    "LLM_MODEL": "demo",
+                },
+                {},
+            )
+        self.assertIn("必须使用 HTTPS", str(caught.exception))
+        allowed = load_model_config(
+            {
+                "LLM_API_URL": "http://10.0.0.8/v1/chat/completions",
+                "LLM_MODEL": "demo",
+                "LLM_ALLOW_INSECURE_HTTP": "true",
+            },
+            {},
+        )
+        self.assertTrue(allowed.allow_insecure_http)
+        with self.assertRaises(ModelConfigurationError):
+            load_model_config(
+                {
+                    "LLM_API_URL": "https://model.example/v1/chat/completions",
+                    "LLM_MODEL": "demo",
+                    "LLM_MAX_TOKENS": "999999",
+                },
+                {},
+            )
+
+
+class ModelClientTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), LocalModelHandler)
+        cls.server.requests = []
+        cls.server.response_payload = {}
+        cls.server.response_status = 200
+        cls.server.response_raw = None
+        cls.server.response_content_type = "application/json"
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.api_url = f"http://127.0.0.1:{cls.server.server_port}/v1/chat/completions"
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+
+    def setUp(self) -> None:
+        self.server.requests.clear()
+        self.server.response_status = 200
+        self.server.response_raw = None
+        self.server.response_content_type = "application/json"
+        self.server.response_payload = {
+            "choices": [{"message": {"role": "assistant", "content": "先核对网关地址。"}}]
+        }
+        self.config = ModelConfig(
+            api_url=self.api_url,
+            model="demo-model",
+            api_key="test-key",
+            timeout_seconds=5,
+            max_tokens=321,
+            temperature=0.1,
+        )
+
+    def test_request_shape_authentication_and_reply(self) -> None:
+        reply = ModelClient(self.config).complete(
+            [{"role": "user", "content": "网关不通怎么排查？"}]
+        )
+        self.assertEqual(reply, "先核对网关地址。")
+        request = self.server.requests[0]
+        self.assertEqual(request["headers"]["Authorization"], "Bearer test-key")
+        self.assertEqual(request["body"]["model"], "demo-model")
+        self.assertEqual(request["body"]["max_tokens"], 321)
+        self.assertTrue(request["body"]["stream"])
+        self.assertEqual(request["body"]["messages"][0]["role"], "user")
+
+    def test_http_error_is_concise_and_does_not_echo_key(self) -> None:
+        self.server.response_status = 401
+        self.server.response_payload = {
+            "error": {"message": "认证失败\n请检查凭据"}
+        }
+        with self.assertRaises(ModelAPIError) as caught:
+            ModelClient(self.config).complete([{"role": "user", "content": "测试"}])
+        message = str(caught.exception)
+        self.assertIn("HTTP 401", message)
+        self.assertIn("认证失败 请检查凭据", message)
+        self.assertNotIn("test-key", message)
+
+    def test_invalid_json_and_empty_reply_are_rejected(self) -> None:
+        self.server.response_payload = {"choices": []}
+        with self.assertRaises(ModelAPIError):
+            ModelClient(self.config).complete([{"role": "user", "content": "测试"}])
+        with self.assertRaises(ValueError):
+            ModelClient(self.config).complete([])
+
+    def test_sse_chunks_are_streamed_and_usage_is_captured(self) -> None:
+        events = [
+            {"choices": [{"delta": {"role": "assistant"}}]},
+            {"choices": [{"delta": {"content": "先核对"}}]},
+            {
+                "choices": [{"delta": {"content": "网关地址。"}}],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17},
+            },
+        ]
+        text = "".join(
+            "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+            for event in events
+        ) + "data: [DONE]\n\n"
+        self.server.response_content_type = "text/event-stream; charset=utf-8"
+        self.server.response_raw = text.encode("utf-8")
+        client = ModelClient(self.config)
+        with self.assertLogs("model_api", level="INFO") as logs:
+            chunks = list(client.stream([{"role": "user", "content": "怎么查？"}]))
+        self.assertEqual(chunks, ["先核对", "网关地址。"])
+        self.assertEqual(client.last_usage["total_tokens"], 17)
+        self.assertIn("status=ok", "\n".join(logs.output))
+        self.assertNotIn("怎么查", "\n".join(logs.output))
+
+
+class AssistantMessagesTests(unittest.TestCase):
+    def test_retrieval_is_limited_to_three_trimmed_cases(self) -> None:
+        hits = [
+            SimpleNamespace(
+                case={
+                    "id": f"T-{index:02d}",
+                    "title": f"案例 {index}",
+                    "phenomenon": "现象" * 2_000,
+                    "causes": ["原因"],
+                    "troubleshooting": ["步骤一", "步骤二"],
+                    "solutions": ["方案"],
+                    "commands": ["display ip routing-table"],
+                }
+            )
+            for index in range(1, 5)
+        ]
+        messages = build_assistant_messages("怎么排查？", hits)
+        context = messages[0]["content"]
+        self.assertIn("[T-01]", context)
+        self.assertIn("[T-03]", context)
+        self.assertNotIn("[T-04]", context)
+        self.assertEqual(messages[-1], {"role": "user", "content": "怎么排查？"})
+        self.assertLess(len(context), 10_000)
+
+    def test_history_is_bounded_and_starts_with_user(self) -> None:
+        history = []
+        for index in range(8):
+            history.extend(
+                [
+                    {"role": "user", "content": f"问题 {index} " + "甲" * 1_000},
+                    {"role": "assistant", "content": f"回答 {index} " + "乙" * 1_000},
+                ]
+            )
+        messages = build_assistant_messages("继续", [], history)
+        dialog = messages[1:-1]
+        self.assertLessEqual(len(dialog), 8)
+        self.assertEqual(dialog[0]["role"], "user")
+        self.assertLessEqual(sum(len(item["content"]) for item in dialog), 6_000)
+
+    def test_follow_up_inherits_topic_but_new_question_does_not(self) -> None:
+        history = [
+            {"role": "user", "content": "整个部门 VLAN 不通"},
+            {
+                "role": "assistant",
+                "content": "先检查 Trunk 和 VLAN 放行。",
+                "retrieval_query": "整个部门 VLAN 不通",
+            },
+        ]
+        self.assertEqual(
+            build_retrieval_query("那第二步怎么验证？", history),
+            "整个部门 VLAN 不通 那第二步怎么验证？",
+        )
+        self.assertEqual(
+            build_retrieval_query("DNS 解析失败如何排查？", history),
+            "DNS 解析失败如何排查？",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

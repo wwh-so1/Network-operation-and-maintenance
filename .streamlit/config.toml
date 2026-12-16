@@ -5,3 +5,8 @@ backgroundColor = "#ffffff"
 secondaryBackgroundColor = "#f3f6fb"
 textColor = "#1f2328"
 font = "sans serif"
+
+[server]
+# 默认仅允许本机访问；大模型密钥和本地上传资料不应对局域网匿名开放。
+address = "127.0.0.1"
+maxUploadSize = 2

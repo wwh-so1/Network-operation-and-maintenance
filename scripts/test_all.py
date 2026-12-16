@@ -1,0 +1,37 @@
+# -*- coding: utf-8 -*-
+"""顺序运行全部自动化测试，任一脚本失败即返回非零退出码。"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+TEST_SCRIPTS = [
+    "test_diagnosis.py",
+    "test_knowledge_base.py",
+    "test_access_control.py",
+    "test_model_api.py",
+    "test_assistant_ui.py",
+    "test_app.py",
+]
+
+
+def main() -> int:
+    for script in TEST_SCRIPTS:
+        print(f"\n===== {script} =====", flush=True)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT_DIR / script)],
+            cwd=SCRIPT_DIR.parent,
+            check=False,
+        )
+        if result.returncode != 0:
+            print(f"测试失败：{script}", file=sys.stderr)
+            return result.returncode
+    print(f"\n全部 {len(TEST_SCRIPTS)} 个测试脚本通过。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
