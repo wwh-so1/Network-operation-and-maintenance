@@ -13,5 +13,8 @@ __pycache__/
 Thumbs.db
 .DS_Store
 
+# 服务端会话额度、登录锁定与反馈数据库
+.state/
+
 # Streamlit 密钥（config.toml 主题配置需要保留）
 .streamlit/secrets.toml

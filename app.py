@@ -343,6 +343,7 @@ def render_console(
     engine: DiagnosisEngine,
     model_config: ModelConfig,
     model_config_error: str = "",
+    principal: str = "local",
 ) -> None:
     """运维控制台：统计概览 + 快速诊断入口。"""
     total = kb.case_count
@@ -417,7 +418,13 @@ def render_console(
             render_quick_console(kb, engine)
     with workspace_right:
         with st.container(border=True, key="assistant_panel"):
-            render_assistant(kb, engine, model_config, model_config_error)
+            render_assistant(
+                kb,
+                engine,
+                model_config,
+                model_config_error,
+                principal,
+            )
 
 
 def render_hero(
@@ -448,7 +455,8 @@ def render_hero(
 
 def main() -> None:
     init_state()
-    if not require_console_access(SECRETS_PATH):
+    console_principal = require_console_access(SECRETS_PATH)
+    if console_principal is None:
         return
     server_model_config, server_model_error = load_model_settings(SECRETS_PATH)
     model_config = st.session_state.get("model_session_config", server_model_config)
@@ -519,6 +527,7 @@ def main() -> None:
             bool(model_config_error),
             server_model_config,
             model_admin_access,
+            console_principal,
         )
         model_config = st.session_state.get("model_session_config", server_model_config)
         model_config_error = (
@@ -582,7 +591,13 @@ def main() -> None:
 
     # ---------- 运维控制台 ----------
     def render_console_page() -> None:
-        render_console(kb, engine, model_config, model_config_error)
+        render_console(
+            kb,
+            engine,
+            model_config,
+            model_config_error,
+            console_principal,
+        )
 
     # ---------- 故障诊断 ----------
     def render_diagnosis_page() -> None:
@@ -827,7 +842,9 @@ def main() -> None:
             模型和密钥并测试连接；该配置只保存在当前服务端会话，提交后密码框立即清空，
             重启控制台即失效。远程模型地址默认要求 HTTPS，单会话每小时默认最多调用
             20 次，测试连接同样计费并限制为每分钟一次；远程监听时，模型设置还需要独立的
-            管理员口令。以上额度、输入预算和重试次数都可在启动环境中调整。
+            管理员口令。额度与登录锁定由服务端持久化，新开浏览器不会重置；以上额度、总超时、
+            输入预算和重试次数都可在启动环境中调整。回答可由用户标记“有帮助”或“未解决”，
+            系统只保存评价、引用案例、模型名称和时间，不保存问答正文。
 
             每次提问发送当前问题、最近 8 条成功对话和最多 3 条相关案例；追问会沿用上一轮
             检索主题，全部输入受总字符预算约束，回复以流式方式显示。更换模型接口或知识库

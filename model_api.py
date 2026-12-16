@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import ipaddress
 import logging
+import re
 import socket
 import time
+import uuid
 import urllib.error
 import urllib.request
 from collections.abc import Iterator, Mapping, Sequence
@@ -66,6 +68,7 @@ class ModelConfig:
     max_requests_per_hour: int = 20
     max_input_chars: int = 12_000
     max_retries: int = 2
+    total_timeout_seconds: float = 120.0
 
     @property
     def missing_fields(self) -> list[str]:
@@ -97,6 +100,50 @@ def model_context_changed(before: ModelConfig, after: ModelConfig) -> bool:
         before.api_url.rstrip("/") != after.api_url.rstrip("/")
         or before.model.strip() != after.model.strip()
     )
+
+
+def model_origin_changed(before: ModelConfig, after: ModelConfig) -> bool:
+    """判断协议、主机或有效端口是否变化；密钥不得跨来源自动沿用。"""
+    try:
+        old = urlsplit(before.api_url)
+        new = urlsplit(after.api_url)
+        old_port = old.port or (443 if old.scheme.lower() == "https" else 80)
+        new_port = new.port or (443 if new.scheme.lower() == "https" else 80)
+    except ValueError:
+        return True
+    return (
+        old.scheme.lower(),
+        (old.hostname or "").lower(),
+        old_port,
+    ) != (
+        new.scheme.lower(),
+        (new.hostname or "").lower(),
+        new_port,
+    )
+
+
+_CASE_CITATION_PATTERN = re.compile(
+    r"[\[【［]\s*([A-Z][A-Z0-9]*-\d{1,4})\s*[\]】］]"
+)
+
+
+def validate_case_citations(
+    answer: str,
+    allowed_case_ids: Sequence[str],
+) -> dict[str, list[str]]:
+    """核对模型显式引用的案例编号是否来自本轮检索。"""
+    allowed = {case_id.upper() for case_id in allowed_case_ids}
+    cited = sorted(
+        {
+            match.upper()
+            for match in _CASE_CITATION_PATTERN.findall(answer)
+        }
+    )
+    return {
+        "cited": cited,
+        "valid": [case_id for case_id in cited if case_id in allowed],
+        "invalid": [case_id for case_id in cited if case_id not in allowed],
+    }
 
 
 def load_model_config(
@@ -202,6 +249,15 @@ def load_model_config(
             integer=True,
         )
     )
+    total_timeout_seconds = float(
+        number_setting(
+            "LLM_TOTAL_TIMEOUT_SECONDS",
+            "total_timeout_seconds",
+            120,
+            10,
+            900,
+        )
+    )
 
     if api_url:
         try:
@@ -244,6 +300,7 @@ def load_model_config(
         max_requests_per_hour=max_requests_per_hour,
         max_input_chars=max_input_chars,
         max_retries=max_retries,
+        total_timeout_seconds=total_timeout_seconds,
     )
 
 
@@ -266,15 +323,24 @@ class ModelClient:
         self.last_duration_ms = 0.0
         self.last_request_id = ""
         self.last_usage: dict[str, int] = {}
+        self.last_attempts = 0
+        self._deadline = 0.0
 
     def _open(self, request: urllib.request.Request):
-        return self._opener.open(request, timeout=self.config.timeout_seconds)
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise ModelAPIError("模型调用超过总截止时间。", retryable=False)
+        return self._opener.open(
+            request,
+            timeout=max(0.1, min(self.config.timeout_seconds, remaining)),
+        )
 
     def _build_request(
         self,
         messages: Sequence[Mapping[str, str]],
         *,
         stream: bool,
+        idempotency_key: str | None = None,
     ) -> urllib.request.Request:
         if not messages:
             raise ValueError("模型消息不能为空。")
@@ -300,6 +366,9 @@ class ModelClient:
         }
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+            headers["X-Client-Request-Id"] = idempotency_key
         request = urllib.request.Request(
             self.config.api_url,
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -315,10 +384,16 @@ class ModelClient:
     def stream(self, messages: Sequence[Mapping[str, str]]) -> Iterator[str]:
         """在首个片段到达前，对限流、临时服务故障和连接错误做有限重试。"""
         emitted_any = False
+        idempotency_key = uuid.uuid4().hex
+        self._deadline = time.monotonic() + self.config.total_timeout_seconds
+        self.last_attempts = 0
         for attempt in range(self.config.max_retries + 1):
+            if time.monotonic() >= self._deadline:
+                raise ModelAPIError("模型调用超过总截止时间。", retryable=False)
+            self.last_attempts = attempt + 1
             emitted_this_attempt = False
             try:
-                for delta in self._stream_once(messages):
+                for delta in self._stream_once(messages, idempotency_key):
                     emitted_this_attempt = True
                     emitted_any = True
                     yield delta
@@ -335,10 +410,18 @@ class ModelClient:
                 delay = exc.retry_after
                 if delay is None:
                     delay = 0.5 * (2**attempt)
-                delay = max(0.0, min(float(delay), 10.0))
+                delay = max(0.0, float(delay))
+                remaining = self._deadline - time.monotonic()
+                if delay > 10.0 or remaining <= 0 or delay >= remaining:
+                    raise ModelAPIError(
+                        f"模型服务暂时不可用，需要等待 {max(1, int(delay))} 秒；"
+                        "本次调用已停止自动重试。",
+                        status_code=exc.status_code,
+                        retryable=False,
+                    ) from None
                 logger.warning(
-                    "model_call status=retry attempt=%d delay_seconds=%.1f model=%s",
-                    attempt + 1,
+                    "model_call status=retry next_attempt=%d delay_seconds=%.1f model=%s",
+                    attempt + 2,
                     delay,
                     self._log_token(self.config.model),
                 )
@@ -347,9 +430,14 @@ class ModelClient:
     def _stream_once(
         self,
         messages: Sequence[Mapping[str, str]],
+        idempotency_key: str,
     ) -> Iterator[str]:
         """逐段返回助手文本；兼容服务器忽略流式参数而直接返回 JSON。"""
-        request = self._build_request(messages, stream=True)
+        request = self._build_request(
+            messages,
+            stream=True,
+            idempotency_key=idempotency_key,
+        )
         started = time.perf_counter()
         self.last_duration_ms = 0.0
         self.last_request_id = ""
@@ -371,6 +459,10 @@ class ModelClient:
                 if content_type == "text/event-stream":
                     total_bytes = 0
                     for raw_line in response:
+                        if time.monotonic() > self._deadline:
+                            raise ModelAPIError(
+                                "模型流式响应超过总截止时间，已停止处理。"
+                            )
                         total_bytes += len(raw_line)
                         if total_bytes > MAX_RESPONSE_BYTES:
                             raise ModelAPIError("模型流式响应过大，已停止处理。")
@@ -496,10 +588,11 @@ class ModelClient:
             self.last_duration_ms = (time.perf_counter() - started) * 1000
             if status == "ok":
                 logger.info(
-                    "model_call status=ok model=%s duration_ms=%.1f "
+                    "model_call status=ok model=%s attempt=%d duration_ms=%.1f "
                     "input_chars=%d output_chars=%d prompt_tokens=%s "
                     "completion_tokens=%s request_id=%s",
                     self._log_token(self.config.model),
+                    self.last_attempts,
                     self.last_duration_ms,
                     input_chars,
                     output_chars,

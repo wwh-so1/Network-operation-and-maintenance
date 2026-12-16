@@ -13,6 +13,7 @@ TEST_SCRIPTS = [
     "test_knowledge_base.py",
     "test_access_control.py",
     "test_session_state.py",
+    "test_usage_store.py",
     "test_model_api.py",
     "test_assistant_ui.py",
     "test_app.py",

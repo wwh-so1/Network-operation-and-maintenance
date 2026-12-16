@@ -1,0 +1,80 @@
+# -*- coding: utf-8 -*-
+"""持久化调用额度与登录锁定测试。"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR))
+
+from usage_store import UsageStore  # noqa: E402
+
+
+class UsageStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp_dir.name) / "state.sqlite3"
+        self.store = UsageStore(self.path)
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def test_quota_persists_across_store_and_session_instances(self) -> None:
+        first = self.store.reserve_model_call("user-a", 1, "chat", now=1000)
+        self.assertTrue(first.allowed)
+        second_store = UsageStore(self.path)
+        second = second_store.reserve_model_call("user-b", 1, "chat", now=1001)
+        self.assertTrue(second.allowed, "不同账号的额度应相互独立")
+        blocked = second_store.reserve_model_call("user-a", 1, "chat", now=1002)
+        self.assertFalse(blocked.allowed)
+        self.assertEqual(blocked.reason, "quota_exhausted")
+        self.assertEqual(blocked.retry_after, 3598)
+        after_window = second_store.reserve_model_call(
+            "user-a", 1, "chat", now=4601
+        )
+        self.assertTrue(after_window.allowed)
+
+    def test_test_call_has_cooldown_and_counts_toward_quota(self) -> None:
+        first = self.store.reserve_model_call(
+            "user-a", 3, "test", cooldown_seconds=60, now=1000
+        )
+        self.assertTrue(first.allowed)
+        cooldown = self.store.reserve_model_call(
+            "user-a", 3, "test", cooldown_seconds=60, now=1010
+        )
+        self.assertFalse(cooldown.allowed)
+        self.assertEqual(cooldown.reason, "test_cooldown")
+        snapshot = self.store.usage_snapshot(
+            "user-a", 3, cooldown_seconds=60, now=1010
+        )
+        self.assertEqual(snapshot["used"], 1)
+        self.assertEqual(snapshot["remaining"], 2)
+        self.assertEqual(snapshot["test_retry_after"], 50)
+
+    def test_login_failures_lock_persist_and_success_clears(self) -> None:
+        for index in range(4):
+            remaining, locked = self.store.record_login_failure(
+                "shared-access", now=1000 + index
+            )
+            self.assertGreater(remaining, 0)
+            self.assertEqual(locked, 0)
+        remaining, locked = self.store.record_login_failure(
+            "shared-access", now=1004
+        )
+        self.assertEqual(remaining, 0)
+        self.assertEqual(locked, 60)
+        self.assertEqual(
+            self.store.login_retry_after("shared-access", now=1005), 59
+        )
+        self.store.clear_login_failures("shared-access")
+        self.assertEqual(
+            self.store.login_retry_after("shared-access", now=1005), 0
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

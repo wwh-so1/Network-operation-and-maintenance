@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from dataclasses import replace
 from pathlib import Path
 
@@ -20,8 +21,11 @@ from model_api import (
     build_retrieval_query,
     load_model_config,
     model_context_changed,
+    model_origin_changed,
+    validate_case_citations,
 )
 from session_state import clear_assistant_conversation
+from usage_store import UsageReservation, UsageStore, UsageStoreError
 
 MAX_ASSISTANT_QUESTION_CHARS = 2_000
 MAX_STORED_ASSISTANT_MESSAGES = 16
@@ -58,7 +62,19 @@ def _validated_web_config(
     clear_api_key: bool,
 ) -> ModelConfig:
     """用环境配置解析器校验网页输入，保留当前会话的高级参数。"""
-    effective_key = "" if clear_api_key else (api_key.strip() or current.api_key)
+    supplied_key = api_key.strip()
+    proposed = ModelConfig(api_url=api_url.strip(), model=model.strip())
+    origin_changed = model_origin_changed(current, proposed) if current.api_url else False
+    if current.api_key and origin_changed and not supplied_key and not clear_api_key:
+        raise ModelConfigurationError(
+            "模型服务来源已变化，必须重新输入新服务的 API 密钥；"
+            "如果新服务无需密钥，请勾选清除当前会话密钥。"
+        )
+    effective_key = (
+        ""
+        if clear_api_key
+        else (supplied_key or ("" if origin_changed else current.api_key))
+    )
     return load_model_config(
         environ={
             "LLM_API_URL": api_url.strip(),
@@ -70,6 +86,7 @@ def _validated_web_config(
             "LLM_MAX_REQUESTS_PER_HOUR": str(current.max_requests_per_hour),
             "LLM_MAX_INPUT_CHARS": str(current.max_input_chars),
             "LLM_MAX_RETRIES": str(current.max_retries),
+            "LLM_TOTAL_TIMEOUT_SECONDS": str(current.total_timeout_seconds),
             "LLM_ALLOW_INSECURE_HTTP": (
                 "true" if current.allow_insecure_http else "false"
             ),
@@ -85,11 +102,36 @@ def _capture_and_clear_web_key() -> None:
     st.session_state["model_settings_key"] = ""
 
 
+def _record_assistant_feedback(
+    message_id: str,
+    principal: str,
+    helpful: bool,
+    references: list[str],
+    model: str,
+) -> None:
+    try:
+        UsageStore().save_feedback(
+            message_id,
+            principal,
+            helpful,
+            references,
+            model,
+        )
+    except UsageStoreError as exc:
+        st.session_state["assistant_feedback_error"] = str(exc)
+    else:
+        feedback = dict(st.session_state.get("assistant_feedback", {}))
+        feedback[message_id] = helpful
+        st.session_state["assistant_feedback"] = feedback
+        st.session_state["assistant_feedback_error"] = ""
+
+
 def render_model_settings(
     current: ModelConfig,
     has_server_error: bool,
     server_config: ModelConfig | None = None,
     administrator: bool = True,
+    principal: str = "local",
 ) -> ModelConfig:
     """在侧边栏提供仅当前会话有效的模型接口配置。"""
     notice = st.session_state.get("model_settings_notice")
@@ -102,25 +144,25 @@ def render_model_settings(
         return current
 
     now = time.time()
-    request_times = [
-        float(stamp)
-        for stamp in st.session_state.get("assistant_request_times", [])
-        if now - float(stamp) < 3_600
-    ]
-    st.session_state["assistant_request_times"] = request_times
-    test_times = [
-        float(stamp)
-        for stamp in st.session_state.get("model_settings_test_times", [])
-        if now - float(stamp) < MODEL_TEST_COOLDOWN_SECONDS
-    ]
-    st.session_state["model_settings_test_times"] = test_times
-    test_blocked = bool(
-        test_times
-        or (
-            current.max_requests_per_hour > 0
-            and len(request_times) >= current.max_requests_per_hour
+    usage_store = UsageStore()
+    try:
+        snapshot = usage_store.usage_snapshot(
+            principal,
+            current.max_requests_per_hour,
+            cooldown_seconds=MODEL_TEST_COOLDOWN_SECONDS,
+            now=now,
         )
-    )
+        test_blocked = bool(
+            snapshot["test_retry_after"] > 0
+            or (
+                current.max_requests_per_hour > 0
+                and snapshot["remaining"] == 0
+            )
+        )
+    except UsageStoreError as exc:
+        snapshot = {}
+        test_blocked = True
+        st.error(str(exc))
 
     expanded = not current.is_ready or has_server_error
     with st.expander("模型接口设置", expanded=expanded):
@@ -190,8 +232,34 @@ def render_model_settings(
                     clear_assistant_conversation(st.session_state)
                 st.session_state["model_session_config"] = candidate
                 if test_clicked:
-                    st.session_state["assistant_request_times"].append(now)
-                    st.session_state["model_settings_test_times"].append(now)
+                    try:
+                        reservation = usage_store.reserve_model_call(
+                            principal,
+                            current.max_requests_per_hour,
+                            "test",
+                            cooldown_seconds=MODEL_TEST_COOLDOWN_SECONDS,
+                            now=now,
+                        )
+                    except UsageStoreError as exc:
+                        reservation = UsageReservation(
+                            False, str(exc), 0, 0, 1
+                        )
+                    if not reservation.allowed:
+                        reason = (
+                            f"连接测试需要等待 {reservation.retry_after} 秒。"
+                            if reservation.reason == "test_cooldown"
+                            else (
+                                f"本会话调用额度已用完，请等待 "
+                                f"{reservation.retry_after} 秒。"
+                                if reservation.reason == "quota_exhausted"
+                                else reservation.reason
+                            )
+                        )
+                        st.session_state["model_settings_notice"] = (
+                            "error",
+                            f"配置已保存，但未执行连接测试：{reason}",
+                        )
+                        st.rerun()
                     probe_config = replace(
                         candidate,
                         max_tokens=min(16, candidate.max_tokens),
@@ -249,6 +317,7 @@ def render_assistant(
     engine: DiagnosisEngine,
     config: ModelConfig,
     config_error: str,
+    principal: str = "local",
 ) -> None:
     """在控制台展示带知识库检索的大模型对话。"""
     st.caption("智能问答")
@@ -286,8 +355,59 @@ def render_assistant(
                 metadata.append("本次参考资料：" + "、".join(references))
             if message.get("duration_ms") is not None:
                 metadata.append(f"生成耗时：{message['duration_ms'] / 1000:.1f} 秒")
+            if message.get("attempts", 1) > 1:
+                metadata.append(f"底层尝试：{message['attempts']} 次")
+            citation_check = message.get("citation_check")
+            if isinstance(citation_check, dict):
+                invalid = citation_check.get("invalid", [])
+                valid = citation_check.get("valid", [])
+                if invalid:
+                    metadata.append("引用异常：" + "、".join(invalid))
+                elif valid:
+                    metadata.append("已核验引用：" + "、".join(valid))
+                elif references:
+                    metadata.append("引用核验：模型未标注案例编号")
             if metadata:
                 st.caption("　｜　".join(metadata))
+            message_id = message.get("message_id")
+            if message["role"] == "assistant" and message_id:
+                feedback = st.session_state.get("assistant_feedback", {})
+                selected = feedback.get(message_id)
+                if selected is not None:
+                    st.caption(
+                        "你的反馈：有帮助" if selected else "你的反馈：未解决"
+                    )
+                else:
+                    helpful_col, unsolved_col, _ = st.columns([1, 1, 4])
+                    helpful_col.button(
+                        "有帮助",
+                        key=f"assistant_helpful_{message_id}",
+                        on_click=_record_assistant_feedback,
+                        args=(
+                            message_id,
+                            principal,
+                            True,
+                            references,
+                            message.get("model", "unknown"),
+                        ),
+                        width="stretch",
+                    )
+                    unsolved_col.button(
+                        "未解决",
+                        key=f"assistant_unsolved_{message_id}",
+                        on_click=_record_assistant_feedback,
+                        args=(
+                            message_id,
+                            principal,
+                            False,
+                            references,
+                            message.get("model", "unknown"),
+                        ),
+                        width="stretch",
+                    )
+
+    if st.session_state.get("assistant_feedback_error"):
+        st.error(st.session_state["assistant_feedback_error"])
 
     if config_error:
         st.error(f"模型配置无效，助手暂不可用：{config_error}")
@@ -295,22 +415,40 @@ def render_assistant(
         missing = "、".join(config.missing_fields)
         st.warning(f"请先配置 {missing}，再重启控制台。")
     now = time.time()
-    request_times = [
-        float(stamp)
-        for stamp in st.session_state.get("assistant_request_times", [])
-        if now - float(stamp) < 3_600
-    ]
-    st.session_state["assistant_request_times"] = request_times
-    quota_blocked = (
+    usage_store = UsageStore()
+    usage_error = ""
+    try:
+        snapshot = usage_store.usage_snapshot(
+            principal,
+            config.max_requests_per_hour,
+            now=now,
+        )
+    except UsageStoreError as exc:
+        snapshot = {"remaining": 0, "quota_retry_after": 0}
+        usage_error = str(exc)
+    quota_blocked = bool(
         config.is_ready
-        and config.max_requests_per_hour > 0
-        and len(request_times) >= config.max_requests_per_hour
+        and (
+            usage_error
+            or (
+                config.max_requests_per_hour > 0
+                and snapshot["remaining"] == 0
+            )
+        )
     )
     if config.is_ready and config.max_requests_per_hour > 0:
-        remaining = max(0, config.max_requests_per_hour - len(request_times))
-        st.caption(f"本会话最近一小时还可提问 {remaining} 次。")
+        remaining = max(0, snapshot["remaining"])
+        st.caption(
+            f"当前账号最近一小时还可提问 {remaining} 次；额度由服务端持久化。"
+        )
+    if usage_error:
+        st.error(usage_error)
     if quota_blocked:
-        st.warning("本会话最近一小时的模型调用额度已用完，请稍后再试。")
+        if not usage_error:
+            retry_minutes = max(1, (snapshot["quota_retry_after"] + 59) // 60)
+            st.warning(
+                f"当前账号最近一小时的模型调用额度已用完，约 {retry_minutes} 分钟后恢复。"
+            )
 
     with st.form("assistant_form", clear_on_submit=True, border=False):
         question = st.text_area(
@@ -350,7 +488,22 @@ def render_assistant(
         and not st.session_state["assistant_error"]
         and not quota_blocked
     ):
-        st.session_state["assistant_request_times"].append(now)
+        try:
+            reservation = usage_store.reserve_model_call(
+                principal,
+                config.max_requests_per_hour,
+                "chat",
+                now=now,
+            )
+        except UsageStoreError as exc:
+            reservation = UsageReservation(False, str(exc), 0, 0, 1)
+        if not reservation.allowed:
+            st.session_state["assistant_error"] = (
+                f"模型调用额度已用完，约 {max(1, (reservation.retry_after + 59) // 60)} 分钟后恢复。"
+                if reservation.reason == "quota_exhausted"
+                else reservation.reason
+            )
+            st.rerun()
         retrieval_query = build_retrieval_query(
             pending, st.session_state["assistant_messages"]
         )
@@ -383,8 +536,14 @@ def render_assistant(
                         "role": "assistant",
                         "content": reply,
                         "references": references,
+                        "citation_check": validate_case_citations(
+                            reply, references
+                        ),
+                        "message_id": uuid.uuid4().hex,
+                        "model": config.model,
                         "retrieval_query": retrieval_query,
                         "duration_ms": round(client.last_duration_ms),
+                        "attempts": client.last_attempts,
                     },
                 ]
                 st.session_state["assistant_messages"] = new_messages[

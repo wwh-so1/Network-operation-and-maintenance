@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import json
 import sys
+import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -16,7 +17,10 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
+from assistant_ui import _validated_web_config  # noqa: E402
+from model_api import ModelConfig, ModelConfigurationError  # noqa: E402
 from scripts.test_model_api import LocalModelHandler  # noqa: E402
+from usage_store import UsageStore  # noqa: E402
 
 MODEL_ENV_KEYS = (
     "LLM_API_URL",
@@ -27,13 +31,52 @@ MODEL_ENV_KEYS = (
     "LLM_TEMPERATURE",
     "LLM_MAX_REQUESTS_PER_HOUR",
     "LLM_ALLOW_INSECURE_HTTP",
+    "LLM_MAX_INPUT_CHARS",
+    "LLM_MAX_RETRIES",
+    "LLM_TOTAL_TIMEOUT_SECONDS",
 )
 
 
 class AssistantUITests(unittest.TestCase):
+    def test_key_is_never_carried_to_a_different_origin(self) -> None:
+        current = ModelConfig(
+            api_url="https://a.example/v1/chat/completions",
+            model="model-a",
+            api_key="key-a",
+        )
+        with self.assertRaises(ModelConfigurationError):
+            _validated_web_config(
+                current,
+                "https://b.example/v1/chat/completions",
+                "model-b",
+                "",
+                False,
+            )
+        same_origin = _validated_web_config(
+            current,
+            "https://a.example/v1/chat/completions",
+            "model-b",
+            "",
+            False,
+        )
+        self.assertEqual(same_origin.api_key, "key-a")
+        no_auth_new_origin = _validated_web_config(
+            current,
+            "http://127.0.0.1:11434/v1/chat/completions",
+            "local-model",
+            "",
+            True,
+        )
+        self.assertEqual(no_auth_new_origin.api_key, "")
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.saved_env = {key: os.environ.get(key) for key in MODEL_ENV_KEYS}
+        cls.saved_state_db = os.environ.get("CONSOLE_STATE_DB")
+        cls.state_dir = tempfile.TemporaryDirectory()
+        os.environ["CONSOLE_STATE_DB"] = str(
+            Path(cls.state_dir.name) / "console-test.sqlite3"
+        )
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), LocalModelHandler)
         cls.server.requests = []
         cls.server.response_payload = {
@@ -63,10 +106,17 @@ class AssistantUITests(unittest.TestCase):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+        if cls.saved_state_db is None:
+            os.environ.pop("CONSOLE_STATE_DB", None)
+        else:
+            os.environ["CONSOLE_STATE_DB"] = cls.saved_state_db
+        cls.state_dir.cleanup()
 
     def setUp(self) -> None:
         for key in MODEL_ENV_KEYS:
             os.environ.pop(key, None)
+        for suffix in ("", "-wal", "-shm"):
+            Path(os.environ["CONSOLE_STATE_DB"] + suffix).unlink(missing_ok=True)
         self.server.requests.clear()
         self.server.response_raw = None
         self.server.response_content_type = "application/json"
@@ -136,12 +186,29 @@ class AssistantUITests(unittest.TestCase):
         warnings = "\n".join(element.value for element in self.at.warning)
         self.assertIn("模型调用额度已用完", warnings)
 
+        assistant_message = self.at.session_state["assistant_messages"][-1]
+        self.assertIn("attempts", assistant_message)
+        self.at.button(
+            key=f"assistant_helpful_{assistant_message['message_id']}"
+        ).click()
+        self.at.run()
+        summary = UsageStore().feedback_summary()
+        self.assertEqual(summary, {"total": 1, "helpful": 1})
+        self.assertEqual(
+            self.at.session_state["assistant_feedback"][
+                assistant_message["message_id"]
+            ],
+            True,
+        )
+
         self.at.text_input(key="model_settings_model").set_value("other-model")
+        self.at.text_input(key="model_settings_url").set_value(
+            f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+        )
         save = next(button for button in self.at.button if button.label == "保存配置")
         save.click()
         self.at.run()
-        page_text = "\n".join(element.value for element in self.at.markdown)
-        self.assertNotIn("请先确认 NAT 策略", page_text)
+        self.assertEqual(self.at.session_state["assistant_messages"], [])
         success = "\n".join(element.value for element in self.at.success)
         self.assertIn("已清空旧模型对话", success)
 

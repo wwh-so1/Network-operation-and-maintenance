@@ -9,15 +9,44 @@ from __future__ import annotations
 
 import hmac
 import os
-import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import streamlit as st
 
+from usage_store import UsageStore, UsageStoreError
+
 MAX_LOGIN_FAILURES = 5
 LOCK_SECONDS = 60
+
+
+def configured_auth_mode(environ: Mapping[str, str] | None = None) -> str:
+    env = os.environ if environ is None else environ
+    mode = str(env.get("CONSOLE_AUTH_MODE", "auto")).strip().lower()
+    return mode if mode in {"auto", "shared", "proxy"} else "auto"
+
+
+def proxy_identity(
+    headers: Mapping[str, str],
+    *,
+    user_header: str = "X-Auth-Request-User",
+    groups_header: str = "X-Auth-Request-Groups",
+) -> tuple[str, set[str]] | None:
+    """从受信反向代理提供的身份头中读取用户名和角色组。"""
+    normalized = {str(key).lower(): str(value) for key, value in headers.items()}
+    username = normalized.get(user_header.lower(), "").strip()
+    safe_username = "".join(
+        char for char in username if char.isalnum() or char in "._-@"
+    )[:100]
+    if not safe_username:
+        return None
+    groups = {
+        group.strip().lower()
+        for group in normalized.get(groups_header.lower(), "").split(",")
+        if group.strip()
+    }
+    return safe_username, groups
 
 
 def requires_access_gate(address: str | None) -> bool:
@@ -79,6 +108,8 @@ def _capture_and_clear_admin_password() -> None:
 def render_model_admin_access(secrets_path: Path) -> bool:
     """远程监听时在侧边栏验证模型配置管理员。"""
     address = st.get_option("server.address")
+    if configured_auth_mode() == "proxy":
+        return "admin" in st.session_state.get("console_roles", set())
     if not requires_access_gate(address):
         return True
     secret_values = st.secrets if secrets_path.exists() else {}
@@ -96,12 +127,14 @@ def render_model_admin_access(secrets_path: Path) -> bool:
         return True
 
     st.caption("模型接口设置需要独立管理员验证。")
-    now = time.monotonic()
-    locked_until = float(
-        st.session_state.get("console_admin_locked_until", 0.0)
-    )
-    if locked_until > now:
-        st.error(f"管理员验证已锁定，请在 {int(locked_until - now) + 1} 秒后重试。")
+    try:
+        store = UsageStore()
+        retry_after = store.login_retry_after("console_admin")
+    except UsageStoreError as exc:
+        st.error(str(exc))
+        return False
+    if retry_after > 0:
+        st.error(f"管理员验证已锁定，请在 {retry_after} 秒后重试。")
         return False
     with st.form("console_admin_form", clear_on_submit=True):
         st.text_input(
@@ -118,25 +151,42 @@ def render_model_admin_access(secrets_path: Path) -> bool:
             st.session_state.pop("console_admin_submitted_password", "")
         ).encode("utf-8")
         if hmac.compare_digest(supplied, expected.encode("utf-8")):
+            store.clear_login_failures("console_admin")
             st.session_state["console_admin_authenticated"] = True
-            st.session_state["console_admin_failures"] = 0
-            st.session_state["console_admin_locked_until"] = 0.0
             st.rerun()
-        failures = int(st.session_state.get("console_admin_failures", 0)) + 1
-        if failures >= MAX_LOGIN_FAILURES:
-            st.session_state["console_admin_failures"] = 0
-            st.session_state["console_admin_locked_until"] = now + LOCK_SECONDS
-            st.error("管理员口令错误次数过多，已锁定 60 秒。")
+        _, locked_seconds = store.record_login_failure(
+            "console_admin",
+            max_failures=MAX_LOGIN_FAILURES,
+            lock_seconds=LOCK_SECONDS,
+        )
+        if locked_seconds:
+            st.error(f"管理员口令错误次数过多，已锁定 {locked_seconds} 秒。")
         else:
-            st.session_state["console_admin_failures"] = failures
             st.error("管理员口令不正确。")
     return False
 
 
-def require_console_access(secrets_path: Path) -> bool:
+def require_console_access(secrets_path: Path) -> str | None:
     """远程监听时渲染登录页；返回当前会话是否允许继续显示业务内容。"""
+    mode = configured_auth_mode()
+    if mode == "proxy":
+        if requires_access_gate(st.get_option("server.address")):
+            st.error(
+                "proxy 身份模式要求 Streamlit 只监听 127.0.0.1，并由受信反向代理对外提供访问。"
+            )
+            return None
+        try:
+            identity = proxy_identity(st.context.headers)
+        except Exception:
+            identity = None
+        if identity is None:
+            st.error("未收到受信代理提供的用户身份头，已拒绝访问。")
+            return None
+        username, groups = identity
+        st.session_state["console_roles"] = groups
+        return f"proxy:{username}"
     if not requires_access_gate(st.get_option("server.address")):
-        return True
+        return "local"
     secret_values = st.secrets if secrets_path.exists() else {}
     expected = configured_access_password(secrets=secret_values)
     if not expected:
@@ -144,20 +194,24 @@ def require_console_access(secrets_path: Path) -> bool:
             "检测到控制台正在监听非本机地址，但未设置访问口令，业务页面已停止显示。"
         )
         st.caption("请设置 CONSOLE_ACCESS_PASSWORD 或 .streamlit/secrets.toml 的 console.access_password。")
-        return False
+        return None
     if st.session_state.get("console_authenticated") is True:
         if st.sidebar.button("退出访问", key="console_logout"):
             st.session_state["console_authenticated"] = False
             st.rerun()
-        return True
+        return "shared-access"
 
     st.title("运维控制台访问验证")
     st.caption("控制台当前允许非本机连接，请输入管理员配置的访问口令。")
-    locked_until = float(st.session_state.get("console_login_locked_until", 0.0))
-    now = time.monotonic()
-    if locked_until > now:
-        st.error(f"尝试次数过多，请在 {int(locked_until - now) + 1} 秒后重试。")
-        return False
+    try:
+        store = UsageStore()
+        retry_after = store.login_retry_after("console_access")
+    except UsageStoreError as exc:
+        st.error(str(exc))
+        return None
+    if retry_after > 0:
+        st.error(f"尝试次数过多，请在 {retry_after} 秒后重试。")
+        return None
     with st.form("console_login_form", clear_on_submit=True):
         password = st.text_input(
             "访问口令",
@@ -168,16 +222,16 @@ def require_console_access(secrets_path: Path) -> bool:
     if submitted:
         supplied = (password or "").encode("utf-8")
         if hmac.compare_digest(supplied, expected.encode("utf-8")):
+            store.clear_login_failures("console_access")
             st.session_state["console_authenticated"] = True
-            st.session_state["console_login_failures"] = 0
-            st.session_state["console_login_locked_until"] = 0.0
             st.rerun()
-        failures = int(st.session_state.get("console_login_failures", 0)) + 1
-        if failures >= MAX_LOGIN_FAILURES:
-            st.session_state["console_login_failures"] = 0
-            st.session_state["console_login_locked_until"] = now + LOCK_SECONDS
-            st.error("口令错误次数过多，已暂时锁定登录 60 秒。")
+        _, locked_seconds = store.record_login_failure(
+            "console_access",
+            max_failures=MAX_LOGIN_FAILURES,
+            lock_seconds=LOCK_SECONDS,
+        )
+        if locked_seconds:
+            st.error(f"口令错误次数过多，已暂时锁定登录 {locked_seconds} 秒。")
         else:
-            st.session_state["console_login_failures"] = failures
             st.error("访问口令不正确。")
-    return False
+    return None

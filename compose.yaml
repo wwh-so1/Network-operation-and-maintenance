@@ -1,0 +1,24 @@
+name: network-ops-console
+
+services:
+  console:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      CONSOLE_ACCESS_PASSWORD: "${CONSOLE_ACCESS_PASSWORD:?请设置控制台访问口令}"
+      CONSOLE_ADMIN_PASSWORD: "${CONSOLE_ADMIN_PASSWORD:?请设置模型配置管理员口令}"
+      CONSOLE_STATE_DB: /app/.state/console.sqlite3
+      LLM_API_URL: "${LLM_API_URL:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_MAX_REQUESTS_PER_HOUR: "${LLM_MAX_REQUESTS_PER_HOUR:-20}"
+      LLM_MAX_INPUT_CHARS: "${LLM_MAX_INPUT_CHARS:-12000}"
+      LLM_MAX_RETRIES: "${LLM_MAX_RETRIES:-2}"
+      LLM_TOTAL_TIMEOUT_SECONDS: "${LLM_TOTAL_TIMEOUT_SECONDS:-120}"
+    volumes:
+      - console_state:/app/.state
+
+volumes:
+  console_state:

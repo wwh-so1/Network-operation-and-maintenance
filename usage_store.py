@@ -1,0 +1,341 @@
+# -*- coding: utf-8 -*-
+"""服务端持久化的调用额度、登录锁定和反馈存储。"""
+
+from __future__ import annotations
+
+import os
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+PROJECT_DIR = Path(__file__).resolve().parent
+DEFAULT_DB_PATH = PROJECT_DIR / ".state" / "console.sqlite3"
+MODEL_WINDOW_SECONDS = 3_600
+LOGIN_FAILURE_WINDOW_SECONDS = 300
+
+
+class UsageStoreError(RuntimeError):
+    """服务端状态数据库不可用。"""
+
+
+@dataclass(frozen=True)
+class UsageReservation:
+    allowed: bool
+    reason: str
+    used: int
+    remaining: int
+    retry_after: int = 0
+
+
+class UsageStore:
+    """使用 SQLite 原子事务跨会话保存限额与登录状态。"""
+
+    def __init__(self, path: Path | str | None = None) -> None:
+        configured = os.environ.get("CONSOLE_STATE_DB", "").strip()
+        self.path = Path(path or configured or DEFAULT_DB_PATH)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self._connection() as connection:
+                connection.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS model_usage (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        principal TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_model_usage_principal_time
+                        ON model_usage(principal, created_at);
+                    CREATE TABLE IF NOT EXISTS login_state (
+                        policy_key TEXT PRIMARY KEY,
+                        failures INTEGER NOT NULL DEFAULT 0,
+                        last_failure_at REAL NOT NULL DEFAULT 0,
+                        locked_until REAL NOT NULL DEFAULT 0
+                    );
+                    CREATE TABLE IF NOT EXISTS feedback (
+                        message_id TEXT PRIMARY KEY,
+                        principal TEXT NOT NULL,
+                        helpful INTEGER NOT NULL,
+                        references_json TEXT NOT NULL,
+                        model TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    """
+                )
+        except (OSError, sqlite3.Error) as exc:
+            raise UsageStoreError(f"无法初始化服务端状态数据库：{exc}") from exc
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(
+            self.path,
+            timeout=5,
+            isolation_level=None,
+        )
+        connection.execute("PRAGMA busy_timeout = 5000")
+        connection.execute("PRAGMA journal_mode = WAL")
+        return connection
+
+    @contextmanager
+    def _connection(self):
+        connection = self._connect()
+        try:
+            yield connection
+        finally:
+            connection.close()
+
+    def usage_snapshot(
+        self,
+        principal: str,
+        limit: int,
+        *,
+        cooldown_seconds: int = 0,
+        now: float | None = None,
+    ) -> dict[str, int]:
+        """读取当前用量；不产生调用记录。"""
+        current = time.time() if now is None else now
+        cutoff = current - MODEL_WINDOW_SECONDS
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT kind, created_at FROM model_usage
+                    WHERE principal = ? AND created_at > ?
+                    ORDER BY created_at
+                    """,
+                    (principal, cutoff),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取调用额度：{exc}") from exc
+        used = len(rows)
+        remaining = -1 if limit <= 0 else max(0, limit - used)
+        quota_retry = 0
+        if limit > 0 and used >= limit and rows:
+            quota_retry = max(1, int(rows[0][1] + MODEL_WINDOW_SECONDS - current + 0.999))
+        test_times = [stamp for kind, stamp in rows if kind == "test"]
+        test_retry = 0
+        if cooldown_seconds > 0 and test_times:
+            test_retry = max(
+                0,
+                int(test_times[-1] + cooldown_seconds - current + 0.999),
+            )
+        return {
+            "used": used,
+            "remaining": remaining,
+            "quota_retry_after": quota_retry,
+            "test_retry_after": test_retry,
+        }
+
+    def reserve_model_call(
+        self,
+        principal: str,
+        limit: int,
+        kind: str,
+        *,
+        cooldown_seconds: int = 0,
+        now: float | None = None,
+    ) -> UsageReservation:
+        """在调用供应商前原子检查并预占一次逻辑调用。"""
+        current = time.time() if now is None else now
+        cutoff = current - MODEL_WINDOW_SECONDS
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "DELETE FROM model_usage WHERE principal = ? AND created_at <= ?",
+                (principal, cutoff),
+            )
+            rows = connection.execute(
+                """
+                SELECT kind, created_at FROM model_usage
+                WHERE principal = ? ORDER BY created_at
+                """,
+                (principal,),
+            ).fetchall()
+            if kind == "test" and cooldown_seconds > 0:
+                test_times = [stamp for event_kind, stamp in rows if event_kind == "test"]
+                if test_times and current - test_times[-1] < cooldown_seconds:
+                    retry_after = max(
+                        1,
+                        int(test_times[-1] + cooldown_seconds - current + 0.999),
+                    )
+                    connection.execute("ROLLBACK")
+                    return UsageReservation(
+                        False,
+                        "test_cooldown",
+                        len(rows),
+                        max(0, limit - len(rows)) if limit > 0 else -1,
+                        retry_after,
+                    )
+            if limit > 0 and len(rows) >= limit:
+                retry_after = max(
+                    1,
+                    int(rows[0][1] + MODEL_WINDOW_SECONDS - current + 0.999),
+                )
+                connection.execute("ROLLBACK")
+                return UsageReservation(
+                    False,
+                    "quota_exhausted",
+                    len(rows),
+                    0,
+                    retry_after,
+                )
+            connection.execute(
+                "INSERT INTO model_usage(principal, kind, created_at) VALUES (?, ?, ?)",
+                (principal, kind, current),
+            )
+            connection.execute("COMMIT")
+            used = len(rows) + 1
+            return UsageReservation(
+                True,
+                "",
+                used,
+                max(0, limit - used) if limit > 0 else -1,
+                0,
+            )
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise UsageStoreError(f"无法记录调用额度：{exc}") from exc
+        finally:
+            connection.close()
+
+    def login_retry_after(self, policy_key: str, *, now: float | None = None) -> int:
+        current = time.time() if now is None else now
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    "SELECT locked_until FROM login_state WHERE policy_key = ?",
+                    (policy_key,),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取登录状态：{exc}") from exc
+        if not row:
+            return 0
+        return max(0, int(float(row[0]) - current + 0.999))
+
+    def record_login_failure(
+        self,
+        policy_key: str,
+        *,
+        max_failures: int = 5,
+        lock_seconds: int = 60,
+        now: float | None = None,
+    ) -> tuple[int, int]:
+        """记录失败；达到阈值时返回剩余失败次数和锁定秒数。"""
+        current = time.time() if now is None else now
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT failures, last_failure_at, locked_until
+                FROM login_state WHERE policy_key = ?
+                """,
+                (policy_key,),
+            ).fetchone()
+            failures = int(row[0]) if row else 0
+            last_failure = float(row[1]) if row else 0.0
+            locked_until = float(row[2]) if row else 0.0
+            if locked_until > current:
+                connection.execute("COMMIT")
+                return 0, max(1, int(locked_until - current + 0.999))
+            if current - last_failure > LOGIN_FAILURE_WINDOW_SECONDS:
+                failures = 0
+            failures += 1
+            if failures >= max_failures:
+                failures = 0
+                locked_until = current + lock_seconds
+                retry_after = lock_seconds
+            else:
+                locked_until = 0.0
+                retry_after = 0
+            connection.execute(
+                """
+                INSERT INTO login_state(policy_key, failures, last_failure_at, locked_until)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(policy_key) DO UPDATE SET
+                    failures = excluded.failures,
+                    last_failure_at = excluded.last_failure_at,
+                    locked_until = excluded.locked_until
+                """,
+                (policy_key, failures, current, locked_until),
+            )
+            connection.execute("COMMIT")
+            remaining = 0 if retry_after else max(0, max_failures - failures)
+            return remaining, retry_after
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise UsageStoreError(f"无法记录登录失败：{exc}") from exc
+        finally:
+            connection.close()
+
+    def clear_login_failures(self, policy_key: str) -> None:
+        try:
+            with self._connection() as connection:
+                connection.execute(
+                    "DELETE FROM login_state WHERE policy_key = ?",
+                    (policy_key,),
+                )
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法清除登录状态：{exc}") from exc
+
+    def save_feedback(
+        self,
+        message_id: str,
+        principal: str,
+        helpful: bool,
+        references: list[str],
+        model: str,
+        *,
+        now: float | None = None,
+    ) -> None:
+        """只保存评价、引用编号与模型名，不保存问题和回答正文。"""
+        created_at = time.time() if now is None else now
+        connection = None
+        try:
+            connection = self._connect()
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO feedback(
+                    message_id, principal, helpful, references_json, model, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(message_id) DO UPDATE SET
+                    principal = excluded.principal,
+                    helpful = excluded.helpful,
+                    references_json = excluded.references_json,
+                    model = excluded.model,
+                    created_at = excluded.created_at
+                """,
+                (
+                    message_id[:100],
+                    principal[:100],
+                    int(helpful),
+                    json.dumps(references[:20], ensure_ascii=False),
+                    model[:200],
+                    created_at,
+                ),
+            )
+            connection.execute("COMMIT")
+        except sqlite3.Error as exc:
+            if connection is not None:
+                connection.rollback()
+            raise UsageStoreError(f"无法保存回答反馈：{exc}") from exc
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def feedback_summary(self) -> dict[str, int]:
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT COUNT(*), COALESCE(SUM(CASE WHEN helpful = 1 THEN 1 ELSE 0 END), 0)
+                    FROM feedback
+                    """
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取回答反馈：{exc}") from exc
+        return {"total": int(row[0]), "helpful": int(row[1])}

@@ -24,6 +24,8 @@ from model_api import (  # noqa: E402
     build_retrieval_query,
     load_model_config,
     model_context_changed,
+    model_origin_changed,
+    validate_case_citations,
 )
 
 
@@ -72,6 +74,12 @@ class ModelConfigTests(unittest.TestCase):
         self.assertFalse(model_context_changed(base, same))
         self.assertTrue(model_context_changed(base, other_model))
         self.assertTrue(model_context_changed(base, other_endpoint))
+        self.assertFalse(model_origin_changed(base, other_model))
+        self.assertTrue(model_origin_changed(base, other_endpoint))
+        same_origin_path = ModelConfig(
+            api_url="https://a.example:443/v2/chat/completions", model="m1"
+        )
+        self.assertFalse(model_origin_changed(base, same_origin_path))
 
     def test_environment_overrides_secrets_and_key_is_optional(self) -> None:
         config = load_model_config(
@@ -93,6 +101,7 @@ class ModelConfigTests(unittest.TestCase):
         self.assertEqual(config.max_requests_per_hour, 20)
         self.assertEqual(config.max_input_chars, 12_000)
         self.assertEqual(config.max_retries, 2)
+        self.assertEqual(config.total_timeout_seconds, 120)
 
         no_key = load_model_config(
             {
@@ -265,13 +274,21 @@ class ModelClientTests(unittest.TestCase):
                 "raw": sse,
             },
         ]
+        client = ModelClient(self.config)
         with patch("model_api.time.sleep") as sleep:
-            reply = ModelClient(self.config).complete(
+            reply = client.complete(
                 [{"role": "user", "content": "测试重试"}]
             )
         self.assertEqual(reply, "重试后成功")
         self.assertEqual(len(self.server.requests), 2)
         sleep.assert_called_once_with(0.0)
+        self.assertEqual(client.last_attempts, 2)
+        keys = [
+            request["headers"]["Idempotency-Key"]
+            for request in self.server.requests
+        ]
+        self.assertTrue(keys[0])
+        self.assertEqual(keys[0], keys[1])
 
     def test_retry_limit_stops_repeated_server_errors(self) -> None:
         self.server.response_status = 503
@@ -284,8 +301,35 @@ class ModelClientTests(unittest.TestCase):
         self.assertEqual(len(self.server.requests), 3)
         self.assertEqual(caught.exception.status_code, 503)
 
+    def test_retry_after_over_safety_limit_is_not_shortened(self) -> None:
+        self.server.response_status = 429
+        self.server.response_sequence = [
+            {
+                "status": 429,
+                "content_type": "application/json",
+                "payload": {"error": {"message": "请求过多"}},
+                "headers": {"Retry-After": "60"},
+            }
+        ]
+        with patch("model_api.time.sleep") as sleep:
+            with self.assertRaises(ModelAPIError) as caught:
+                ModelClient(self.config).complete(
+                    [{"role": "user", "content": "测试等待时间"}]
+                )
+        sleep.assert_not_called()
+        self.assertEqual(len(self.server.requests), 1)
+        self.assertIn("60 秒", str(caught.exception))
+
 
 class AssistantMessagesTests(unittest.TestCase):
+    def test_case_citation_validation_detects_unknown_ids(self) -> None:
+        result = validate_case_citations(
+            "请先参考［INET-01］，不要套用 [DNS-09] 的步骤。",
+            ["INET-01", "DNS-01"],
+        )
+        self.assertEqual(result["valid"], ["INET-01"])
+        self.assertEqual(result["invalid"], ["DNS-09"])
+
     def test_retrieval_is_limited_to_three_trimmed_cases(self) -> None:
         hits = [
             SimpleNamespace(

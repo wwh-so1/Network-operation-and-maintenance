@@ -12,9 +12,11 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 from access_control import (  # noqa: E402
     configuration_access_allowed,
+    configured_auth_mode,
     configured_admin_password,
     configured_access_password,
     requires_access_gate,
+    proxy_identity,
 )
 
 
@@ -59,6 +61,22 @@ class AccessControlTests(unittest.TestCase):
         )
         self.assertTrue(
             configuration_access_allowed("0.0.0.0", "admin-secret", True)
+        )
+
+    def test_proxy_identity_and_roles_are_read_from_trusted_headers(self) -> None:
+        identity = proxy_identity(
+            {
+                "x-auth-request-user": "alice@example.com",
+                "X-Auth-Request-Groups": "network-ops, admin",
+            }
+        )
+        self.assertEqual(identity, ("alice@example.com", {"network-ops", "admin"}))
+        self.assertIsNone(proxy_identity({"x-other": "value"}))
+        self.assertEqual(
+            configured_auth_mode({"CONSOLE_AUTH_MODE": "proxy"}), "proxy"
+        )
+        self.assertEqual(
+            configured_auth_mode({"CONSOLE_AUTH_MODE": "invalid"}), "auto"
         )
 
 

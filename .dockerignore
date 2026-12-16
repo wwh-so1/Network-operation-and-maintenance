@@ -1,0 +1,10 @@
+.git
+.github
+.venv
+.state
+.streamlit/secrets.toml
+__pycache__
+*.pyc
+*.log
+legacy
+docs
