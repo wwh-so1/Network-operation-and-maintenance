@@ -10,6 +10,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
@@ -22,6 +23,7 @@ from model_api import (  # noqa: E402
     build_assistant_messages,
     build_retrieval_query,
     load_model_config,
+    model_context_changed,
 )
 
 
@@ -36,11 +38,23 @@ class LocalModelHandler(BaseHTTPRequestHandler):
                 "body": json.loads(self.rfile.read(length).decode("utf-8")),
             }
         )
-        body = self.server.response_raw
+        override = (
+            self.server.response_sequence.pop(0)
+            if self.server.response_sequence
+            else {}
+        )
+        status = override.get("status", self.server.response_status)
+        content_type = override.get(
+            "content_type", self.server.response_content_type
+        )
+        body = override.get("raw", self.server.response_raw)
+        payload = override.get("payload", self.server.response_payload)
         if body is None:
-            body = json.dumps(self.server.response_payload).encode("utf-8")
-        self.send_response(self.server.response_status)
-        self.send_header("Content-Type", self.server.response_content_type)
+            body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        for key, value in override.get("headers", {}).items():
+            self.send_header(key, value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -50,6 +64,15 @@ class LocalModelHandler(BaseHTTPRequestHandler):
 
 
 class ModelConfigTests(unittest.TestCase):
+    def test_endpoint_or_model_change_invalidates_conversation_context(self) -> None:
+        base = ModelConfig(api_url="https://a.example/v1/chat/completions", model="m1")
+        same = ModelConfig(api_url="https://a.example/v1/chat/completions/", model="m1")
+        other_model = ModelConfig(api_url=base.api_url, model="m2")
+        other_endpoint = ModelConfig(api_url="https://b.example/v1/chat/completions", model="m1")
+        self.assertFalse(model_context_changed(base, same))
+        self.assertTrue(model_context_changed(base, other_model))
+        self.assertTrue(model_context_changed(base, other_endpoint))
+
     def test_environment_overrides_secrets_and_key_is_optional(self) -> None:
         config = load_model_config(
             {
@@ -68,6 +91,8 @@ class ModelConfigTests(unittest.TestCase):
         self.assertEqual(config.service_host, "env.example")
         self.assertTrue(config.is_ready)
         self.assertEqual(config.max_requests_per_hour, 20)
+        self.assertEqual(config.max_input_chars, 12_000)
+        self.assertEqual(config.max_retries, 2)
 
         no_key = load_model_config(
             {
@@ -138,6 +163,7 @@ class ModelClientTests(unittest.TestCase):
         cls.server.response_status = 200
         cls.server.response_raw = None
         cls.server.response_content_type = "application/json"
+        cls.server.response_sequence = []
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.api_url = f"http://127.0.0.1:{cls.server.server_port}/v1/chat/completions"
@@ -153,6 +179,7 @@ class ModelClientTests(unittest.TestCase):
         self.server.response_status = 200
         self.server.response_raw = None
         self.server.response_content_type = "application/json"
+        self.server.response_sequence = []
         self.server.response_payload = {
             "choices": [{"message": {"role": "assistant", "content": "先核对网关地址。"}}]
         }
@@ -188,6 +215,7 @@ class ModelClientTests(unittest.TestCase):
         self.assertIn("HTTP 401", message)
         self.assertIn("认证失败 请检查凭据", message)
         self.assertNotIn("test-key", message)
+        self.assertEqual(len(self.server.requests), 1)
 
     def test_invalid_json_and_empty_reply_are_rejected(self) -> None:
         self.server.response_payload = {"choices": []}
@@ -218,6 +246,43 @@ class ModelClientTests(unittest.TestCase):
         self.assertEqual(client.last_usage["total_tokens"], 17)
         self.assertIn("status=ok", "\n".join(logs.output))
         self.assertNotIn("怎么查", "\n".join(logs.output))
+
+    def test_retries_transient_http_error_before_first_chunk(self) -> None:
+        sse = (
+            'data: {"choices":[{"delta":{"content":"重试后成功"}}]}\n\n'
+            "data: [DONE]\n\n"
+        ).encode("utf-8")
+        self.server.response_sequence = [
+            {
+                "status": 503,
+                "content_type": "application/json",
+                "payload": {"error": {"message": "暂时不可用"}},
+                "headers": {"Retry-After": "0"},
+            },
+            {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "raw": sse,
+            },
+        ]
+        with patch("model_api.time.sleep") as sleep:
+            reply = ModelClient(self.config).complete(
+                [{"role": "user", "content": "测试重试"}]
+            )
+        self.assertEqual(reply, "重试后成功")
+        self.assertEqual(len(self.server.requests), 2)
+        sleep.assert_called_once_with(0.0)
+
+    def test_retry_limit_stops_repeated_server_errors(self) -> None:
+        self.server.response_status = 503
+        self.server.response_payload = {"error": {"message": "暂时不可用"}}
+        with patch("model_api.time.sleep"):
+            with self.assertRaises(ModelAPIError) as caught:
+                ModelClient(self.config).complete(
+                    [{"role": "user", "content": "测试重试上限"}]
+                )
+        self.assertEqual(len(self.server.requests), 3)
+        self.assertEqual(caught.exception.status_code, 503)
 
 
 class AssistantMessagesTests(unittest.TestCase):
@@ -276,6 +341,37 @@ class AssistantMessagesTests(unittest.TestCase):
             build_retrieval_query("DNS 解析失败如何排查？", history),
             "DNS 解析失败如何排查？",
         )
+
+    def test_context_respects_configured_input_budget(self) -> None:
+        hits = [
+            SimpleNamespace(
+                case={
+                    "id": f"T-{index:02d}",
+                    "title": "标题" * 200,
+                    "phenomenon": "故障现象" * 800,
+                    "causes": ["原因" * 300],
+                    "troubleshooting": ["排查步骤" * 200],
+                    "solutions": ["解决方案" * 200],
+                    "commands": ["show running-config"],
+                }
+            )
+            for index in range(1, 4)
+        ]
+        history = [
+            {"role": "user", "content": "旧问题" * 500},
+            {"role": "assistant", "content": "旧回答" * 500},
+        ]
+        messages = build_assistant_messages(
+            "当前问题" * 200,
+            hits,
+            history,
+            max_input_chars=4_000,
+        )
+        self.assertLessEqual(
+            sum(len(item["content"]) for item in messages), 4_000
+        )
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(messages[-1]["role"], "user")
 
 
 if __name__ == "__main__":

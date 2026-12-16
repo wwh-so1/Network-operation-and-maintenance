@@ -11,6 +11,8 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from access_control import (  # noqa: E402
+    configuration_access_allowed,
+    configured_admin_password,
     configured_access_password,
     requires_access_gate,
 )
@@ -36,6 +38,28 @@ class AccessControlTests(unittest.TestCase):
             "secret-value",
         )
         self.assertEqual(configured_access_password({}, {}), "")
+
+    def test_admin_configuration_requires_separate_remote_password(self) -> None:
+        secrets = {"console": {"admin_password": "admin-secret"}}
+        self.assertEqual(
+            configured_admin_password(
+                {"CONSOLE_ADMIN_PASSWORD": "env-admin"}, secrets
+            ),
+            "env-admin",
+        )
+        self.assertEqual(configured_admin_password({}, secrets), "admin-secret")
+        self.assertTrue(
+            configuration_access_allowed("127.0.0.1", "", False)
+        )
+        self.assertFalse(
+            configuration_access_allowed("0.0.0.0", "", True)
+        )
+        self.assertFalse(
+            configuration_access_allowed("0.0.0.0", "admin-secret", False)
+        )
+        self.assertTrue(
+            configuration_access_allowed("0.0.0.0", "admin-secret", True)
+        )
 
 
 if __name__ == "__main__":

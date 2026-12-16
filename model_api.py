@@ -16,6 +16,8 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -36,6 +38,19 @@ class ModelConfigurationError(ValueError):
 class ModelAPIError(RuntimeError):
     """模型服务不可用或返回了无效响应。"""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retryable: bool = False,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.retryable = retryable
+        self.retry_after = retry_after
+
 
 @dataclass(frozen=True)
 class ModelConfig:
@@ -49,6 +64,8 @@ class ModelConfig:
     temperature: float = 0.2
     allow_insecure_http: bool = False
     max_requests_per_hour: int = 20
+    max_input_chars: int = 12_000
+    max_retries: int = 2
 
     @property
     def missing_fields(self) -> list[str]:
@@ -72,6 +89,14 @@ class ModelConfig:
             return parsed.hostname or ""
         except ValueError:
             return ""
+
+
+def model_context_changed(before: ModelConfig, after: ModelConfig) -> bool:
+    """接口地址或模型名称变化后，旧对话不应继续发送到新的服务。"""
+    return (
+        before.api_url.rstrip("/") != after.api_url.rstrip("/")
+        or before.model.strip() != after.model.strip()
+    )
 
 
 def load_model_config(
@@ -157,6 +182,26 @@ def load_model_config(
             integer=True,
         )
     )
+    max_input_chars = int(
+        number_setting(
+            "LLM_MAX_INPUT_CHARS",
+            "max_input_chars",
+            12_000,
+            3_000,
+            200_000,
+            integer=True,
+        )
+    )
+    max_retries = int(
+        number_setting(
+            "LLM_MAX_RETRIES",
+            "max_retries",
+            2,
+            0,
+            5,
+            integer=True,
+        )
+    )
 
     if api_url:
         try:
@@ -197,6 +242,8 @@ def load_model_config(
         temperature=temperature,
         allow_insecure_http=allow_insecure_http,
         max_requests_per_hour=max_requests_per_hour,
+        max_input_chars=max_input_chars,
+        max_retries=max_retries,
     )
 
 
@@ -266,6 +313,41 @@ class ModelClient:
         return "".join(self.stream(messages)).strip()
 
     def stream(self, messages: Sequence[Mapping[str, str]]) -> Iterator[str]:
+        """在首个片段到达前，对限流、临时服务故障和连接错误做有限重试。"""
+        emitted_any = False
+        for attempt in range(self.config.max_retries + 1):
+            emitted_this_attempt = False
+            try:
+                for delta in self._stream_once(messages):
+                    emitted_this_attempt = True
+                    emitted_any = True
+                    yield delta
+                return
+            except ModelAPIError as exc:
+                can_retry = (
+                    exc.retryable
+                    and not emitted_this_attempt
+                    and not emitted_any
+                    and attempt < self.config.max_retries
+                )
+                if not can_retry:
+                    raise
+                delay = exc.retry_after
+                if delay is None:
+                    delay = 0.5 * (2**attempt)
+                delay = max(0.0, min(float(delay), 10.0))
+                logger.warning(
+                    "model_call status=retry attempt=%d delay_seconds=%.1f model=%s",
+                    attempt + 1,
+                    delay,
+                    self._log_token(self.config.model),
+                )
+                time.sleep(delay)
+
+    def _stream_once(
+        self,
+        messages: Sequence[Mapping[str, str]],
+    ) -> Iterator[str]:
         """逐段返回助手文本；兼容服务器忽略流式参数而直接返回 JSON。"""
         request = self._build_request(messages, stream=True)
         started = time.perf_counter()
@@ -354,13 +436,20 @@ class ModelClient:
             message = f"模型服务返回 HTTP {exc.code}"
             if detail:
                 message += f"：{detail}"
+            retryable = exc.code in {408, 425, 429} or exc.code >= 500
+            retry_after = self._retry_after(getattr(exc, "headers", {}))
             error_type = "HTTPError"
             logger.warning(
                 "model_call status=error error_type=%s model=%s",
                 error_type,
                 self._log_token(self.config.model),
             )
-            raise ModelAPIError(message) from None
+            raise ModelAPIError(
+                message,
+                status_code=exc.code,
+                retryable=retryable,
+                retry_after=retry_after,
+            ) from None
         except ModelAPIError as exc:
             error_type = type(exc).__name__
             logger.warning(
@@ -375,25 +464,34 @@ class ModelClient:
                 "model_call status=timeout model=%s",
                 self._log_token(self.config.model),
             )
-            raise ModelAPIError("模型服务响应超时，请稍后重试。") from None
+            raise ModelAPIError(
+                "模型服务响应超时，请稍后重试。", retryable=True
+            ) from None
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, (TimeoutError, socket.timeout)):
                 logger.warning(
                     "model_call status=timeout model=%s",
                     self._log_token(self.config.model),
                 )
-                raise ModelAPIError("模型服务响应超时，请稍后重试。") from None
+                raise ModelAPIError(
+                    "模型服务响应超时，请稍后重试。", retryable=True
+                ) from None
             logger.warning(
                 "model_call status=error error_type=URLError model=%s",
                 self._log_token(self.config.model),
             )
-            raise ModelAPIError("无法连接模型服务，请检查网络地址与服务状态。") from None
+            raise ModelAPIError(
+                "无法连接模型服务，请检查网络地址与服务状态。",
+                retryable=True,
+            ) from None
         except OSError:
             logger.warning(
                 "model_call status=error error_type=OSError model=%s",
                 self._log_token(self.config.model),
             )
-            raise ModelAPIError("模型连接中断，请稍后重试。") from None
+            raise ModelAPIError(
+                "模型连接中断，请稍后重试。", retryable=True
+            ) from None
         finally:
             self.last_duration_ms = (time.perf_counter() - started) * 1000
             if status == "ok":
@@ -442,6 +540,23 @@ class ModelClient:
                 )
                 return safe[:100]
         return ""
+
+    @staticmethod
+    def _retry_after(headers: Any) -> float | None:
+        value = headers.get("retry-after", "") if headers else ""
+        if not value:
+            return None
+        try:
+            return max(0.0, float(value))
+        except (TypeError, ValueError):
+            pass
+        try:
+            target = parsedate_to_datetime(str(value))
+            if target.tzinfo is None:
+                target = target.replace(tzinfo=timezone.utc)
+            return max(0.0, (target - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None
 
     @staticmethod
     def _log_token(value: str) -> str:
@@ -535,8 +650,12 @@ def build_retrieval_query(
 
 def _clip(text: str, limit: int) -> str:
     text = text.strip()
+    if limit <= 0:
+        return ""
     if len(text) <= limit:
         return text
+    if limit == 1:
+        return "…"
     return text[: limit - 1].rstrip() + "…"
 
 
@@ -562,21 +681,49 @@ def build_assistant_messages(
     question: str,
     hits: Sequence[Any],
     history: Sequence[Mapping[str, str]] | None = None,
+    max_input_chars: int = 12_000,
 ) -> list[dict[str, str]]:
     """组装带知识库依据和有限历史的大模型消息。
 
     ``hits`` 为诊断命中对象；只取前三条，防止上下文随知识库规模无界增长。
     """
-    question = question.strip()
+    if max_input_chars < 3_000:
+        raise ValueError("模型输入预算不能小于 3000 个字符。")
+    question = _clip(question, max_input_chars - len(SYSTEM_PROMPT) - 120)
     if not question:
         raise ValueError("问题不能为空。")
 
-    cases = [format_case_context(hit.case) for hit in hits[:3]]
-    if cases:
-        context = "\n\n".join(cases)
+    wrapper = f"{SYSTEM_PROMPT}\n\n<knowledge_context>\n\n</knowledge_context>"
+    available = max_input_chars - len(wrapper) - len(question)
+    case_parts: list[str] = []
+    used_context_chars = 0
+    for hit in hits[:3]:
+        separator_chars = 2 if case_parts else 0
+        room = available - used_context_chars - separator_chars
+        if room < 20:
+            break
+        case_text = _clip(
+            format_case_context(hit.case),
+            min(MAX_CASE_CHARS, room),
+        )
+        if case_text:
+            case_parts.append(case_text)
+            used_context_chars += separator_chars + len(case_text)
+    if case_parts:
+        context = "\n\n".join(case_parts)
     else:
-        context = "本次未检索到达到阈值的相关知识库案例。"
-    system_content = f"{SYSTEM_PROMPT}\n\n<knowledge_context>\n{context}\n</knowledge_context>"
+        context = _clip(
+            "本次未检索到达到阈值的相关知识库案例。",
+            max(0, available),
+        )
+    system_content = (
+        f"{SYSTEM_PROMPT}\n\n<knowledge_context>\n"
+        f"{context}\n</knowledge_context>"
+    )
+    history_budget = min(
+        MAX_HISTORY_CHARS,
+        max_input_chars - len(system_content) - len(question),
+    )
 
     clean_history: list[dict[str, str]] = []
     total_chars = 0
@@ -585,7 +732,7 @@ def build_assistant_messages(
         content = str(item.get("content", "")).strip()
         if role not in {"user", "assistant"} or not content:
             continue
-        remaining = MAX_HISTORY_CHARS - total_chars
+        remaining = history_budget - total_chars
         if remaining <= 0 or len(clean_history) >= MAX_HISTORY_MESSAGES:
             break
         content = _clip(content, remaining)
@@ -596,8 +743,11 @@ def build_assistant_messages(
     while clean_history and clean_history[0]["role"] != "user":
         clean_history.pop(0)
 
-    return [
+    messages = [
         {"role": "system", "content": system_content},
         *clean_history,
         {"role": "user", "content": question},
     ]
+    if sum(len(item["content"]) for item in messages) > max_input_chars:
+        raise ValueError("模型上下文超过配置的输入预算。")
+    return messages

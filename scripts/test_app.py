@@ -158,6 +158,19 @@ def main() -> int:
     check("按分类筛选" in select_labels, "知识库浏览页保留分类筛选控件")
     text_input_labels = [item.label for item in at.text_input]
     check("关键词检索" in text_input_labels, "知识库浏览页保留关键词检索控件")
+    case_expanders = [
+        item
+        for item in at.expander
+        if "　" in item.label and item.label.endswith("）")
+    ]
+    check(len(case_expanders) == 20, "知识库浏览页首屏仅渲染一页 20 条案例")
+    page_captions = "\n".join(item.value for item in at.caption)
+    check("第 1 / 4 页" in page_captions, "知识库浏览页显示分页位置")
+    at.button(key="browse_next").click()
+    at.run()
+    page_captions = "\n".join(item.value for item in at.caption)
+    check(not at.exception, "知识库浏览页翻页执行无异常")
+    check("第 2 / 4 页" in page_captions, "知识库浏览页可切换到第二页")
 
     print()
     if failures:

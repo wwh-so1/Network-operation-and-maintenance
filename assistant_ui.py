@@ -19,10 +19,13 @@ from model_api import (
     build_assistant_messages,
     build_retrieval_query,
     load_model_config,
+    model_context_changed,
 )
+from session_state import clear_assistant_conversation
 
 MAX_ASSISTANT_QUESTION_CHARS = 2_000
 MAX_STORED_ASSISTANT_MESSAGES = 16
+MODEL_TEST_COOLDOWN_SECONDS = 60
 
 
 def load_model_settings(secrets_path: Path) -> tuple[ModelConfig, str]:
@@ -65,6 +68,8 @@ def _validated_web_config(
             "LLM_MAX_TOKENS": str(current.max_tokens),
             "LLM_TEMPERATURE": str(current.temperature),
             "LLM_MAX_REQUESTS_PER_HOUR": str(current.max_requests_per_hour),
+            "LLM_MAX_INPUT_CHARS": str(current.max_input_chars),
+            "LLM_MAX_RETRIES": str(current.max_retries),
             "LLM_ALLOW_INSECURE_HTTP": (
                 "true" if current.allow_insecure_http else "false"
             ),
@@ -83,12 +88,39 @@ def _capture_and_clear_web_key() -> None:
 def render_model_settings(
     current: ModelConfig,
     has_server_error: bool,
+    server_config: ModelConfig | None = None,
+    administrator: bool = True,
 ) -> ModelConfig:
     """在侧边栏提供仅当前会话有效的模型接口配置。"""
     notice = st.session_state.get("model_settings_notice")
     if isinstance(notice, tuple) and len(notice) == 2:
         level, text = notice
         (st.success if level == "success" else st.error)(text)
+    if not administrator:
+        with st.expander("模型接口设置", expanded=False):
+            st.info("当前为普通访问用户，模型接口由管理员统一配置。")
+        return current
+
+    now = time.time()
+    request_times = [
+        float(stamp)
+        for stamp in st.session_state.get("assistant_request_times", [])
+        if now - float(stamp) < 3_600
+    ]
+    st.session_state["assistant_request_times"] = request_times
+    test_times = [
+        float(stamp)
+        for stamp in st.session_state.get("model_settings_test_times", [])
+        if now - float(stamp) < MODEL_TEST_COOLDOWN_SECONDS
+    ]
+    st.session_state["model_settings_test_times"] = test_times
+    test_blocked = bool(
+        test_times
+        or (
+            current.max_requests_per_hour > 0
+            and len(request_times) >= current.max_requests_per_hour
+        )
+    )
 
     expanded = not current.is_ready or has_server_error
     with st.expander("模型接口设置", expanded=expanded):
@@ -132,8 +164,11 @@ def render_model_settings(
             test_clicked = st.form_submit_button(
                 "保存并测试",
                 width="stretch",
+                disabled=test_blocked,
                 on_click=_capture_and_clear_web_key,
             )
+        if test_blocked:
+            st.caption("本会话已用完调用额度，或距离上次连接测试不足 60 秒。")
 
         if save_clicked or test_clicked:
             submitted_key = str(
@@ -150,8 +185,13 @@ def render_model_settings(
             except ModelConfigurationError as exc:
                 st.error(str(exc))
             else:
+                context_changed = model_context_changed(current, candidate)
+                if context_changed:
+                    clear_assistant_conversation(st.session_state)
                 st.session_state["model_session_config"] = candidate
                 if test_clicked:
+                    st.session_state["assistant_request_times"].append(now)
+                    st.session_state["model_settings_test_times"].append(now)
                     probe_config = replace(
                         candidate,
                         max_tokens=min(16, candidate.max_tokens),
@@ -170,7 +210,8 @@ def render_model_settings(
                             )
                         st.session_state["model_settings_notice"] = (
                             "success",
-                            f"接口测试成功，模型返回：{reply[:80]}",
+                            f"接口测试成功，模型返回：{reply[:80]}"
+                            + ("；已清空旧模型对话。" if context_changed else ""),
                         )
                     except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
                         st.session_state["model_settings_notice"] = (
@@ -180,14 +221,25 @@ def render_model_settings(
                 else:
                     st.session_state["model_settings_notice"] = (
                         "success",
-                        "模型接口配置已保存到当前会话。",
+                            "模型接口配置已保存到当前会话。"
+                            + ("已清空旧模型对话。" if context_changed else ""),
                     )
                 st.rerun()
 
     if st.session_state.get("model_session_config") is not None:
         if st.button("恢复服务端模型设置", key="model_settings_reset"):
+            if server_config is None or model_context_changed(current, server_config):
+                clear_assistant_conversation(st.session_state)
+                st.session_state["model_settings_notice"] = (
+                    "success",
+                    "已恢复服务端模型设置并清空旧模型对话。",
+                )
+            else:
+                st.session_state["model_settings_notice"] = (
+                    "success",
+                    "已恢复服务端模型设置。",
+                )
             st.session_state.pop("model_session_config", None)
-            st.session_state.pop("model_settings_notice", None)
             st.rerun()
     return current
 
@@ -313,6 +365,7 @@ def render_assistant(
                     pending,
                     hits,
                     st.session_state["assistant_messages"],
+                    max_input_chars=config.max_input_chars,
                 )
                 for delta in client.stream(request_messages):
                     reply_parts.append(delta)
