@@ -24,6 +24,7 @@ from access_control import require_console_access
 from assistant_ui import (
     load_model_settings,
     render_assistant,
+    render_model_settings,
     render_model_status,
 )
 from diagnosis import DEFAULT_MIN_SCORE, DiagnosisEngine, DiagnosisHit
@@ -727,7 +728,9 @@ def main() -> None:
     init_state()
     if not require_console_access(SECRETS_PATH):
         return
-    model_config, model_config_error = load_model_settings(SECRETS_PATH)
+    server_model_config, server_model_error = load_model_settings(SECRETS_PATH)
+    model_config = st.session_state.get("model_session_config", server_model_config)
+    model_config_error = "" if "model_session_config" in st.session_state else server_model_error
 
     try:
         kb, engine = load_engine()
@@ -777,6 +780,11 @@ def main() -> None:
     with st.sidebar:
         st.markdown("---")
         render_model_status(model_config, model_config_error)
+        render_model_settings(model_config, bool(model_config_error))
+        model_config = st.session_state.get("model_session_config", server_model_config)
+        model_config_error = (
+            "" if "model_session_config" in st.session_state else server_model_error
+        )
 
         col1, col2 = st.columns(2)
         col1.metric("案例总数", kb.case_count)
@@ -1026,9 +1034,11 @@ def main() -> None:
             助手调用兼容 Chat Completions 协议的模型接口。在启动服务的终端设置
             `LLM_API_URL`（完整对话接口地址）、`LLM_MODEL`，按服务要求设置
             `LLM_API_KEY`，然后重启控制台；也可写入本机的 `.streamlit/secrets.toml`。
-            密钥只在服务端读取，页面不提供密钥输入框。未配置或模型服务不可用时，
-            原有本地诊断与知识库浏览不受影响。远程模型地址默认要求 HTTPS，单会话每小时
-            默认最多调用 20 次，都可在启动环境中调整。
+            密钥提交后只保存在服务端会话且不回显。未配置或模型服务不可用时，
+            原有本地诊断与知识库浏览不受影响。也可在侧边栏「模型接口设置」中填写接口、
+            模型和密钥并测试连接；该配置只保存在当前服务端会话，提交后密码框立即清空，
+            重启控制台即失效。远程模型地址默认要求 HTTPS，单会话每小时默认最多调用
+            20 次，都可在启动环境中调整。
 
             每次提问发送当前问题、最近 8 条成功对话和最多 3 条相关案例；追问会沿用上一轮
             检索主题，回复以流式方式显示。请勿输入密码、访问凭据或不便交给外部模型服务

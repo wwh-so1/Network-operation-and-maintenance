@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import streamlit as st
@@ -43,7 +44,152 @@ def render_model_status(config: ModelConfig, config_error: str) -> None:
         st.caption(f"服务主机：{config.service_host}；密钥仅由服务端读取。")
     else:
         missing = "、".join(config.missing_fields)
-        st.info(f"尚未配置：{missing}。填写后重启控制台即可使用。")
+        st.info(f"尚未配置：{missing}。请在下方“模型接口设置”中填写。")
+
+
+def _validated_web_config(
+    current: ModelConfig,
+    api_url: str,
+    model: str,
+    api_key: str,
+    clear_api_key: bool,
+) -> ModelConfig:
+    """用环境配置解析器校验网页输入，保留当前会话的高级参数。"""
+    effective_key = "" if clear_api_key else (api_key.strip() or current.api_key)
+    return load_model_config(
+        environ={
+            "LLM_API_URL": api_url.strip(),
+            "LLM_MODEL": model.strip(),
+            "LLM_API_KEY": effective_key,
+            "LLM_TIMEOUT_SECONDS": str(current.timeout_seconds),
+            "LLM_MAX_TOKENS": str(current.max_tokens),
+            "LLM_TEMPERATURE": str(current.temperature),
+            "LLM_MAX_REQUESTS_PER_HOUR": str(current.max_requests_per_hour),
+            "LLM_ALLOW_INSECURE_HTTP": (
+                "true" if current.allow_insecure_http else "false"
+            ),
+        }
+    )
+
+
+def _capture_and_clear_web_key() -> None:
+    """表单提交时暂存密钥并立即清空密码控件，避免密钥继续驻留页面状态。"""
+    st.session_state["model_settings_submitted_key"] = st.session_state.get(
+        "model_settings_key", ""
+    )
+    st.session_state["model_settings_key"] = ""
+
+
+def render_model_settings(
+    current: ModelConfig,
+    has_server_error: bool,
+) -> ModelConfig:
+    """在侧边栏提供仅当前会话有效的模型接口配置。"""
+    notice = st.session_state.get("model_settings_notice")
+    if isinstance(notice, tuple) and len(notice) == 2:
+        level, text = notice
+        (st.success if level == "success" else st.error)(text)
+
+    expanded = not current.is_ready or has_server_error
+    with st.expander("模型接口设置", expanded=expanded):
+        st.caption(
+            "配置仅保存在当前服务端会话，不写入文件。密钥不会回显；留空表示保留当前密钥。"
+        )
+        with st.form("model_settings_form", clear_on_submit=True):
+            api_url = st.text_input(
+                "模型接口地址",
+                value=current.api_url,
+                key="model_settings_url",
+                placeholder="https://模型服务域名/v1/chat/completions",
+                help="填写完整的 Chat Completions 接口地址。",
+            )
+            model = st.text_input(
+                "模型名称",
+                value=current.model,
+                key="model_settings_model",
+                placeholder="例如：deepseek-chat",
+            )
+            api_key = st.text_input(
+                "API 密钥",
+                value="",
+                type="password",
+                key="model_settings_key",
+                placeholder="已配置时留空即可保留",
+                autocomplete="off",
+            )
+            clear_api_key = st.checkbox(
+                "清除当前会话中保存的密钥",
+                value=False,
+                key="model_settings_clear_key",
+                help="适用于无需认证的本机模型服务；服务端环境变量中的密钥不会被修改。",
+            )
+            save_clicked = st.form_submit_button(
+                "保存配置",
+                type="primary",
+                width="stretch",
+                on_click=_capture_and_clear_web_key,
+            )
+            test_clicked = st.form_submit_button(
+                "保存并测试",
+                width="stretch",
+                on_click=_capture_and_clear_web_key,
+            )
+
+        if save_clicked or test_clicked:
+            submitted_key = str(
+                st.session_state.pop("model_settings_submitted_key", "")
+            )
+            try:
+                candidate = _validated_web_config(
+                    current,
+                    api_url or "",
+                    model or "",
+                    submitted_key,
+                    bool(clear_api_key),
+                )
+            except ModelConfigurationError as exc:
+                st.error(str(exc))
+            else:
+                st.session_state["model_session_config"] = candidate
+                if test_clicked:
+                    probe_config = replace(
+                        candidate,
+                        max_tokens=min(16, candidate.max_tokens),
+                        temperature=0,
+                        max_requests_per_hour=0,
+                    )
+                    try:
+                        with st.spinner("正在测试模型接口…"):
+                            reply = ModelClient(probe_config).complete(
+                                [
+                                    {
+                                        "role": "user",
+                                        "content": "这是接口连通性测试，请只回复：连接成功",
+                                    }
+                                ]
+                            )
+                        st.session_state["model_settings_notice"] = (
+                            "success",
+                            f"接口测试成功，模型返回：{reply[:80]}",
+                        )
+                    except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
+                        st.session_state["model_settings_notice"] = (
+                            "error",
+                            f"配置已保存，但接口测试失败：{exc}",
+                        )
+                else:
+                    st.session_state["model_settings_notice"] = (
+                        "success",
+                        "模型接口配置已保存到当前会话。",
+                    )
+                st.rerun()
+
+    if st.session_state.get("model_session_config") is not None:
+        if st.button("恢复服务端模型设置", key="model_settings_reset"):
+            st.session_state.pop("model_session_config", None)
+            st.session_state.pop("model_settings_notice", None)
+            st.rerun()
+    return current
 
 
 def render_assistant(

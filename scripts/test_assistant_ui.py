@@ -132,6 +132,37 @@ class AssistantUITests(unittest.TestCase):
         warnings = "\n".join(element.value for element in self.at.warning)
         self.assertIn("模型调用额度已用完", warnings)
 
+    def test_web_form_configures_model_without_echoing_key(self) -> None:
+        self.at.run()
+        self.at.text_input(key="model_settings_url").set_value(
+            f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+        )
+        self.at.text_input(key="model_settings_model").set_value("browser-model")
+        self.at.text_input(key="model_settings_key").set_value("browser-secret-key")
+        save_and_test = next(
+            button for button in self.at.button if button.label == "保存并测试"
+        )
+        save_and_test.click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        self.assertFalse(self.at.text_area(key="assistant_question").disabled)
+        self.assertTrue(self.at.text_input(key="model_settings_key").value == "")
+        success = "\n".join(element.value for element in self.at.success)
+        self.assertIn("接口测试成功", success)
+        self.assertIn("模型：browser-model", success)
+        self.assertEqual(len(self.server.requests), 1)
+        self.assertEqual(
+            self.server.requests[0]["headers"]["Authorization"],
+            "Bearer browser-secret-key",
+        )
+        visible_text = "\n".join(element.value for element in self.at.markdown)
+        self.assertNotIn("browser-secret-key", visible_text)
+
+        self.at.button(key="model_settings_reset").click()
+        self.at.run()
+        self.assertTrue(self.at.text_area(key="assistant_question").disabled)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
