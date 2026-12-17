@@ -141,6 +141,8 @@ def render_audit_dashboard(administrator: bool) -> None:
         "model_config_reset": "恢复服务端模型配置",
         "knowledge_version_saved": "保存知识库版本",
         "knowledge_version_loaded": "载入知识库版本",
+        "knowledge_version_published": "发布服务端默认版本",
+        "knowledge_version_unpublished": "取消服务端默认版本",
     }
     st.dataframe(
         [

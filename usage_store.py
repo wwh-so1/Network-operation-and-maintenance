@@ -73,7 +73,10 @@ class UsageStore:
                         case_count INTEGER NOT NULL,
                         category_count INTEGER NOT NULL,
                         principal TEXT NOT NULL,
-                        created_at REAL NOT NULL
+                        created_at REAL NOT NULL,
+                        is_published INTEGER NOT NULL DEFAULT 0,
+                        published_at REAL,
+                        published_by TEXT NOT NULL DEFAULT ''
                     );
                     CREATE TABLE IF NOT EXISTS audit_events (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,6 +87,24 @@ class UsageStore:
                     );
                     """
                 )
+                version_columns = {
+                    row[1]
+                    for row in connection.execute(
+                        "PRAGMA table_info(knowledge_versions)"
+                    ).fetchall()
+                }
+                if "is_published" not in version_columns:
+                    connection.execute(
+                        "ALTER TABLE knowledge_versions ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0"
+                    )
+                if "published_at" not in version_columns:
+                    connection.execute(
+                        "ALTER TABLE knowledge_versions ADD COLUMN published_at REAL"
+                    )
+                if "published_by" not in version_columns:
+                    connection.execute(
+                        "ALTER TABLE knowledge_versions ADD COLUMN published_by TEXT NOT NULL DEFAULT ''"
+                    )
         except (OSError, sqlite3.Error) as exc:
             raise UsageStoreError(f"无法初始化服务端状态数据库：{exc}") from exc
 
@@ -466,7 +487,8 @@ class UsageStore:
                 rows = connection.execute(
                     """
                     SELECT digest, filename, note, size_bytes, case_count,
-                           category_count, principal, created_at
+                           category_count, principal, created_at,
+                           is_published, published_at, published_by
                     FROM knowledge_versions
                     ORDER BY created_at DESC LIMIT ?
                     """,
@@ -484,6 +506,9 @@ class UsageStore:
                 "category_count": row[5],
                 "principal": row[6],
                 "created_at": row[7],
+                "is_published": bool(row[8]),
+                "published_at": row[9],
+                "published_by": row[10],
             }
             for row in rows
         ]
@@ -494,7 +519,8 @@ class UsageStore:
                 row = connection.execute(
                     """
                     SELECT digest, filename, note, content, size_bytes,
-                           case_count, category_count, principal, created_at
+                           case_count, category_count, principal, created_at,
+                           is_published, published_at, published_by
                     FROM knowledge_versions WHERE digest = ?
                     """,
                     (digest,),
@@ -513,7 +539,69 @@ class UsageStore:
             "category_count": row[6],
             "principal": row[7],
             "created_at": row[8],
+            "is_published": bool(row[9]),
+            "published_at": row[10],
+            "published_by": row[11],
         }
+
+    def publish_knowledge_version(
+        self,
+        digest: str,
+        principal: str,
+        *,
+        now: float | None = None,
+    ) -> bool:
+        """把指定版本设为唯一的服务端默认版本。"""
+        published_at = time.time() if now is None else now
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            exists = connection.execute(
+                "SELECT 1 FROM knowledge_versions WHERE digest = ?",
+                (digest,),
+            ).fetchone()
+            if not exists:
+                connection.execute("ROLLBACK")
+                return False
+            connection.execute(
+                "UPDATE knowledge_versions SET is_published = 0, published_at = NULL, published_by = ''"
+            )
+            connection.execute(
+                """
+                UPDATE knowledge_versions
+                SET is_published = 1, published_at = ?, published_by = ?
+                WHERE digest = ?
+                """,
+                (published_at, principal[:100], digest),
+            )
+            connection.execute("COMMIT")
+            return True
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise UsageStoreError(f"无法发布知识库版本：{exc}") from exc
+        finally:
+            connection.close()
+
+    def unpublish_knowledge_version(self) -> None:
+        try:
+            with self._connection() as connection:
+                connection.execute(
+                    "UPDATE knowledge_versions SET is_published = 0, published_at = NULL, published_by = ''"
+                )
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法取消知识库版本发布：{exc}") from exc
+
+    def published_knowledge_version(self) -> dict[str, object] | None:
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    "SELECT digest FROM knowledge_versions WHERE is_published = 1 LIMIT 1"
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取已发布知识库版本：{exc}") from exc
+        if not row:
+            return None
+        return self.load_knowledge_version(str(row[0]))
 
     def record_audit(
         self,

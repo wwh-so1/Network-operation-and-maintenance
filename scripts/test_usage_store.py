@@ -138,6 +138,31 @@ class UsageStoreTests(unittest.TestCase):
         assert loaded is not None
         self.assertEqual(loaded["content"], content)
         self.assertEqual(loaded["case_count"], 12)
+        self.assertTrue(
+            self.store.publish_knowledge_version(
+                str(first["digest"]), "admin", now=2100
+            )
+        )
+        published = self.store.published_knowledge_version()
+        assert published is not None
+        self.assertEqual(published["digest"], first["digest"])
+        self.assertTrue(published["is_published"])
+        second_content = b'{"categories":[1],"faults":[1,2]}'
+        second_version = self.store.save_knowledge_version(
+            second_content, "v2.json", "admin", 2, 1, "第二版", now=2200
+        )
+        self.assertTrue(
+            self.store.publish_knowledge_version(
+                str(second_version["digest"]), "admin-2", now=2300
+            )
+        )
+        versions = self.store.list_knowledge_versions()
+        self.assertEqual(
+            [item["digest"] for item in versions if item["is_published"]],
+            [second_version["digest"]],
+        )
+        self.store.unpublish_knowledge_version()
+        self.assertIsNone(self.store.published_knowledge_version())
 
     def test_audit_log_keeps_action_metadata(self) -> None:
         self.store.record_audit(

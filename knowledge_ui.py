@@ -94,8 +94,9 @@ def render_knowledge_versions(
                 float(version["created_at"])
             ).strftime("%m-%d %H:%M")
             note_text = f"｜{version['note']}" if version["note"] else ""
+            published = "★ 服务端默认｜" if version["is_published"] else ""
             return (
-                f"{created}｜{version['filename']}｜"
+                f"{published}{created}｜{version['filename']}｜"
                 f"{version['case_count']} 条案例{note_text}"
             )
 
@@ -122,6 +123,56 @@ def render_knowledge_versions(
             f"{selected['category_count']} 个分类　｜　"
             f"{selected['size_bytes']} 字节　｜　保存人：{selected['principal']}"
         )
+        if selected["is_published"]:
+            st.success(
+                f"当前为服务端默认版本，由 {selected['published_by']} 发布。"
+            )
+            if st.button(
+                "取消服务端默认发布",
+                key="kb_version_unpublish",
+                width="stretch",
+            ):
+                try:
+                    store.unpublish_knowledge_version()
+                except UsageStoreError as exc:
+                    st.error(str(exc))
+                else:
+                    _audit(
+                        store,
+                        principal,
+                        "knowledge_version_unpublished",
+                        {"digest": selected_digest[:12]},
+                    )
+                    st.session_state["kb_version_notice"] = "已取消服务端默认版本。"
+                    st.rerun()
+        else:
+            st.caption("设为服务端默认后，未上传文件且未手工指定版本的新会话会自动使用它。")
+            if st.button(
+                "设为服务端默认版本",
+                key="kb_version_publish",
+                width="stretch",
+            ):
+                try:
+                    published = store.publish_knowledge_version(
+                        selected_digest,
+                        principal,
+                    )
+                except UsageStoreError as exc:
+                    st.error(str(exc))
+                else:
+                    if published:
+                        _audit(
+                            store,
+                            principal,
+                            "knowledge_version_published",
+                            {"digest": selected_digest[:12]},
+                        )
+                        st.session_state["kb_version_notice"] = (
+                            "已设为唯一的服务端默认版本；新会话自动生效。"
+                        )
+                        st.rerun()
+                    else:
+                        st.error("所选版本不存在，无法发布。")
         st.download_button(
             "下载所选版本（JSON）",
             data=selected["content"],
@@ -149,12 +200,39 @@ def render_knowledge_versions(
                     {"digest": selected_digest[:12]},
                 )
                 st.rerun()
-            if st.session_state.get("loaded_kb_version"):
+            loaded_override = str(
+                st.session_state.get("loaded_kb_version", "")
+            )
+            if loaded_override and loaded_override != "__builtin__":
                 if st.button(
-                    "返回内置知识库",
+                    "本会话改用内置知识库",
                     key="kb_version_unload",
                     width="stretch",
                 ):
+                    st.session_state["loaded_kb_version"] = "__builtin__"
+                    st.session_state["kb_version_notice"] = (
+                        "当前会话已覆盖为内置知识库；不会改变服务端默认版本。"
+                    )
+                    st.rerun()
+            elif loaded_override == "__builtin__":
+                if st.button(
+                    "恢复使用服务端默认版本",
+                    key="kb_version_restore_default",
+                    width="stretch",
+                ):
                     st.session_state.pop("loaded_kb_version", None)
-                    st.session_state["kb_version_notice"] = "已返回内置知识库。"
+                    st.session_state["kb_version_notice"] = (
+                        "已恢复自动使用服务端默认版本。"
+                    )
+                    st.rerun()
+            elif any(version["is_published"] for version in versions):
+                if st.button(
+                    "本会话改用内置知识库",
+                    key="kb_version_use_builtin",
+                    width="stretch",
+                ):
+                    st.session_state["loaded_kb_version"] = "__builtin__"
+                    st.session_state["kb_version_notice"] = (
+                        "当前会话已覆盖为内置知识库；不会取消服务端发布。"
+                    )
                     st.rerun()

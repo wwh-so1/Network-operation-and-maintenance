@@ -535,24 +535,29 @@ def main() -> None:
                     + st.session_state["custom_kb_error"]
                 )
         else:
-            loaded_digest = st.session_state.get("loaded_kb_version", "")
-            if loaded_digest:
+            loaded_digest = str(st.session_state.get("loaded_kb_version", ""))
+            version = None
+            if loaded_digest and loaded_digest != "__builtin__":
                 try:
                     version = UsageStore().load_knowledge_version(loaded_digest)
                 except UsageStoreError as exc:
-                    version = None
                     st.session_state["kb_version_notice"] = str(exc)
-                if version is not None and isinstance(version.get("content"), bytes):
-                    bundle = activate_custom_knowledge(
-                        version["content"],
-                        str(version["filename"]),
-                    )
-                    if bundle is not None:
-                        kb, engine = bundle
-                        active_kb_bytes = version["content"]
-                        active_kb_filename = str(version["filename"])
-                else:
+                if version is None:
                     st.session_state.pop("loaded_kb_version", None)
+            elif not loaded_digest:
+                try:
+                    version = UsageStore().published_knowledge_version()
+                except UsageStoreError:
+                    version = None
+            if version is not None and isinstance(version.get("content"), bytes):
+                bundle = activate_custom_knowledge(
+                    version["content"],
+                    str(version["filename"]),
+                )
+                if bundle is not None:
+                    kb, engine = bundle
+                    active_kb_bytes = version["content"]
+                    active_kb_filename = str(version["filename"])
             if active_kb_bytes is None:
                 # 删除上传文件或版本后立即释放本会话持有的引擎引用。
                 if (
