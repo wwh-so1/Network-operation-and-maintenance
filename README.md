@@ -20,6 +20,20 @@
 - 质量保障：知识库构建校验、26 项诊断回归测试、模型适配层测试、AppTest 界面与本地模拟对话测试。
 - 容器与构建：提供健康检查镜像、Compose 持久化部署、精确依赖锁定和云端镜像构建任务。
 
+## 下载与克隆
+
+- [下载 main 分支源码压缩包](https://github.com/wwh-so1/Network-operation-and-maintenance/archive/refs/heads/main.zip)
+- [打开 GitHub 仓库](https://github.com/wwh-so1/Network-operation-and-maintenance)
+- [查看版本发布](https://github.com/wwh-so1/Network-operation-and-maintenance/releases)
+- 克隆地址：`https://github.com/wwh-so1/Network-operation-and-maintenance.git`
+
+```bash
+git clone https://github.com/wwh-so1/Network-operation-and-maintenance.git
+```
+
+控制台侧边栏也提供“下载 main 分支压缩包”和仓库入口；上传自定义知识库后，可直接下载
+当前会话正在使用的 JSON，同时保留内置 JSON、CSV 和排障手册下载。
+
 ## 快速开始
 
 环境要求：Python 3.10 及以上。Windows 用户推荐直接双击项目根目录的 `启动控制台.bat`，依赖安装与启动全自动完成，详见下一节「一键启动（Windows）」。
@@ -156,6 +170,8 @@ docker compose up --build -d
 运维手册/
 ├── app.py                          # Streamlit 界面（控制台 / 诊断 / 浏览 / 说明）
 ├── ui_theme.py                     # 控制台样式加载与回到顶部入口
+├── project_links.py                # 仓库、克隆与 main 分支下载地址
+├── quality_ui.py                   # 管理员反馈概览和脱敏 CSV 导出
 ├── assets/console.css              # 统一视觉、响应式布局和组件样式
 ├── session_state.py                # 知识库/模型切换时的会话清理规则
 ├── access_control.py               # 非本机监听时的访问口令与登录失败锁定

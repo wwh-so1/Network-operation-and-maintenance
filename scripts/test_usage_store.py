@@ -12,6 +12,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from usage_store import UsageStore  # noqa: E402
+from quality_ui import feedback_csv  # noqa: E402
 
 
 class UsageStoreTests(unittest.TestCase):
@@ -74,6 +75,37 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(
             self.store.login_retry_after("shared-access", now=1005), 0
         )
+
+    def test_feedback_export_contains_only_metadata(self) -> None:
+        self.store.save_feedback(
+            "message-1",
+            "alice",
+            True,
+            ["INET-01", "DNS-01"],
+            "model-a",
+            now=1000,
+        )
+        self.store.save_feedback(
+            "message-2",
+            "bob",
+            False,
+            [],
+            "model-b",
+            now=1001,
+        )
+        self.assertEqual(
+            self.store.feedback_summary(), {"total": 2, "helpful": 1}
+        )
+        records = self.store.feedback_records()
+        self.assertEqual(
+            set(records[0]),
+            {"message_id", "principal", "helpful", "references", "model", "created_at"},
+        )
+        exported = feedback_csv(records).decode("utf-8-sig")
+        self.assertIn("有帮助", exported)
+        self.assertIn("INET-01", exported)
+        self.assertIn("未解决", exported)
+        self.assertNotIn("回答正文", exported)
 
 
 if __name__ == "__main__":

@@ -36,6 +36,8 @@ from knowledge_base import (
     load_knowledge_base_bytes,
 )
 from model_api import ModelConfig
+from project_links import ARCHIVE_URL, CLONE_URL, REPOSITORY_URL
+from quality_ui import render_feedback_dashboard
 from session_state import clear_knowledge_dependent_state
 from ui_theme import apply_console_theme
 
@@ -470,6 +472,8 @@ def main() -> None:
         return
 
     # 自定义知识库只保存在当前会话，不复用全局资源缓存。
+    active_kb_bytes: bytes | None = None
+    active_kb_filename = ""
     with st.sidebar:
         st.title("网络运维工具手册")
         st.caption("智能网络故障诊断系统")
@@ -480,6 +484,9 @@ def main() -> None:
         )
         if uploaded is not None:
             custom_bytes = uploaded.getvalue()
+            safe_filename = Path(uploaded.name or "custom_knowledge_base.json").name
+            if not safe_filename.lower().endswith(".json"):
+                safe_filename += ".json"
             if len(custom_bytes) > MAX_KNOWLEDGE_BASE_BYTES:
                 if (
                     st.session_state["custom_kb_digest"]
@@ -502,6 +509,8 @@ def main() -> None:
                         st.session_state["custom_kb_error"] = str(exc)
             if st.session_state["custom_kb_bundle"] is not None:
                 kb, engine = st.session_state["custom_kb_bundle"]
+                active_kb_bytes = custom_bytes
+                active_kb_filename = safe_filename
             else:
                 st.sidebar.error(
                     "自定义知识库加载失败，已回退内置知识库："
@@ -545,10 +554,20 @@ def main() -> None:
 
         st.markdown("---")
         st.markdown("**资料下载**")
-        st.caption("以下为内置知识库与配套手册，不受自定义上传影响。")
+        if active_kb_bytes is not None:
+            st.download_button(
+                "下载当前知识库（JSON）",
+                data=active_kb_bytes,
+                file_name=active_kb_filename,
+                mime="application/json",
+                width="stretch",
+            )
+            st.caption("当前正在使用自定义知识库；下方仍可下载内置原始资料。")
+        else:
+            st.caption("当前使用内置知识库与配套手册。")
         if JSON_PATH.exists():
             st.download_button(
-                "下载知识库（JSON）",
+                "下载内置知识库（JSON）",
                 data=read_bytes(str(JSON_PATH)),
                 file_name="fault_knowledge_base.json",
                 mime="application/json",
@@ -556,7 +575,7 @@ def main() -> None:
             )
         if CSV_PATH.exists():
             st.download_button(
-                "下载知识库（CSV）",
+                "下载内置知识库（CSV）",
                 data=read_bytes(str(CSV_PATH)),
                 file_name="fault_knowledge_base.csv",
                 mime="text/csv",
@@ -570,6 +589,12 @@ def main() -> None:
                 mime="text/markdown",
                 width="stretch",
             )
+
+        st.markdown("---")
+        st.markdown("**项目仓库**")
+        st.link_button("打开 GitHub 仓库", REPOSITORY_URL, width="stretch")
+        st.link_button("下载 main 分支压缩包", ARCHIVE_URL, width="stretch")
+        st.caption(f"克隆地址：{CLONE_URL}")
 
         st.markdown("---")
         st.markdown("**诊断算法**")
@@ -902,6 +927,7 @@ def main() -> None:
               文件不得超过 2 MB、案例不得超过 1000 条；系统会自动回退到内置知识库。
             """
         )
+        render_feedback_dashboard(model_admin_access)
 
     if active_view == "运维控制台":
         render_console_page()

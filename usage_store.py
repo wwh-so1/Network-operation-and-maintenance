@@ -339,3 +339,37 @@ class UsageStore:
         except sqlite3.Error as exc:
             raise UsageStoreError(f"无法读取回答反馈：{exc}") from exc
         return {"total": int(row[0]), "helpful": int(row[1])}
+
+    def feedback_records(self, limit: int = 500) -> list[dict[str, object]]:
+        """返回不含问答正文的反馈明细，供管理员评估与导出。"""
+        safe_limit = max(1, min(int(limit), 5_000))
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT message_id, principal, helpful, references_json, model, created_at
+                    FROM feedback ORDER BY created_at DESC LIMIT ?
+                    """,
+                    (safe_limit,),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取回答反馈：{exc}") from exc
+        records: list[dict[str, object]] = []
+        for row in rows:
+            try:
+                references = json.loads(row[3])
+            except (TypeError, json.JSONDecodeError):
+                references = []
+            if not isinstance(references, list):
+                references = []
+            records.append(
+                {
+                    "message_id": row[0],
+                    "principal": row[1],
+                    "helpful": bool(row[2]),
+                    "references": references,
+                    "model": row[4],
+                    "created_at": row[5],
+                }
+            )
+        return records
