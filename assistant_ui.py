@@ -144,8 +144,9 @@ def render_model_settings(
         return current
 
     now = time.time()
-    usage_store = UsageStore()
+    usage_store: UsageStore | None = None
     try:
+        usage_store = UsageStore()
         snapshot = usage_store.usage_snapshot(
             principal,
             current.max_requests_per_hour,
@@ -231,6 +232,21 @@ def render_model_settings(
                 if context_changed:
                     clear_assistant_conversation(st.session_state)
                 st.session_state["model_session_config"] = candidate
+                if usage_store is not None:
+                    try:
+                        usage_store.record_audit(
+                            principal,
+                            "model_config_saved",
+                            {
+                                "host": candidate.service_host,
+                                "model": candidate.model,
+                                "tested": bool(test_clicked),
+                                "context_cleared": context_changed,
+                                "new_key_supplied": bool(submitted_key),
+                            },
+                        )
+                    except UsageStoreError:
+                        pass
                 if test_clicked:
                     try:
                         reservation = usage_store.reserve_model_call(
@@ -307,6 +323,15 @@ def render_model_settings(
                     "success",
                     "已恢复服务端模型设置。",
                 )
+            if usage_store is not None:
+                try:
+                    usage_store.record_audit(
+                        principal,
+                        "model_config_reset",
+                        {"context_cleared": True},
+                    )
+                except UsageStoreError:
+                    pass
             st.session_state.pop("model_session_config", None)
             st.rerun()
     return current
@@ -415,9 +440,9 @@ def render_assistant(
         missing = "、".join(config.missing_fields)
         st.warning(f"请先配置 {missing}，再重启控制台。")
     now = time.time()
-    usage_store = UsageStore()
     usage_error = ""
     try:
+        usage_store = UsageStore()
         snapshot = usage_store.usage_snapshot(
             principal,
             config.max_requests_per_hour,

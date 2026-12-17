@@ -35,11 +35,13 @@ from knowledge_base import (
     load_knowledge_base,
     load_knowledge_base_bytes,
 )
+from knowledge_ui import render_knowledge_versions
 from model_api import ModelConfig
 from project_links import ARCHIVE_URL, CLONE_URL, REPOSITORY_URL
-from quality_ui import render_feedback_dashboard
+from quality_ui import render_audit_dashboard, render_feedback_dashboard
 from session_state import clear_knowledge_dependent_state
 from ui_theme import apply_console_theme
+from usage_store import UsageStore, UsageStoreError
 
 PROJECT_DIR = Path(__file__).resolve().parent
 JSON_PATH = PROJECT_DIR / "data" / "fault_knowledge_base.json"
@@ -86,6 +88,27 @@ def load_custom_engine(kb_bytes: bytes):
     return kb, DiagnosisEngine(kb)
 
 
+def activate_custom_knowledge(
+    custom_bytes: bytes,
+    filename: str,
+):
+    """切换当前会话的 JSON 知识库，并在摘要变化时清理旧结果。"""
+    digest = hashlib.sha256(custom_bytes).hexdigest()
+    if digest != st.session_state["custom_kb_digest"]:
+        clear_knowledge_dependent_state(st.session_state)
+        st.session_state["custom_kb_digest"] = digest
+        st.session_state["custom_kb_bundle"] = None
+        try:
+            st.session_state["custom_kb_bundle"] = load_custom_engine(custom_bytes)
+            st.session_state["custom_kb_error"] = ""
+        except (KnowledgeBaseError, ValueError) as exc:
+            st.session_state["custom_kb_error"] = str(exc)
+    bundle = st.session_state["custom_kb_bundle"]
+    if bundle is not None and filename:
+        st.session_state["custom_kb_filename"] = filename
+    return bundle
+
+
 @st.cache_data(max_entries=3, show_spinner=False)
 def read_bytes(path_str: str) -> bytes:
     return Path(path_str).read_bytes()
@@ -111,6 +134,9 @@ def init_state() -> None:
         "custom_kb_digest": "",
         "custom_kb_bundle": None,
         "custom_kb_error": "",
+        "custom_kb_filename": "",
+        "loaded_kb_version": "",
+        "kb_version_notice": "",
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -483,6 +509,7 @@ def main() -> None:
             help="加载成功后本次会话使用自定义知识库；失败时回退内置知识库。",
         )
         if uploaded is not None:
+            st.session_state.pop("loaded_kb_version", None)
             custom_bytes = uploaded.getvalue()
             safe_filename = Path(uploaded.name or "custom_knowledge_base.json").name
             if not safe_filename.lower().endswith(".json"):
@@ -497,35 +524,46 @@ def main() -> None:
                 st.session_state["custom_kb_digest"] = ""
                 st.session_state["custom_kb_error"] = "知识库文件不能超过 2 MB"
             else:
-                digest = hashlib.sha256(custom_bytes).hexdigest()
-                if digest != st.session_state["custom_kb_digest"]:
-                    clear_knowledge_dependent_state(st.session_state)
-                    st.session_state["custom_kb_digest"] = digest
-                    st.session_state["custom_kb_bundle"] = None
-                    try:
-                        st.session_state["custom_kb_bundle"] = load_custom_engine(custom_bytes)
-                        st.session_state["custom_kb_error"] = ""
-                    except (KnowledgeBaseError, ValueError) as exc:
-                        st.session_state["custom_kb_error"] = str(exc)
+                activate_custom_knowledge(custom_bytes, safe_filename)
             if st.session_state["custom_kb_bundle"] is not None:
                 kb, engine = st.session_state["custom_kb_bundle"]
                 active_kb_bytes = custom_bytes
-                active_kb_filename = safe_filename
+                active_kb_filename = st.session_state["custom_kb_filename"]
             else:
                 st.sidebar.error(
                     "自定义知识库加载失败，已回退内置知识库："
                     + st.session_state["custom_kb_error"]
                 )
         else:
-            # 删除上传文件后立即释放本会话持有的引擎引用。
-            if (
-                st.session_state["custom_kb_digest"]
-                or st.session_state["custom_kb_bundle"] is not None
-            ):
-                clear_knowledge_dependent_state(st.session_state)
-            st.session_state["custom_kb_digest"] = ""
-            st.session_state["custom_kb_bundle"] = None
-            st.session_state["custom_kb_error"] = ""
+            loaded_digest = st.session_state.get("loaded_kb_version", "")
+            if loaded_digest:
+                try:
+                    version = UsageStore().load_knowledge_version(loaded_digest)
+                except UsageStoreError as exc:
+                    version = None
+                    st.session_state["kb_version_notice"] = str(exc)
+                if version is not None and isinstance(version.get("content"), bytes):
+                    bundle = activate_custom_knowledge(
+                        version["content"],
+                        str(version["filename"]),
+                    )
+                    if bundle is not None:
+                        kb, engine = bundle
+                        active_kb_bytes = version["content"]
+                        active_kb_filename = str(version["filename"])
+                else:
+                    st.session_state.pop("loaded_kb_version", None)
+            if active_kb_bytes is None:
+                # 删除上传文件或版本后立即释放本会话持有的引擎引用。
+                if (
+                    st.session_state["custom_kb_digest"]
+                    or st.session_state["custom_kb_bundle"] is not None
+                ):
+                    clear_knowledge_dependent_state(st.session_state)
+                st.session_state["custom_kb_digest"] = ""
+                st.session_state["custom_kb_bundle"] = None
+                st.session_state["custom_kb_error"] = ""
+                st.session_state["custom_kb_filename"] = ""
 
     with st.sidebar:
         st.markdown("---")
@@ -550,6 +588,15 @@ def main() -> None:
         st.caption(
             f"词表规模 {info['vocab_size']:,} ｜ 同义词组 {info['synonym_groups']} ｜ "
             f"领域术语 {info['domain_terms']}"
+        )
+        render_knowledge_versions(
+            model_admin_access,
+            console_principal,
+            active_kb_bytes,
+            active_kb_filename,
+            kb.case_count,
+            kb.category_count,
+            uploaded is not None,
         )
 
         st.markdown("---")
@@ -928,6 +975,7 @@ def main() -> None:
             """
         )
         render_feedback_dashboard(model_admin_access)
+        render_audit_dashboard(model_admin_access)
 
     if active_view == "运维控制台":
         render_console_page()

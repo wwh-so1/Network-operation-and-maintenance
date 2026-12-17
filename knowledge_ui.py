@@ -1,0 +1,160 @@
+# -*- coding: utf-8 -*-
+"""管理员知识库版本库：显式保存、下载、载入与审计。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import streamlit as st
+
+from usage_store import UsageStore, UsageStoreError
+
+
+def _audit(store: UsageStore, principal: str, action: str, details: dict) -> None:
+    try:
+        store.record_audit(principal, action, details)
+    except UsageStoreError:
+        # 审计失败不应破坏已完成的知识库操作，界面会保留操作结果提示。
+        return
+
+
+def render_knowledge_versions(
+    administrator: bool,
+    principal: str,
+    active_bytes: bytes | None,
+    active_filename: str,
+    case_count: int,
+    category_count: int,
+    uploaded_present: bool,
+) -> None:
+    """版本库默认不自动收集上传内容，只有管理员明确保存时才持久化。"""
+    with st.expander("知识库版本", expanded=False):
+        if not administrator:
+            st.info("知识库版本仅管理员可见，普通用户仍可下载当前会话中的知识库。")
+            return
+        if st.session_state.get("kb_version_notice"):
+            st.info(st.session_state["kb_version_notice"])
+        try:
+            store = UsageStore()
+            versions = store.list_knowledge_versions()
+        except UsageStoreError as exc:
+            st.error(str(exc))
+            return
+
+        if active_bytes is not None:
+            note = st.text_input(
+                "版本说明",
+                key="kb_version_note",
+                max_chars=500,
+                placeholder="例如：补充无线排障案例，待评审",
+            )
+            if st.button(
+                "保存当前知识库为版本",
+                key="kb_version_save",
+                type="primary",
+                width="stretch",
+            ):
+                try:
+                    result = store.save_knowledge_version(
+                        active_bytes,
+                        active_filename or "knowledge_base.json",
+                        principal,
+                        case_count,
+                        category_count,
+                        note or "",
+                    )
+                except UsageStoreError as exc:
+                    st.error(str(exc))
+                else:
+                    _audit(
+                        store,
+                        principal,
+                        "knowledge_version_saved",
+                        {
+                            "digest": str(result["digest"])[:12],
+                            "cases": case_count,
+                            "created": result["created"],
+                        },
+                    )
+                    st.session_state["kb_version_notice"] = (
+                        "知识库版本已保存。"
+                        if result["created"]
+                        else "相同内容已存在，已更新版本名称与说明。"
+                    )
+                    st.rerun()
+        else:
+            st.caption("载入或上传自定义知识库后可将其显式保存为版本。")
+
+        if not versions:
+            st.caption("版本库为空。系统不会自动保存上传内容。")
+            return
+
+        def label(version: dict[str, object]) -> str:
+            created = datetime.fromtimestamp(
+                float(version["created_at"])
+            ).strftime("%m-%d %H:%M")
+            note_text = f"｜{version['note']}" if version["note"] else ""
+            return (
+                f"{created}｜{version['filename']}｜"
+                f"{version['case_count']} 条案例{note_text}"
+            )
+
+        selected_digest = st.selectbox(
+            "已保存版本",
+            [str(version["digest"]) for version in versions],
+            format_func=lambda digest: next(
+                label(version)
+                for version in versions
+                if version["digest"] == digest
+            ),
+            key="kb_version_selected",
+        )
+        try:
+            selected = store.load_knowledge_version(selected_digest)
+        except UsageStoreError as exc:
+            st.error(str(exc))
+            return
+        if selected is None:
+            st.error("所选知识库版本不存在。")
+            return
+        st.caption(
+            f"摘要：{selected_digest[:12]}　｜　"
+            f"{selected['category_count']} 个分类　｜　"
+            f"{selected['size_bytes']} 字节　｜　保存人：{selected['principal']}"
+        )
+        st.download_button(
+            "下载所选版本（JSON）",
+            data=selected["content"],
+            file_name=str(selected["filename"]),
+            mime="application/json",
+            width="stretch",
+            key="kb_version_download",
+        )
+        if uploaded_present:
+            st.caption("请先移除当前上传文件，再将已保存版本载入当前会话。")
+        else:
+            if st.button(
+                "载入所选版本到当前会话",
+                key="kb_version_load",
+                width="stretch",
+            ):
+                st.session_state["loaded_kb_version"] = selected_digest
+                st.session_state["kb_version_notice"] = (
+                    "已载入所选版本；切换时会清理旧诊断与对话上下文。"
+                )
+                _audit(
+                    store,
+                    principal,
+                    "knowledge_version_loaded",
+                    {"digest": selected_digest[:12]},
+                )
+                st.rerun()
+            if st.session_state.get("loaded_kb_version"):
+                if st.button(
+                    "返回内置知识库",
+                    key="kb_version_unload",
+                    width="stretch",
+                ):
+                    st.session_state.pop("loaded_kb_version", None)
+                    st.session_state["kb_version_notice"] = "已返回内置知识库。"
+                    st.rerun()

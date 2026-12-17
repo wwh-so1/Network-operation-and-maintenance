@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import json
+import hashlib
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -61,6 +62,24 @@ class UsageStore:
                         helpful INTEGER NOT NULL,
                         references_json TEXT NOT NULL,
                         model TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS knowledge_versions (
+                        digest TEXT PRIMARY KEY,
+                        filename TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        content BLOB NOT NULL,
+                        size_bytes INTEGER NOT NULL,
+                        case_count INTEGER NOT NULL,
+                        category_count INTEGER NOT NULL,
+                        principal TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS audit_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        principal TEXT NOT NULL,
+                        action TEXT NOT NULL,
+                        details_json TEXT NOT NULL,
                         created_at REAL NOT NULL
                     );
                     """
@@ -370,6 +389,183 @@ class UsageStore:
                     "references": references,
                     "model": row[4],
                     "created_at": row[5],
+                }
+            )
+        return records
+
+    def save_knowledge_version(
+        self,
+        content: bytes,
+        filename: str,
+        principal: str,
+        case_count: int,
+        category_count: int,
+        note: str = "",
+        *,
+        now: float | None = None,
+    ) -> dict[str, object]:
+        """显式保存一份知识库快照；相同正文按摘要去重。"""
+        digest = hashlib.sha256(content).hexdigest()
+        created_at = time.time() if now is None else now
+        connection = None
+        try:
+            connection = self._connect()
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT 1 FROM knowledge_versions WHERE digest = ?",
+                (digest,),
+            ).fetchone()
+            if existing:
+                connection.execute(
+                    """
+                    UPDATE knowledge_versions
+                    SET filename = ?, note = ?, principal = ?
+                    WHERE digest = ?
+                    """,
+                    (
+                        Path(filename).name[:200],
+                        note.strip()[:500],
+                        principal[:100],
+                        digest,
+                    ),
+                )
+            else:
+                connection.execute(
+                    """
+                    INSERT INTO knowledge_versions(
+                        digest, filename, note, content, size_bytes,
+                        case_count, category_count, principal, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        digest,
+                        Path(filename).name[:200],
+                        note.strip()[:500],
+                        sqlite3.Binary(content),
+                        len(content),
+                        int(case_count),
+                        int(category_count),
+                        principal[:100],
+                        created_at,
+                    ),
+                )
+            connection.execute("COMMIT")
+            return {"digest": digest, "created": existing is None}
+        except sqlite3.Error as exc:
+            if connection is not None:
+                connection.rollback()
+            raise UsageStoreError(f"无法保存知识库版本：{exc}") from exc
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def list_knowledge_versions(self, limit: int = 30) -> list[dict[str, object]]:
+        safe_limit = max(1, min(int(limit), 200))
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT digest, filename, note, size_bytes, case_count,
+                           category_count, principal, created_at
+                    FROM knowledge_versions
+                    ORDER BY created_at DESC LIMIT ?
+                    """,
+                    (safe_limit,),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取知识库版本：{exc}") from exc
+        return [
+            {
+                "digest": row[0],
+                "filename": row[1],
+                "note": row[2],
+                "size_bytes": row[3],
+                "case_count": row[4],
+                "category_count": row[5],
+                "principal": row[6],
+                "created_at": row[7],
+            }
+            for row in rows
+        ]
+
+    def load_knowledge_version(self, digest: str) -> dict[str, object] | None:
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT digest, filename, note, content, size_bytes,
+                           case_count, category_count, principal, created_at
+                    FROM knowledge_versions WHERE digest = ?
+                    """,
+                    (digest,),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取知识库版本：{exc}") from exc
+        if not row:
+            return None
+        return {
+            "digest": row[0],
+            "filename": row[1],
+            "note": row[2],
+            "content": bytes(row[3]),
+            "size_bytes": row[4],
+            "case_count": row[5],
+            "category_count": row[6],
+            "principal": row[7],
+            "created_at": row[8],
+        }
+
+    def record_audit(
+        self,
+        principal: str,
+        action: str,
+        details: dict[str, object] | None = None,
+        *,
+        now: float | None = None,
+    ) -> None:
+        created_at = time.time() if now is None else now
+        try:
+            with self._connection() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO audit_events(principal, action, details_json, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        principal[:100],
+                        action[:100],
+                        json.dumps(details or {}, ensure_ascii=False)[:4_000],
+                        created_at,
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法记录操作审计：{exc}") from exc
+
+    def audit_records(self, limit: int = 100) -> list[dict[str, object]]:
+        safe_limit = max(1, min(int(limit), 1_000))
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT principal, action, details_json, created_at
+                    FROM audit_events ORDER BY created_at DESC LIMIT ?
+                    """,
+                    (safe_limit,),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取操作审计：{exc}") from exc
+        records: list[dict[str, object]] = []
+        for row in rows:
+            try:
+                details = json.loads(row[2])
+            except (TypeError, json.JSONDecodeError):
+                details = {}
+            records.append(
+                {
+                    "principal": row[0],
+                    "action": row[1],
+                    "details": details if isinstance(details, dict) else {},
+                    "created_at": row[3],
                 }
             )
         return records

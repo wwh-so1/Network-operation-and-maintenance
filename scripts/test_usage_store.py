@@ -107,6 +107,52 @@ class UsageStoreTests(unittest.TestCase):
         self.assertIn("未解决", exported)
         self.assertNotIn("回答正文", exported)
 
+    def test_knowledge_versions_are_deduplicated_and_downloadable(self) -> None:
+        content = b'{"categories": [], "faults": []}'
+        first = self.store.save_knowledge_version(
+            content,
+            "team-kb.json",
+            "admin",
+            12,
+            3,
+            "首版",
+            now=2000,
+        )
+        self.assertTrue(first["created"])
+        second = self.store.save_knowledge_version(
+            content,
+            "renamed.json",
+            "admin-2",
+            12,
+            3,
+            "更新说明",
+            now=2001,
+        )
+        self.assertFalse(second["created"])
+        self.assertEqual(first["digest"], second["digest"])
+        versions = self.store.list_knowledge_versions()
+        self.assertEqual(len(versions), 1)
+        self.assertEqual(versions[0]["filename"], "renamed.json")
+        self.assertEqual(versions[0]["note"], "更新说明")
+        loaded = self.store.load_knowledge_version(str(first["digest"]))
+        assert loaded is not None
+        self.assertEqual(loaded["content"], content)
+        self.assertEqual(loaded["case_count"], 12)
+
+    def test_audit_log_keeps_action_metadata(self) -> None:
+        self.store.record_audit(
+            "admin",
+            "model_config_saved",
+            {"model": "demo", "tested": True},
+            now=3000,
+        )
+        records = self.store.audit_records()
+        self.assertEqual(records[0]["principal"], "admin")
+        self.assertEqual(records[0]["action"], "model_config_saved")
+        self.assertEqual(
+            records[0]["details"], {"model": "demo", "tested": True}
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
