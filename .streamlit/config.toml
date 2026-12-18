@@ -1,29 +1,29 @@
 [theme]
 base = "light"
-primaryColor = "#171717"
+primaryColor = "#0d0d0d"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f3f3ef"
-textColor = "#171717"
-borderColor = "#c9c9c2"
-linkColor = "#171717"
+secondaryBackgroundColor = "#f7f7f5"
+textColor = "#0d0d0d"
+borderColor = "#e7e7e4"
+linkColor = "#2563eb"
 font = "sans serif"
-baseRadius = "none"
-buttonRadius = "none"
+baseRadius = "0.75rem"
+buttonRadius = "0.65rem"
 showWidgetBorder = true
 showSidebarBorder = true
-paddingTop = "1.65rem"
+paddingTop = "0rem"
 paddingBottom = "2rem"
-chartCategoricalColors = ["#171717", "#e0a800", "#52525b", "#15803d", "#b91c1c", "#71717a", "#a16207"]
+chartCategoricalColors = ["#10a37f", "#2563eb", "#8b5cf6", "#d97706", "#dc2626", "#64748b", "#14b8a6"]
 
 [theme.sidebar]
-backgroundColor = "#f3f3ef"
+backgroundColor = "#f7f7f5"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#171717"
-borderColor = "#c9c9c2"
-primaryColor = "#171717"
-linkColor = "#171717"
-paddingTop = "0.75rem"
-paddingBottom = "1.5rem"
+textColor = "#0d0d0d"
+borderColor = "#e7e7e4"
+primaryColor = "#0d0d0d"
+linkColor = "#2563eb"
+paddingTop = "0.6rem"
+paddingBottom = "1.2rem"
 
 [server]
 # 默认仅允许本机访问；大模型密钥和本地上传资料不应对局域网匿名开放。

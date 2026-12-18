@@ -74,8 +74,8 @@ CONSOLE_EXAMPLES = [QUICK_EXAMPLES[0], QUICK_EXAMPLES[2], QUICK_EXAMPLES[4]]
 BROWSE_PAGE_SIZE = 20
 
 SEVERITY_ORDER = ("高", "中", "低")
-SEVERITY_COLORS = {"高": "#b42318", "中": "#c08a00", "低": "#2f7d57"}
-FREQUENCY_COLORS = {"高": "#27272a", "中": "#8b6508", "低": "#a1a1aa"}
+SEVERITY_COLORS = {"高": "#dc2626", "中": "#d97706", "低": "#16a34a"}
+FREQUENCY_COLORS = {"高": "#18181b", "中": "#8b5cf6", "低": "#a1a1aa"}
 
 st.set_page_config(
     page_title="智能网络故障诊断系统",
@@ -256,7 +256,7 @@ def donut_chart(df: pd.DataFrame, colors: dict) -> alt.Chart:
     """生成环形占比图，用于严重程度与发生频率分布。"""
     return (
         alt.Chart(df)
-        .mark_arc(innerRadius=48, outerRadius=76, cornerRadius=0, padAngle=0.02)
+        .mark_arc(innerRadius=48, outerRadius=76, cornerRadius=4, padAngle=0.03)
         .encode(
             theta=alt.Theta("案例数:Q", stack=True),
             color=alt.Color(
@@ -287,13 +287,13 @@ def category_chart(kb: KnowledgeBase) -> alt.Chart:
         ),
         y=alt.Y("分类:N", sort="-x", title=None),
     )
-    bars = base.mark_bar(cornerRadius=0, color="#27272a").encode(
+    bars = base.mark_bar(cornerRadius=4, color="#18181b").encode(
         tooltip=[
             alt.Tooltip("分类:N", title="分类"),
             alt.Tooltip("案例数:Q", title="案例数"),
         ]
     )
-    labels = base.mark_text(align="left", dx=4, color="#57606a", fontSize=11).encode(
+    labels = base.mark_text(align="left", dx=4, color="#71717a", fontSize=11).encode(
         text=alt.Text("案例数:Q")
     )
     return (bars + labels).properties(height=340)
@@ -399,6 +399,23 @@ def render_console(
     high_severity = int(severity_df.loc[severity_df["等级"] == "高", "案例数"].iloc[0])
     high_frequency = int(frequency_df.loc[frequency_df["等级"] == "高", "案例数"].iloc[0])
 
+    st.markdown("### 开始排障")
+    st.caption("输入故障现象快速匹配案例，或直接向大模型描述问题；两个入口共享当前知识库。")
+    workspace_left, workspace_right = st.columns([1.05, 1.15], gap="large")
+    with workspace_left:
+        with st.container(border=True, key="quick_panel"):
+            render_quick_console(kb, engine, retriever)
+    with workspace_right:
+        with st.container(border=True, key="assistant_panel"):
+            render_assistant(
+                kb,
+                engine,
+                model_config,
+                model_config_error,
+                principal,
+                retriever,
+            )
+
     st.markdown("### 知识库态势")
     st.caption("掌握知识库覆盖范围与风险分布，快速确定排查方向。")
 
@@ -458,24 +475,6 @@ def render_console(
             )
             st.caption(frequency_caption)
 
-    st.markdown("### 运维工作区")
-    st.caption("左侧快速匹配故障案例，右侧结合知识库继续追问；两个入口共享当前知识库。")
-    workspace_left, workspace_right = st.columns([1.05, 1.15], gap="large")
-    with workspace_left:
-        with st.container(border=True, key="quick_panel"):
-            render_quick_console(kb, engine, retriever)
-    with workspace_right:
-        with st.container(border=True, key="assistant_panel"):
-            render_assistant(
-                kb,
-                engine,
-                model_config,
-                model_config_error,
-                principal,
-                retriever,
-            )
-
-
 def render_hero(
     kb: KnowledgeBase,
     model_config: ModelConfig,
@@ -485,28 +484,16 @@ def render_hero(
     model_ready = model_config.is_ready and not model_config_error
     model_label = "模型助手已就绪" if model_ready else "模型助手待配置"
     model_class = "ready" if model_ready else "waiting"
-    model_state = "链路正常" if model_ready else "等待配置"
     st.markdown(
         f"""
-        <section class="hero-shell">
-            <div class="hero-mark" aria-hidden="true"><span>NO</span><strong>01</strong></div>
-            <div class="hero-copy">
-                <div class="hero-kicker">企业网络运维工作台 / OPS–01</div>
-                <h1>智能网络故障诊断系统</h1>
-                <p>从故障现象出发，快速定位可能原因、验证路径与处置方案，让每一次排障都有据可循。</p>
-                <div class="hero-badges">
-                    <span>{kb.case_count} 条结构化案例</span>
-                    <span>{kb.category_count} 个故障分类</span>
-                    <span class="{model_class}">{model_label}</span>
-                </div>
-            </div>
-            <div class="hero-meter" aria-hidden="true">
-                <div class="meter-head"><span>运行面板</span><strong>OPS–01</strong></div>
-                <div class="meter-stats">
-                    <div class="meter-row"><span>知识条目</span><strong>{kb.case_count}</strong></div>
-                    <div class="meter-row"><span>故障分类</span><strong>{kb.category_count}</strong></div>
-                    <div class="meter-row"><span>模型链路</span><strong class="meter-state">{model_state}</strong></div>
-                </div>
+        <section class="workspace-hero">
+            <div class="hero-eyebrow">Network Operations Workspace</div>
+            <h1>智能网络故障诊断系统</h1>
+            <p>从一句话描述故障现象开始，让知识检索、案例研判、排障路径与安全处置保持在同一工作区。</p>
+            <div class="hero-badges">
+                <span><strong>{kb.case_count}</strong> 条结构化案例</span>
+                <span><strong>{kb.category_count}</strong> 个故障分类</span>
+                <span class="{model_class}">{model_label}</span>
             </div>
         </section>
         """,

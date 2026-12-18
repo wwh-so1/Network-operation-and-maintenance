@@ -18,10 +18,20 @@ def main() -> int:
     OUTPUT.mkdir(exist_ok=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page = browser.new_page(viewport={"width": 1440, "height": 1024})
         page.goto(URL, wait_until="networkidle")
         page.get_by_role("heading", name="智能网络故障诊断系统").wait_for()
+        page.locator(".workspace-hero").wait_for()
+        page.locator(".st-key-quick_panel").wait_for()
         assert page.locator("main code").count() == 0, "主题 HTML 被渲染成代码块"
+        background_image = page.locator(".stApp").evaluate(
+            "element => getComputedStyle(element).backgroundImage"
+        )
+        assert background_image == "none", "新工作区不应保留工业网格背景"
+        desktop_overflow = page.evaluate(
+            "document.documentElement.scrollWidth - innerWidth"
+        )
+        assert desktop_overflow <= 0, f"桌面页面横向溢出 {desktop_overflow}px"
         page.screenshot(path=str(OUTPUT / "desktop-console.png"), full_page=False)
         page.locator("main").evaluate("element => element.scrollTop = element.scrollHeight")
         page.locator("a.back-to-top").click()
@@ -34,9 +44,11 @@ def main() -> int:
 
         mobile = browser.new_page(viewport={"width": 390, "height": 844})
         mobile.goto(URL, wait_until="networkidle")
-        sidebar = mobile.locator('[data-testid="stSidebar"]')
-        if sidebar.is_visible() and sidebar.bounding_box()["x"] >= 0:
-            sidebar.locator("button").first.click()
+        collapse_sidebar = mobile.get_by_role(
+            "button", name="Collapse sidebar"
+        )
+        if collapse_sidebar.count() and collapse_sidebar.first.is_visible():
+            collapse_sidebar.first.click()
         mobile.wait_for_timeout(500)
         overflow = mobile.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert overflow <= 0, f"手机页面横向溢出 {overflow}px"
