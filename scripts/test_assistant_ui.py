@@ -27,6 +27,7 @@ from usage_store import UsageStore  # noqa: E402
 MODEL_ENV_KEYS = (
     "LLM_API_URL",
     "LLM_MODEL",
+    "LLM_VISION_MODEL",
     "LLM_API_KEY",
     "LLM_TIMEOUT_SECONDS",
     "LLM_MAX_TOKENS",
@@ -60,8 +61,10 @@ class AssistantUITests(unittest.TestCase):
             "model-b",
             "",
             False,
+            "vision-model",
         )
         self.assertEqual(same_origin.api_key, "key-a")
+        self.assertEqual(same_origin.vision_model, "vision-model")
         no_auth_new_origin = _validated_web_config(
             current,
             "http://127.0.0.1:11434/v1/chat/completions",
@@ -170,6 +173,12 @@ class AssistantUITests(unittest.TestCase):
         ).encode("utf-8")
         self.at.run()
 
+        mode = next(
+            item
+            for item in self.at.get("segmented_control")
+            if item.key == "assistant_mode_selector"
+        )
+        mode.set_value("深入排障")
         self.at.text_area(key="assistant_question").set_value(
             "能上内网不能上网，NAT可能有问题，请帮我排查"
         )
@@ -186,6 +195,7 @@ class AssistantUITests(unittest.TestCase):
         self.assertEqual(len(self.server.requests), 1)
         sent_context = self.server.requests[0]["body"]["messages"][0]["content"]
         self.assertIn("[INET-01]", sent_context)
+        self.assertIn("深入排障模式", sent_context)
         self.assertEqual(
             self.server.requests[0]["headers"]["Authorization"],
             "Bearer ui-secret-not-for-browser",
@@ -277,7 +287,8 @@ class AssistantUITests(unittest.TestCase):
                 "LLM_API_URL": (
                     f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
                 ),
-                "LLM_MODEL": "vision-ui-model",
+                "LLM_MODEL": "text-ui-model",
+                "LLM_VISION_MODEL": "vision-ui-model",
                 "LLM_MAX_REQUESTS_PER_HOUR": "5",
             }
         )
@@ -303,6 +314,9 @@ class AssistantUITests(unittest.TestCase):
         page_text = "\n".join(item.value for item in self.at.markdown)
         self.assertIn("截图显示接口状态为 down", page_text)
         self.assertEqual(len(self.server.requests), 1)
+        self.assertEqual(
+            self.server.requests[0]["body"]["model"], "vision-ui-model"
+        )
         content = self.server.requests[0]["body"]["messages"][-1]["content"]
         self.assertEqual(content[0]["type"], "text")
         self.assertIn("请识别图片中的故障内容", content[0]["text"])
@@ -318,11 +332,64 @@ class AssistantUITests(unittest.TestCase):
         self.assertEqual(
             user_message["attachments"][0]["filename"], "fault-screen.png"
         )
+        self.assertEqual(
+            self.server.requests[0]["body"]["messages"][0]["content"].count(
+                "图片分析规则"
+            ),
+            1,
+        )
         self.assertIn("preview", user_message["attachments"][0])
         self.assertNotIn("content", user_message["attachments"][0])
         self.assertEqual(
             self.at.session_state["assistant_pending_images"], []
         )
+        self.assertEqual(
+            self.at.session_state["assistant_pending_mode"], "standard"
+        )
+
+    def test_followup_action_reuses_context_with_new_answer_mode(self):
+        self.server.response_payload = {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "请先检查网关与出口策略。",
+                    }
+                }
+            ]
+        }
+        os.environ.update(
+            {
+                "LLM_API_URL": (
+                    f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+                ),
+                "LLM_MODEL": "followup-model",
+                "LLM_MAX_REQUESTS_PER_HOUR": "5",
+            }
+        )
+        self.at.run()
+        self.at.text_area(key="assistant_question").set_value(
+            "内网正常但无法上网，怎么排查？"
+        )
+        submit = next(
+            button for button in self.at.button if button.label == "发送问题"
+        )
+        submit.click()
+        self.at.run()
+        assistant = self.at.session_state["assistant_messages"][-1]
+        followup_button = self.at.button(
+            key=f"assistant_followup_deep_{assistant['message_id']}"
+        )
+        followup_button.click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        self.assertEqual(len(self.server.requests), 2)
+        second_system = self.server.requests[1]["body"]["messages"][0]["content"]
+        self.assertIn("深入排障模式", second_system)
+        messages = self.at.session_state["assistant_messages"]
+        self.assertEqual(len(messages), 4)
+        self.assertEqual(messages[-1]["answer_mode"], "deep")
 
 
 if __name__ == "__main__":

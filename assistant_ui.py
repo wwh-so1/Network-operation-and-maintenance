@@ -19,6 +19,9 @@ from image_input import (
 )
 from knowledge_base import KnowledgeBase
 from model_api import (
+    ASSISTANT_MODE_LABELS,
+    ASSISTANT_MODE_OPTIONS,
+    DEFAULT_ASSISTANT_MODE,
     ModelAPIError,
     ModelClient,
     ModelConfig,
@@ -38,6 +41,9 @@ MAX_ASSISTANT_QUESTION_CHARS = 2_000
 MAX_STORED_ASSISTANT_MESSAGES = 16
 MODEL_TEST_COOLDOWN_SECONDS = 60
 DEFAULT_IMAGE_QUESTION = "请识别图片中的故障内容，说明故障现象、可能原因和下一步验证方法。"
+MODE_LABEL_TO_KEY = {
+    label: key for key, label, _ in ASSISTANT_MODE_OPTIONS
+}
 
 
 def load_model_settings(secrets_path: Path) -> tuple[ModelConfig, str]:
@@ -57,6 +63,8 @@ def render_model_status(config: ModelConfig, config_error: str) -> None:
     elif config.is_ready:
         st.success(f"模型：{config.model}")
         st.caption(f"服务主机：{config.service_host}；密钥仅由服务端读取。")
+        if config.vision_model:
+            st.caption(f"图像识别模型：{config.vision_model}")
     else:
         missing = "、".join(config.missing_fields)
         st.info(f"尚未配置：{missing}。请在下方“模型接口设置”中填写。")
@@ -68,10 +76,20 @@ def _validated_web_config(
     model: str,
     api_key: str,
     clear_api_key: bool,
+    vision_model: str | None = None,
 ) -> ModelConfig:
     """用环境配置解析器校验网页输入，保留当前会话的高级参数。"""
     supplied_key = api_key.strip()
-    proposed = ModelConfig(api_url=api_url.strip(), model=model.strip())
+    effective_vision = (
+        current.vision_model
+        if vision_model is None
+        else vision_model.strip()
+    )
+    proposed = ModelConfig(
+        api_url=api_url.strip(),
+        model=model.strip(),
+        vision_model=effective_vision,
+    )
     origin_changed = model_origin_changed(current, proposed) if current.api_url else False
     if current.api_key and origin_changed and not supplied_key and not clear_api_key:
         raise ModelConfigurationError(
@@ -87,6 +105,7 @@ def _validated_web_config(
         environ={
             "LLM_API_URL": api_url.strip(),
             "LLM_MODEL": model.strip(),
+            "LLM_VISION_MODEL": effective_vision,
             "LLM_API_KEY": effective_key,
             "LLM_TIMEOUT_SECONDS": str(current.timeout_seconds),
             "LLM_MAX_TOKENS": str(current.max_tokens),
@@ -143,6 +162,16 @@ def _render_image_previews(images) -> None:
                 caption=caption,
                 width=240,
             )
+
+
+def _queue_assistant_followup(question: str, mode: str) -> None:
+    """把快捷追问放入下一条待发送消息。"""
+    st.session_state["assistant_pending"] = question
+    st.session_state["assistant_pending_images"] = []
+    st.session_state["assistant_pending_mode"] = (
+        mode if mode in ASSISTANT_MODE_LABELS else DEFAULT_ASSISTANT_MODE
+    )
+    st.session_state["assistant_error"] = ""
 
 
 def _record_assistant_feedback(
@@ -243,6 +272,16 @@ def render_model_settings(
                 key="model_settings_model",
                 placeholder="例如：deepseek-chat",
             )
+            vision_model = st.text_input(
+                "图像识别模型（可选）",
+                value=current.vision_model,
+                key="model_settings_vision_model",
+                placeholder="留空时沿用模型名称",
+                help=(
+                    "上传图片时优先使用该模型；应填写同一接口下支持图片理解的"
+                    "模型名称。普通文字对话仍使用上面的模型。"
+                ),
+            )
             api_key = st.text_input(
                 "API 密钥",
                 value="",
@@ -283,6 +322,7 @@ def render_model_settings(
                     model or "",
                     submitted_key,
                     bool(clear_api_key),
+                    vision_model or "",
                 )
             except ModelConfigurationError as exc:
                 st.error(str(exc))
@@ -299,6 +339,7 @@ def render_model_settings(
                             {
                                 "host": candidate.service_host,
                                 "model": candidate.model,
+                                "vision_model": candidate.vision_model,
                                 "tested": bool(test_clicked),
                                 "context_cleared": context_changed,
                                 "new_key_supplied": bool(submitted_key),
@@ -446,6 +487,7 @@ def render_assistant(
         st.session_state["assistant_messages"] = []
         st.session_state["assistant_pending"] = ""
         st.session_state["assistant_pending_images"] = []
+        st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
         st.session_state["assistant_error"] = ""
 
     messages = list(st.session_state["assistant_messages"])
@@ -469,6 +511,14 @@ def render_assistant(
                 metadata.append(f"底层尝试：{message['attempts']} 次")
             if message.get("fallback_used"):
                 metadata.append(f"模型降级：{message.get('model', '未知')}")
+            if message.get("answer_mode"):
+                metadata.append(
+                    "回答方式："
+                    + ASSISTANT_MODE_LABELS.get(
+                        str(message["answer_mode"]),
+                        str(message["answer_mode"]),
+                    )
+                )
             citation_check = message.get("citation_check")
             if isinstance(citation_check, dict):
                 invalid = citation_check.get("invalid", [])
@@ -483,6 +533,41 @@ def render_assistant(
                 st.caption("　｜　".join(metadata))
             message_id = message.get("message_id")
             if message["role"] == "assistant" and message_id:
+                followup_cols = st.columns(3)
+                followups = (
+                    (
+                        "继续深入",
+                        "请基于上一轮回答继续深入分析，补充关键依据、"
+                        "不同假设和下一步验证顺序。",
+                        "deep",
+                    ),
+                    (
+                        "验证命令",
+                        "请给出上一轮建议对应的验证命令，说明执行位置、"
+                        "预期正常结果和异常时的含义。",
+                        "standard",
+                    ),
+                    (
+                        "风险检查",
+                        "请检查上一轮方案的风险、前置条件、影响范围和回退步骤。",
+                        "change",
+                    ),
+                )
+                for column, (label, prompt, mode) in zip(
+                    followup_cols, followups
+                ):
+                    column.button(
+                        label,
+                        key=f"assistant_followup_{mode}_{message_id}",
+                        on_click=_queue_assistant_followup,
+                        args=(prompt, mode),
+                        disabled=(
+                            not config.is_ready
+                            or bool(config_error)
+                            or bool(st.session_state["assistant_pending"])
+                        ),
+                        width="stretch",
+                    )
                 feedback = st.session_state.get("assistant_feedback", {})
                 selected = feedback.get(message_id)
                 if selected is not None:
@@ -599,6 +684,14 @@ def render_assistant(
             )
 
     with st.form("assistant_form", clear_on_submit=True, border=False):
+        selected_mode_label = st.segmented_control(
+            "回答方式",
+            options=list(ASSISTANT_MODE_LABELS.values()),
+            default=ASSISTANT_MODE_LABELS[DEFAULT_ASSISTANT_MODE],
+            selection_mode="single",
+            key="assistant_mode_selector",
+            disabled=not config.is_ready or bool(config_error) or quota_blocked,
+        )
         question = st.text_area(
             "向大模型提问",
             key="assistant_question",
@@ -646,6 +739,10 @@ def render_assistant(
                 )
             )
             st.session_state["assistant_pending_images"] = prepared_images
+            st.session_state["assistant_pending_mode"] = MODE_LABEL_TO_KEY.get(
+                str(selected_mode_label or ""),
+                DEFAULT_ASSISTANT_MODE,
+            )
             st.session_state["assistant_error"] = ""
         else:
             st.warning("请输入问题，或上传一张故障截图。")
@@ -654,6 +751,13 @@ def render_assistant(
     pending_images = list(
         st.session_state.get("assistant_pending_images", [])
     )
+    pending_mode = str(
+        st.session_state.get(
+            "assistant_pending_mode", DEFAULT_ASSISTANT_MODE
+        )
+    )
+    if pending_mode not in ASSISTANT_MODE_LABELS:
+        pending_mode = DEFAULT_ASSISTANT_MODE
     if not pending and not pending_images:
         return
 
@@ -691,7 +795,9 @@ def render_assistant(
         with st.chat_message("assistant"):
             reply_placeholder = st.empty()
             reply_parts: list[str] = []
-            client = ModelRouter(config)
+            client = ModelRouter(
+                config, require_vision=bool(pending_images)
+            )
             try:
                 request_messages = build_assistant_messages(
                     pending,
@@ -701,6 +807,7 @@ def render_assistant(
                     image_data_urls=[
                         image.data_url for image in pending_images
                     ],
+                    answer_mode=pending_mode,
                 )
                 for delta in client.stream(request_messages):
                     reply_parts.append(delta)
@@ -750,6 +857,7 @@ def render_assistant(
                         "duration_ms": round(client.duration_ms),
                         "attempts": client.total_attempts,
                         "fallback_used": client.fallback_used,
+                        "answer_mode": pending_mode,
                     },
                 ]
                 st.session_state["assistant_messages"] = new_messages[
@@ -757,6 +865,7 @@ def render_assistant(
                 ]
                 st.session_state["assistant_pending"] = ""
                 st.session_state["assistant_pending_images"] = []
+                st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
                 st.session_state["assistant_error"] = ""
                 st.rerun()
 

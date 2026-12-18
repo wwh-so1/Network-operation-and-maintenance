@@ -77,6 +77,16 @@ class ModelConfigTests(unittest.TestCase):
         self.assertFalse(model_context_changed(base, same))
         self.assertTrue(model_context_changed(base, other_model))
         self.assertTrue(model_context_changed(base, other_endpoint))
+        self.assertTrue(
+            model_context_changed(
+                base,
+                ModelConfig(
+                    api_url=base.api_url,
+                    model="m1",
+                    vision_model="vision-model",
+                ),
+            )
+        )
         self.assertFalse(model_origin_changed(base, other_model))
         self.assertTrue(model_origin_changed(base, other_endpoint))
         same_origin_path = ModelConfig(
@@ -89,6 +99,7 @@ class ModelConfigTests(unittest.TestCase):
             {
                 "LLM_API_URL": "https://env.example/v1/chat/completions",
                 "LLM_MODEL": "env-model",
+                "LLM_VISION_MODEL": "env-vision",
             },
             {
                 "llm": {
@@ -99,6 +110,7 @@ class ModelConfigTests(unittest.TestCase):
             },
         )
         self.assertEqual(config.model, "env-model")
+        self.assertEqual(config.vision_model, "env-vision")
         self.assertEqual(config.service_host, "env.example")
         self.assertTrue(config.is_ready)
         self.assertEqual(config.max_requests_per_hour, 20)
@@ -404,6 +416,39 @@ class ModelClientTests(unittest.TestCase):
                 list(router.stream([{"role": "user", "content": "测试"}]))
         self.assertEqual(calls, ["bad"])
 
+    def test_router_uses_vision_model_only_when_requested(self) -> None:
+        calls = []
+
+        class RecordingClient:
+            def __init__(self, config):
+                self.config = config
+                self.last_attempts = 1
+                self.last_usage = {}
+
+            def stream(self, messages):
+                calls.append(self.config.model)
+                yield self.config.model
+
+        config = ModelConfig(
+            api_url="https://model.example/v1/chat/completions",
+            model="text-model",
+            vision_model="vision-model",
+        )
+        with patch("model_api.ModelClient", RecordingClient):
+            text_router = ModelRouter(config)
+            self.assertEqual(
+                text_router.complete([{"role": "user", "content": "文字"}]),
+                "text-model",
+            )
+            vision_router = ModelRouter(config, require_vision=True)
+            self.assertEqual(
+                vision_router.complete(
+                    [{"role": "user", "content": "图片"}]
+                ),
+                "vision-model",
+            )
+        self.assertEqual(calls, ["text-model", "vision-model"])
+
 
 class AssistantMessagesTests(unittest.TestCase):
     def test_model_evaluation_scores_citations_and_expected_case(self) -> None:
@@ -466,6 +511,9 @@ class AssistantMessagesTests(unittest.TestCase):
         latest = messages[-1]["content"]
         self.assertEqual(latest[0], {"type": "text", "text": "请识别这张故障截图"})
         self.assertEqual(latest[1]["image_url"]["url"], image_url)
+        system = messages[0]["content"]
+        self.assertIn("图片分析规则", system)
+        self.assertIn("图中可见", system)
         self.assertNotIn(image_url, messages[0]["content"])
         with self.assertRaises(ValueError):
             build_assistant_messages(
@@ -473,6 +521,22 @@ class AssistantMessagesTests(unittest.TestCase):
                 [],
                 image_data_urls=["data:text/plain;base64,QUJD"],
             )
+
+    def test_response_modes_change_model_instructions(self) -> None:
+        quick = build_assistant_messages(
+            "怎么排查", [], answer_mode="quick"
+        )[0]["content"]
+        deep = build_assistant_messages(
+            "怎么排查", [], answer_mode="deep"
+        )[0]["content"]
+        change = build_assistant_messages(
+            "怎么排查", [], answer_mode="change"
+        )[0]["content"]
+        self.assertIn("快速定位模式", quick)
+        self.assertIn("多个竞争假设", deep)
+        self.assertIn("回滚步骤", change)
+        with self.assertRaises(ValueError):
+            build_assistant_messages("故障", [], answer_mode="unknown")
 
     def test_history_is_bounded_and_starts_with_user(self) -> None:
         history = []

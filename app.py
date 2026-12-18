@@ -146,6 +146,7 @@ def init_state() -> None:
         "assistant_messages": [],
         "assistant_pending": "",
         "assistant_pending_images": [],
+        "assistant_pending_mode": "standard",
         "assistant_error": "",
         "custom_kb_digest": "",
         "custom_kb_bundle": None,
@@ -1002,6 +1003,8 @@ def main() -> None:
             故障综合研判和控制台助手共用兼容 Chat Completions 协议的模型接口。在启动服务的终端设置
             `LLM_API_URL`（完整对话接口地址）、`LLM_MODEL`，按服务要求设置
             `LLM_API_KEY`，然后重启控制台；也可写入本机的 `.streamlit/secrets.toml`。
+            如文本和视觉模型名称不同，可另外设置 `LLM_VISION_MODEL`；图片问题优先使用
+            视觉模型，文字问题仍使用主模型。
             密钥提交后只保存在服务端会话且不回显。未配置或模型服务不可用时，
             原有本地诊断与知识库浏览不受影响。也可在侧边栏「模型接口设置」中填写接口、
             模型和密钥并测试连接；该配置只保存在当前服务端会话，提交后密码框立即清空，

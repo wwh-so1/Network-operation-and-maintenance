@@ -12,6 +12,7 @@ def clear_assistant_conversation(state: MutableMapping[str, Any]) -> None:
     state["assistant_messages"] = []
     state["assistant_pending"] = ""
     state["assistant_pending_images"] = []
+    state["assistant_pending_mode"] = "standard"
     state["assistant_error"] = ""
 
 
