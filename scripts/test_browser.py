@@ -24,6 +24,13 @@ def main() -> int:
         page.locator(".workspace-hero").wait_for()
         page.locator(".st-key-quick_panel").wait_for()
         assert page.locator("main code").count() == 0, "主题 HTML 被渲染成代码块"
+        caption_color = page.locator(
+            '[data-testid="stCaptionContainer"] p'
+        ).first.evaluate("element => getComputedStyle(element).color")
+        assert caption_color == "rgb(111, 111, 107)", (
+            f"说明文字对比度颜色不符：{caption_color}"
+        )
+        page.get_by_role("button", name="选择文件").wait_for()
         background_image = page.locator(".stApp").evaluate(
             "element => getComputedStyle(element).backgroundImage"
         )
@@ -50,6 +57,20 @@ def main() -> int:
         if collapse_sidebar.count() and collapse_sidebar.first.is_visible():
             collapse_sidebar.first.click()
         mobile.wait_for_timeout(500)
+        example_labels = (
+            "IP 地址异常",
+            "内网通、外网不通",
+            "Wi-Fi 无法上网",
+        )
+        example_boxes = [
+            mobile.get_by_role("button", name=label).bounding_box()
+            for label in example_labels
+        ]
+        assert all(box is not None for box in example_boxes)
+        assert abs(example_boxes[0]["x"] - example_boxes[1]["x"]) <= 2
+        assert abs(example_boxes[1]["x"] - example_boxes[2]["x"]) <= 2
+        assert example_boxes[1]["y"] > example_boxes[0]["y"]
+        assert example_boxes[2]["y"] > example_boxes[1]["y"]
         overflow = mobile.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert overflow <= 0, f"手机页面横向溢出 {overflow}px"
         mobile.screenshot(path=str(OUTPUT / "mobile-console.png"), full_page=False)
