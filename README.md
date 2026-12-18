@@ -131,7 +131,9 @@ api_key = "服务端密钥"
 反向代理集中认证时，可设置 `CONSOLE_AUTH_MODE=proxy`，让 Streamlit 保持监听
 `127.0.0.1`，由受信代理传入 `X-Auth-Request-User` 和 `X-Auth-Request-Groups`。角色组中
 包含 `admin` 的用户可修改模型设置，其他已验证用户可以诊断和调用模型。代理必须覆盖而不能
-透传客户端自行提供的同名请求头；具体代理配置取决于所选单点登录服务。
+透传客户端自行提供的同名请求头；具体代理配置取决于所选单点登录服务。容器私有网络中，
+如果 Streamlit 只能由同网络受信代理访问，可额外设置 `CONSOLE_PROXY_TRUST_NETWORK=true`
+允许非回环监听；不得在端口直接暴露给用户时启用该选项。
 
 ## 一键启动（Windows）
 

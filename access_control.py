@@ -27,6 +27,14 @@ def configured_auth_mode(environ: Mapping[str, str] | None = None) -> str:
     return mode if mode in {"auto", "shared", "proxy"} else "auto"
 
 
+def proxy_listener_allowed(
+    address: str | None,
+    trust_private_network: bool = False,
+) -> bool:
+    """代理模式默认只允许回环监听；容器私有网络须显式确认信任。"""
+    return not requires_access_gate(address) or trust_private_network
+
+
 def proxy_identity(
     headers: Mapping[str, str],
     *,
@@ -105,6 +113,13 @@ def _capture_and_clear_admin_password() -> None:
     st.session_state["console_admin_password_input"] = ""
 
 
+def _capture_and_clear_access_password() -> None:
+    st.session_state["console_access_submitted_password"] = st.session_state.get(
+        "console_access_password_input", ""
+    )
+    st.session_state["console_access_password_input"] = ""
+
+
 def render_model_admin_access(secrets_path: Path) -> bool:
     """远程监听时在侧边栏验证模型配置管理员。"""
     address = st.get_option("server.address")
@@ -170,9 +185,17 @@ def require_console_access(secrets_path: Path) -> str | None:
     """远程监听时渲染登录页；返回当前会话是否允许继续显示业务内容。"""
     mode = configured_auth_mode()
     if mode == "proxy":
-        if requires_access_gate(st.get_option("server.address")):
+        trust_network = str(
+            os.environ.get("CONSOLE_PROXY_TRUST_NETWORK", "")
+        ).strip().lower() in {"1", "true", "yes", "on"}
+        if not proxy_listener_allowed(
+            st.get_option("server.address"),
+            trust_network,
+        ):
             st.error(
-                "proxy 身份模式要求 Streamlit 只监听 127.0.0.1，并由受信反向代理对外提供访问。"
+                "proxy 身份模式默认要求 Streamlit 只监听 127.0.0.1；"
+                "容器私有网络确实只有受信代理可访问时，才可设置 "
+                "CONSOLE_PROXY_TRUST_NETWORK=true。"
             )
             return None
         try:
@@ -213,14 +236,19 @@ def require_console_access(secrets_path: Path) -> str | None:
         st.error(f"尝试次数过多，请在 {retry_after} 秒后重试。")
         return None
     with st.form("console_login_form", clear_on_submit=True):
-        password = st.text_input(
+        st.text_input(
             "访问口令",
             type="password",
-            key="console_login_password",
+            key="console_access_password_input",
         )
-        submitted = st.form_submit_button("验证并进入")
+        submitted = st.form_submit_button(
+            "验证并进入",
+            on_click=_capture_and_clear_access_password,
+        )
     if submitted:
-        supplied = (password or "").encode("utf-8")
+        supplied = str(
+            st.session_state.pop("console_access_submitted_password", "")
+        ).encode("utf-8")
         if hmac.compare_digest(supplied, expected.encode("utf-8")):
             store.clear_login_failures("console_access")
             st.session_state["console_authenticated"] = True

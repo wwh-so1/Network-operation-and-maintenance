@@ -529,11 +529,14 @@ class UsageStore:
             raise UsageStoreError(f"无法读取知识库版本：{exc}") from exc
         if not row:
             return None
+        content = bytes(row[3])
+        if hashlib.sha256(content).hexdigest() != str(row[0]):
+            raise UsageStoreError("知识库版本内容与摘要不一致，已拒绝载入。")
         return {
             "digest": row[0],
             "filename": row[1],
             "note": row[2],
-            "content": bytes(row[3]),
+            "content": content,
             "size_bytes": row[4],
             "case_count": row[5],
             "category_count": row[6],

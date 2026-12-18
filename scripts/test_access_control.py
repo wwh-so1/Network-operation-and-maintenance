@@ -6,6 +6,8 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
@@ -17,7 +19,9 @@ from access_control import (  # noqa: E402
     configured_access_password,
     requires_access_gate,
     proxy_identity,
+    proxy_listener_allowed,
 )
+import access_control  # noqa: E402
 
 
 class AccessControlTests(unittest.TestCase):
@@ -77,6 +81,20 @@ class AccessControlTests(unittest.TestCase):
         )
         self.assertEqual(
             configured_auth_mode({"CONSOLE_AUTH_MODE": "invalid"}), "auto"
+        )
+        self.assertTrue(proxy_listener_allowed("127.0.0.1"))
+        self.assertFalse(proxy_listener_allowed("0.0.0.0"))
+        self.assertTrue(proxy_listener_allowed("0.0.0.0", True))
+
+    def test_shared_access_password_is_captured_and_cleared_immediately(self) -> None:
+        state = {"console_access_password_input": "temporary-secret"}
+        fake_st = SimpleNamespace(session_state=state)
+        with patch.object(access_control, "st", fake_st):
+            access_control._capture_and_clear_access_password()
+        self.assertEqual(state["console_access_password_input"], "")
+        self.assertEqual(
+            state["console_access_submitted_password"],
+            "temporary-secret",
         )
 
 

@@ -14,12 +14,32 @@
 
 from __future__ import annotations
 
+import atexit
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 # 把项目根目录加入搜索路径，以便 AppTest 加载 app.py 并导入 knowledge_base
 sys.path.insert(0, str(PROJECT_DIR))
+
+# 界面测试绝不读取或写入真实本机会话数据库。
+_STATE_DIR = tempfile.mkdtemp(prefix="ops-console-test-")
+_PREVIOUS_STATE_DB = os.environ.get("CONSOLE_STATE_DB")
+os.environ["CONSOLE_STATE_DB"] = str(Path(_STATE_DIR) / "console.sqlite3")
+
+
+def _restore_state_environment() -> None:
+    if _PREVIOUS_STATE_DB is None:
+        os.environ.pop("CONSOLE_STATE_DB", None)
+    else:
+        os.environ["CONSOLE_STATE_DB"] = _PREVIOUS_STATE_DB
+    shutil.rmtree(_STATE_DIR, ignore_errors=True)
+
+
+atexit.register(_restore_state_environment)
 
 from streamlit.testing.v1 import AppTest  # noqa: E402
 

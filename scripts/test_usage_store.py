@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,7 +12,7 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
-from usage_store import UsageStore  # noqa: E402
+from usage_store import UsageStore, UsageStoreError  # noqa: E402
 from quality_ui import feedback_csv  # noqa: E402
 
 
@@ -163,6 +164,18 @@ class UsageStoreTests(unittest.TestCase):
         )
         self.store.unpublish_knowledge_version()
         self.assertIsNone(self.store.published_knowledge_version())
+        connection = sqlite3.connect(self.path)
+        try:
+            connection.execute(
+                "UPDATE knowledge_versions SET content = ? WHERE digest = ?",
+                (b"tampered", second_version["digest"]),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        with self.assertRaises(UsageStoreError) as caught:
+            self.store.load_knowledge_version(str(second_version["digest"]))
+        self.assertIn("摘要不一致", str(caught.exception))
 
     def test_audit_log_keeps_action_metadata(self) -> None:
         self.store.record_audit(
