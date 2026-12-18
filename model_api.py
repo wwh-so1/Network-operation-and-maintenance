@@ -83,6 +83,7 @@ class ModelConfig:
     input_cost_per_million: float = 0.0
     output_cost_per_million: float = 0.0
     cost_currency: str = "CNY"
+    auth_mode: str = "bearer"
 
     @property
     def missing_fields(self) -> list[str]:
@@ -135,6 +136,22 @@ def model_origin_changed(before: ModelConfig, after: ModelConfig) -> bool:
         (new.hostname or "").lower(),
         new_port,
     )
+
+
+def normalize_chat_completions_url(api_url: str) -> str:
+    """把常见 API 基地址规范为完整聊天补全地址，保留已有查询参数。"""
+    raw = str(api_url).strip()
+    if not raw:
+        return ""
+    parsed = urlsplit(raw)
+    path = parsed.path.rstrip("/")
+    if path.endswith("/chat/completions"):
+        normalized_path = path
+    elif not path or re.search(r"/v\d+(?:\.\d+)?$", path):
+        normalized_path = f"{path}/chat/completions"
+    else:
+        normalized_path = path
+    return parsed._replace(path=normalized_path).geturl()
 
 
 def estimate_model_cost(
@@ -252,12 +269,21 @@ def load_model_config(
             return False
         raise ModelConfigurationError(f"模型配置项 {env_name} 必须是布尔值。")
 
-    api_url = text_setting("LLM_API_URL", "api_url")
+    api_url = normalize_chat_completions_url(
+        text_setting("LLM_API_URL", "api_url")
+    )
     model = text_setting("LLM_MODEL", "model")
     vision_model = text_setting("LLM_VISION_MODEL", "vision_model")
     cost_currency = (
         text_setting("LLM_COST_CURRENCY", "cost_currency") or "CNY"
     ).upper()
+    auth_mode = (
+        text_setting("LLM_AUTH_MODE", "auth_mode") or "bearer"
+    ).lower()
+    if auth_mode not in {"bearer", "api-key"}:
+        raise ModelConfigurationError(
+            "LLM_AUTH_MODE 只能是 bearer 或 api-key。"
+        )
     api_key = text_setting("LLM_API_KEY", "api_key")
     allow_insecure_http = boolean_setting(
         "LLM_ALLOW_INSECURE_HTTP", "allow_insecure_http"
@@ -401,6 +427,7 @@ def load_model_config(
         input_cost_per_million=input_cost_per_million,
         output_cost_per_million=output_cost_per_million,
         cost_currency=cost_currency,
+        auth_mode=auth_mode,
     )
 
 
@@ -570,7 +597,10 @@ class ModelClient:
             "User-Agent": "network-ops-manual/1.0",
         }
         if self.config.api_key:
-            headers["Authorization"] = f"Bearer {self.config.api_key}"
+            if self.config.auth_mode == "api-key":
+                headers["api-key"] = self.config.api_key
+            else:
+                headers["Authorization"] = f"Bearer {self.config.api_key}"
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
             headers["X-Client-Request-Id"] = idempotency_key

@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import io
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
@@ -140,3 +141,18 @@ def prepare_images(items: Iterable[tuple[str, bytes]]) -> list[PreparedImage]:
     if len(values) > MAX_IMAGE_COUNT:
         raise ImageInputError(f"每次最多上传 {MAX_IMAGE_COUNT} 张图片。")
     return [prepare_image(name, content) for name, content in values]
+
+
+@lru_cache(maxsize=1)
+def probe_image_data_url() -> str:
+    """生成仅用于验证多模态接口的小图片，不包含任何业务或个人信息。"""
+    image = Image.new("RGBA", (96, 64), (255, 255, 255, 255))
+    for x in range(16, 80):
+        image.putpixel((x, 31), (20, 20, 20, 255))
+        image.putpixel((x, 32), (20, 20, 20, 255))
+    for y in range(20, 45):
+        image.putpixel((47, y), (20, 20, 20, 255))
+        image.putpixel((48, y), (20, 20, 20, 255))
+    output = io.BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return prepare_image("vision-probe.png", output.getvalue()).data_url

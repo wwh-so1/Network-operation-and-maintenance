@@ -41,6 +41,7 @@ MODEL_ENV_KEYS = (
     "LLM_INPUT_COST_PER_MILLION",
     "LLM_OUTPUT_COST_PER_MILLION",
     "LLM_COST_CURRENCY",
+    "LLM_AUTH_MODE",
 )
 
 
@@ -273,7 +274,7 @@ class AssistantUITests(unittest.TestCase):
         self.at.text_input(key="model_settings_model").set_value("browser-model")
         self.at.text_input(key="model_settings_key").set_value("browser-secret-key")
         save_and_test = next(
-            button for button in self.at.button if button.label == "保存并测试"
+            button for button in self.at.button if button.label == "保存并测试文字"
         )
         save_and_test.click()
         self.at.run()
@@ -290,7 +291,7 @@ class AssistantUITests(unittest.TestCase):
             "Bearer browser-secret-key",
         )
         test_button = next(
-            button for button in self.at.button if button.label == "保存并测试"
+            button for button in self.at.button if button.label == "保存并测试文字"
         )
         self.assertTrue(test_button.disabled)
         captions = "\n".join(element.value for element in self.at.caption)
@@ -301,6 +302,57 @@ class AssistantUITests(unittest.TestCase):
         self.at.button(key="model_settings_reset").click()
         self.at.run()
         self.assertFalse(self.at.text_area(key="assistant_question").disabled)
+
+    def test_vision_probe_uses_vision_model_and_api_key_header(self):
+        self.server.response_payload = {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "视觉连接成功",
+                    }
+                }
+            ]
+        }
+        self.at.run()
+        self.at.text_input(key="model_settings_url").set_value(
+            f"http://127.0.0.1:{self.server.server_port}/v1"
+        )
+        self.at.text_input(key="model_settings_model").set_value("text-model")
+        self.at.text_input(key="model_settings_vision_model").set_value(
+            "vision-model"
+        )
+        self.at.selectbox(key="model_settings_auth_mode").set_value(
+            "api-key 请求头"
+        )
+        self.at.text_input(key="model_settings_key").set_value("vision-api-key")
+        vision_test = next(
+            button
+            for button in self.at.button
+            if button.label == "保存并测试图像"
+        )
+        vision_test.click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        self.assertEqual(len(self.server.requests), 1)
+        request = self.server.requests[0]
+        self.assertEqual(request["body"]["model"], "vision-model")
+        headers = {
+            key.lower(): value
+            for key, value in request["headers"].items()
+        }
+        self.assertEqual(headers["api-key"], "vision-api-key")
+        self.assertNotIn("authorization", headers)
+        content = request["body"]["messages"][0]["content"]
+        self.assertEqual(content[1]["type"], "image_url")
+        self.assertTrue(
+            content[1]["image_url"]["url"].startswith(
+                "data:image/png;base64,"
+            )
+        )
+        success = "\n".join(item.value for item in self.at.success)
+        self.assertIn("视觉模型接口测试成功", success)
 
     def test_image_only_question_sends_multimodal_payload_and_keeps_preview(self):
         image_buffer = io.BytesIO()

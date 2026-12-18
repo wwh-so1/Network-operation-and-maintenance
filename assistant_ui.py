@@ -16,6 +16,7 @@ from image_input import (
     ImageInputError,
     PreparedImage,
     prepare_images,
+    probe_image_data_url,
 )
 from knowledge_base import KnowledgeBase
 from model_api import (
@@ -83,6 +84,7 @@ def _validated_web_config(
     input_cost_per_million: float | None = None,
     output_cost_per_million: float | None = None,
     cost_currency: str | None = None,
+    auth_mode: str | None = None,
 ) -> ModelConfig:
     """用环境配置解析器校验网页输入，保留当前会话的高级参数。"""
     supplied_key = api_key.strip()
@@ -111,6 +113,11 @@ def _validated_web_config(
         if cost_currency is None
         else str(cost_currency).strip().upper()
     )
+    effective_auth_mode = (
+        current.auth_mode
+        if auth_mode is None
+        else str(auth_mode).strip().lower()
+    )
     proposed = ModelConfig(
         api_url=api_url.strip(),
         model=model.strip(),
@@ -136,6 +143,7 @@ def _validated_web_config(
             "LLM_INPUT_COST_PER_MILLION": str(effective_input_cost),
             "LLM_OUTPUT_COST_PER_MILLION": str(effective_output_cost),
             "LLM_COST_CURRENCY": effective_currency,
+            "LLM_AUTH_MODE": effective_auth_mode,
             "LLM_API_KEY": effective_key,
             "LLM_TIMEOUT_SECONDS": str(current.timeout_seconds),
             "LLM_MAX_TOKENS": str(current.max_tokens),
@@ -419,6 +427,16 @@ def render_model_settings(
                     "模型名称。普通文字对话仍使用上面的模型。"
                 ),
             )
+            auth_mode_label = st.selectbox(
+                "接口认证方式",
+                options=["Bearer Authorization", "api-key 请求头"],
+                index=1 if current.auth_mode == "api-key" else 0,
+                key="model_settings_auth_mode",
+                help=(
+                    "大多数 OpenAI 兼容服务使用 Bearer；部分云网关要求"
+                    "将密钥放入 api-key 请求头。"
+                ),
+            )
             api_key = st.text_input(
                 "API 密钥",
                 value="",
@@ -477,7 +495,13 @@ def render_model_settings(
                 on_click=_capture_and_clear_web_key,
             )
             test_clicked = st.form_submit_button(
-                "保存并测试",
+                "保存并测试文字",
+                width="stretch",
+                disabled=test_blocked,
+                on_click=_capture_and_clear_web_key,
+            )
+            test_vision_clicked = st.form_submit_button(
+                "保存并测试图像",
                 width="stretch",
                 disabled=test_blocked,
                 on_click=_capture_and_clear_web_key,
@@ -485,7 +509,7 @@ def render_model_settings(
         if test_blocked:
             st.caption("本会话已用完调用额度，或距离上次连接测试不足 60 秒。")
 
-        if save_clicked or test_clicked:
+        if save_clicked or test_clicked or test_vision_clicked:
             submitted_key = str(
                 st.session_state.pop("model_settings_submitted_key", "")
             )
@@ -501,6 +525,11 @@ def render_model_settings(
                     float(input_cost),
                     float(output_cost),
                     cost_currency or "CNY",
+                    (
+                        "api-key"
+                        if auth_mode_label == "api-key 请求头"
+                        else "bearer"
+                    ),
                 )
             except ModelConfigurationError as exc:
                 st.error(str(exc))
@@ -522,14 +551,16 @@ def render_model_settings(
                                 "input_cost_per_million": candidate.input_cost_per_million,
                                 "output_cost_per_million": candidate.output_cost_per_million,
                                 "cost_currency": candidate.cost_currency,
+                                "auth_mode": candidate.auth_mode,
                                 "tested": bool(test_clicked),
+                                "vision_tested": bool(test_vision_clicked),
                                 "context_cleared": context_changed,
                                 "new_key_supplied": bool(submitted_key),
                             },
                         )
                     except UsageStoreError:
                         pass
-                if test_clicked:
+                if test_clicked or test_vision_clicked:
                     try:
                         reservation = usage_store.reserve_model_call(
                             principal,
@@ -563,31 +594,68 @@ def render_model_settings(
                             f"配置已保存，但未执行连接测试：{reason}",
                         )
                         st.rerun()
+                    probe_model = (
+                        candidate.vision_model or candidate.model
+                        if test_vision_clicked
+                        else candidate.model
+                    )
                     probe_config = replace(
                         candidate,
+                        model=probe_model,
                         max_tokens=min(16, candidate.max_tokens),
                         temperature=0,
                         max_requests_per_hour=0,
                     )
                     probe_client = ModelClient(probe_config)
-                    try:
-                        with st.spinner("正在测试模型接口…"):
-                            reply = probe_client.complete(
-                                [
+                    probe_messages = (
+                        [
+                            {
+                                "role": "user",
+                                "content": [
                                     {
-                                        "role": "user",
-                                        "content": "这是接口连通性测试，请只回复：连接成功",
-                                    }
-                                ]
-                            )
+                                        "type": "text",
+                                        "text": (
+                                            "这是多模态接口测试。图片仅用于验证"
+                                            "图片输入能力，请只回复：视觉连接成功"
+                                        ),
+                                    },
+                                    {
+                                        "type": "image_url",
+                                        "image_url": {
+                                            "url": probe_image_data_url()
+                                        },
+                                    },
+                                ],
+                            }
+                        ]
+                        if test_vision_clicked
+                        else [
+                            {
+                                "role": "user",
+                                "content": "这是接口连通性测试，请只回复：连接成功",
+                            }
+                        ]
+                    )
+                    try:
+                        with st.spinner(
+                            "正在测试视觉模型接口…"
+                            if test_vision_clicked
+                            else "正在测试文字模型接口…"
+                        ):
+                            reply = probe_client.complete(probe_messages)
                         st.session_state["model_settings_notice"] = (
                             "success",
-                            f"接口测试成功，模型返回：{reply[:80]}"
+                            (
+                                "视觉模型接口测试成功"
+                                if test_vision_clicked
+                                else "文字模型接口测试成功"
+                            )
+                            + f"（{probe_model}），模型返回：{reply[:80]}"
                             + ("；已清空旧模型对话。" if context_changed else ""),
                         )
                         usage_store.finish_model_call(
                             reservation.event_id,
-                            model=candidate.model,
+                            model=probe_model,
                             duration_ms=probe_client.last_duration_ms,
                             attempts=probe_client.last_attempts,
                             success=True,
@@ -596,11 +664,17 @@ def render_model_settings(
                     except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
                         st.session_state["model_settings_notice"] = (
                             "error",
-                            f"配置已保存，但接口测试失败：{exc}",
+                            "配置已保存，但"
+                            + (
+                                "视觉模型"
+                                if test_vision_clicked
+                                else "文字模型"
+                            )
+                            + f"接口测试失败：{exc}",
                         )
                         usage_store.finish_model_call(
                             reservation.event_id,
-                            model=candidate.model,
+                            model=probe_model,
                             duration_ms=probe_client.last_duration_ms,
                             attempts=probe_client.last_attempts,
                             success=False,

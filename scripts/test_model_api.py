@@ -137,6 +137,38 @@ class ModelConfigTests(unittest.TestCase):
         self.assertEqual(no_key.api_key, "")
         self.assertEqual(no_key.max_requests_per_hour, 0)
 
+    def test_base_url_normalization_and_api_key_auth_mode(self):
+        config = load_model_config(
+            {
+                "LLM_API_URL": "https://gateway.example/v1",
+                "LLM_MODEL": "demo",
+                "LLM_AUTH_MODE": "api-key",
+            }
+        )
+        self.assertEqual(
+            config.api_url,
+            "https://gateway.example/v1/chat/completions",
+        )
+        self.assertEqual(config.auth_mode, "api-key")
+        query_config = load_model_config(
+            {
+                "LLM_API_URL": (
+                    "https://gateway.example/openai/deployments/demo"
+                    "/chat/completions?api-version=2024-10-21"
+                ),
+                "LLM_MODEL": "demo",
+            }
+        )
+        self.assertIn("api-version=2024-10-21", query_config.api_url)
+        with self.assertRaises(ModelConfigurationError):
+            load_model_config(
+                {
+                    "LLM_API_URL": "https://gateway.example/v1",
+                    "LLM_MODEL": "demo",
+                    "LLM_AUTH_MODE": "unknown",
+                }
+            )
+
     def test_secret_names_and_repr_do_not_expose_key(self) -> None:
         config = load_model_config(
             {},
@@ -279,6 +311,23 @@ class ModelClientTests(unittest.TestCase):
                     }
                 ]
             )
+
+    def test_api_key_auth_mode_uses_api_key_header(self):
+        config = ModelConfig(
+            api_url=self.api_url,
+            model="demo-model",
+            api_key="gateway-key",
+            auth_mode="api-key",
+        )
+        ModelClient(config).complete(
+            [{"role": "user", "content": "测试认证方式"}]
+        )
+        headers = {
+            key.lower(): value
+            for key, value in self.server.requests[0]["headers"].items()
+        }
+        self.assertEqual(headers["api-key"], "gateway-key")
+        self.assertNotIn("authorization", headers)
 
     def test_http_error_is_concise_and_does_not_echo_key(self) -> None:
         self.server.response_status = 401
