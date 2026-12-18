@@ -240,7 +240,12 @@ python scripts/run_api.py
 
 模型问答接口接收 `query` 和最多 8 条 `history`，自动复用检索、主备模型、引用核验和持久化
 调用额度。未配置模型时返回 503，超额度返回 429 与 `Retry-After`，模型调用失败返回 502，
-错误响应不会包含供应商响应正文或密钥。当前接口为普通 JSON 响应，流式 SSE 可作为后续接口。
+错误响应不会包含供应商响应正文或密钥。`POST /v1/assistant/stream` 提供 SSE 流式响应，
+依次发送 `delta`、`done` 或 `error` 事件；`done` 包含最终模型、引用核验、耗时和尝试次数。
+
+多调用方部署可使用 `OPS_API_KEYS='{"client-a":"secret-a","client-b":"secret-b"}'` 配置独立
+密钥。每个调用方使用不同持久化额度；旧的 `OPS_API_KEY` 仍可同时使用。API 密钥只应保存在
+服务端环境或密钥文件中，不应放入浏览器代码或提交到仓库。
 
 ## 页面说明
 

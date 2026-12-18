@@ -36,6 +36,10 @@ class FakeRouter:
     def complete(self, messages):
         return "请参考 [INET-01] 检查出口策略。"
 
+    def stream(self, messages):
+        yield "请参考 [INET-01] "
+        yield "检查出口策略。"
+
 
 class OpsApiTests(unittest.TestCase):
     @classmethod
@@ -43,7 +47,7 @@ class OpsApiTests(unittest.TestCase):
         kb = load_knowledge_base()
         cls.temp = tempfile.TemporaryDirectory()
         model_config = ModelConfig(api_url="https://model.example/v1/chat/completions", model="api-model")
-        application = create_app(kb, DiagnosisEngine(kb), api_key="api-test-key", model_config=model_config, usage_store=UsageStore(Path(cls.temp.name) / "state.sqlite3"), router_factory=FakeRouter)
+        application = create_app(kb, DiagnosisEngine(kb), api_key="api-test-key", api_keys={"client-a": "client-secret"}, model_config=model_config, usage_store=UsageStore(Path(cls.temp.name) / "state.sqlite3"), router_factory=FakeRouter)
         cls.socket = socket.socket()
         cls.socket.bind(("127.0.0.1", 0))
         cls.socket.listen(128)
@@ -98,6 +102,14 @@ class OpsApiTests(unittest.TestCase):
         self.assertEqual(body["references"][0], "INET-01")
         self.assertIn("INET-01", body["citation_check"]["valid"])
         self.assertEqual(body["attempts"], 1)
+
+    def test_streaming_assistant_and_per_client_key(self):
+        with self.request("/v1/assistant/stream", {"query": "内网正常但不能访问外网"}, key="client-secret") as response:
+            text = response.read().decode("utf-8")
+        self.assertIn("event: delta", text)
+        self.assertIn("请参考 [INET-01]", text)
+        self.assertIn("event: done", text)
+        self.assertIn('"model": "api-model"', text)
 
 
 if __name__ == "__main__":
