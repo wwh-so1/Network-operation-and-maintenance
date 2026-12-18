@@ -215,8 +215,9 @@ python scripts/manage_state.py stats
 python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --keep-unpublished 50
 ```
 
-清理命令不会删除已发布知识库版本；备份包含额度、反馈、审计和私有知识库版本，应按敏感
-文件保管。恢复时将备份复制为 `.state/console.sqlite3` 并停止应用后再启动。
+清理命令不会删除已发布知识库版本；备份包含 API 密钥摘要、额度、并发租约、反馈、审计和
+私有知识库版本，应按敏感文件保管。恢复时将备份复制为 `.state/console.sqlite3` 并停止
+应用后再启动。
 
 ## 独立诊断 API
 
@@ -227,6 +228,16 @@ $env:OPS_API_KEY = "内部调用密钥"
 python scripts/run_api.py
 ```
 
+Compose 将独立 API 放在可选 `api` 配置组中，并与控制台共享同一状态卷，便于在网页创建
+和管理调用方。先设置 `OPS_API_KEY` 或 `OPS_API_KEYS`，再运行：
+
+```powershell
+docker compose --profile api up --build -d
+```
+
+不启用该配置组时，普通的 `docker compose up` 仍只启动控制台。API 示例仅映射到宿主机
+`127.0.0.1:8088`。
+
 接口包括公开的 `GET /healthz`、需要 `Authorization: Bearer <密钥>` 的
 `GET /v1/knowledge/stats`、`POST /v1/diagnose` 和 `POST /v1/assistant/query`。诊断请求示例：
 
@@ -234,9 +245,11 @@ python scripts/run_api.py
 {"query":"能上内网不能上网，NAT有问题","top_k":3,"min_score":0.12,"use_fuzzy":true}
 ```
 
-服务复用内置知识库、本地综合诊断及可选混合检索；请求体最大 16 KB、问题最长 2000 字符、
-返回数量限制为 1～10。可通过 `OPS_API_HOST`、`OPS_API_PORT` 调整监听地址和端口。服务不暴露
-浏览器会话、模型密钥和人工对话正文；远程开放时应放在带 TLS、认证和限流的受信网关后。
+服务复用内置知识库、本地综合诊断及可选混合检索；诊断请求体最大 16 KB、模型问答请求体
+最大 40 KB，问题最长 2000 字符、历史最多 8 条且每条不超过 4000 字符，返回数量限制为
+1～10。读取过程按实际字节计数，分块传输也不能绕过限制。可通过 `OPS_API_HOST`、
+`OPS_API_PORT` 调整监听地址和端口。服务不暴露浏览器会话、模型密钥和人工对话正文；
+远程开放时应放在带 TLS、认证和访问日志的受信网关后。
 
 模型问答接口接收 `query` 和最多 8 条 `history`，自动复用检索、主备模型、引用核验和持久化
 调用额度。未配置模型时返回 503，超额度返回 429 与 `Retry-After`，模型调用失败返回 502，
@@ -244,8 +257,21 @@ python scripts/run_api.py
 依次发送 `delta`、`done` 或 `error` 事件；`done` 包含最终模型、引用核验、耗时和尝试次数。
 
 多调用方部署可使用 `OPS_API_KEYS='{"client-a":"secret-a","client-b":"secret-b"}'` 配置独立
-密钥。每个调用方使用不同持久化额度；旧的 `OPS_API_KEY` 仍可同时使用。API 密钥只应保存在
-服务端环境或密钥文件中，不应放入浏览器代码或提交到仓库。
+密钥，旧的 `OPS_API_KEY` 仍可同时使用。也可在控制台“使用说明”的管理员区域创建调用方：
+随机密钥只在创建成功时显示一次，状态库仅保存 SHA-256 摘要；管理员可查看最近一分钟、
+一小时的用量和当前并发数，调整额度或立即吊销调用方。
+
+独立 API 默认给每个调用方设置每分钟 60 次、每小时 1000 次、最多 2 个并发请求。环境密钥
+首次登记时可分别用 `OPS_API_REQUESTS_PER_MINUTE`、`OPS_API_REQUESTS_PER_HOUR` 和
+`OPS_API_MAX_CONCURRENCY` 修改默认值；已有调用方的单独设置和吊销状态在重启后保持不变。
+将任一限制设为 0 表示不限制。受保护接口在响应中返回 `X-RateLimit-Limit-Minute`、
+`X-RateLimit-Remaining-Minute`、对应的小时和并发响应头；超过限制返回 429、稳定的 `reason`
+和 `Retry-After`。分钟与小时用量、并发租约均在同一 SQLite 状态库中原子检查，可跨请求和
+进程生效；进程异常退出后的并发租约到期自动释放，不会永久占用名额。
+
+`OPS_API_KEYS` 和 `OPS_API_KEY` 是启动引导凭据，只应保存在服务端环境或受保护的密钥文件中，
+不应放入浏览器代码或提交到仓库。远程开放 API 时仍应放在带 TLS、认证、请求大小限制和
+访问日志的受信网关后。
 
 ## 页面说明
 
@@ -267,7 +293,7 @@ python scripts/run_api.py
 ├── app.py                          # Streamlit 界面（控制台 / 诊断 / 浏览 / 说明）
 ├── ui_theme.py                     # 控制台样式加载与回到顶部入口
 ├── project_links.py                # 仓库、克隆与 main 分支下载地址
-├── quality_ui.py                   # 管理员反馈概览和脱敏 CSV 导出
+├── quality_ui.py                   # 管理员反馈、调用指标、API 调用方和脱敏导出
 ├── knowledge_ui.py                 # 管理员知识库版本保存、下载、载入与审计
 ├── knowledge_editor.py             # 管理员网页案例新增、编辑、停用与草稿保存
 ├── knowledge_diff.py               # 知识库文档字段级差异与安全副本更新
@@ -275,7 +301,11 @@ python scripts/run_api.py
 ├── session_state.py                # 知识库/模型切换时的会话清理规则
 ├── access_control.py               # 非本机监听时的访问口令与登录失败锁定
 ├── assistant_ui.py                 # 模型配置状态、流式对话与会话额度界面
-├── usage_store.py                  # 服务端 SQLite 额度、登录锁定与反馈存储
+├── usage_store.py                  # 服务端 SQLite 额度、API 密钥摘要、并发租约与反馈
+├── ops_api.py                      # 独立诊断与模型问答 HTTP 服务
+├── embedding_api.py                # 可选 Embeddings 配置与调用
+├── hybrid_retrieval.py             # 可选语义检索及失败回退
+├── troubleshooting_wizard.py       # 交互式排障向导与异常暂停
 ├── diagnosis.py                    # 诊断核心：预处理、同义词、TF-IDF、模糊匹配、术语加权
 ├── knowledge_base.py               # 知识库加载与校验、统一搜索文本组装
 ├── model_api.py                    # 模型配置校验、兼容接口调用与检索上下文组装
@@ -303,14 +333,17 @@ python scripts/run_api.py
 │   ├── build_kb.py                 # 校验数据并生成 JSON / CSV
 │   ├── build_manual.py             # 生成《企业组网案例故障排除手册》
 │   ├── manage_state.py             # 状态数据库备份、统计和保留策略清理
+│   ├── run_api.py                  # 独立 API 启动入口
 │   ├── test_diagnosis.py           # 诊断引擎回归测试
 │   ├── test_knowledge_base.py      # 异常类型、大小、枚举与数量边界测试
 │   ├── test_knowledge_editor.py    # 案例编辑、停用和字段差异测试
 │   ├── test_access_control.py      # 远程监听判定与口令优先级测试
-│   ├── test_usage_store.py         # 持久化额度、冷却与登录锁定测试
+│   ├── test_usage_store.py         # 额度、API 限流、并发租约和吊销测试
 │   ├── test_session_state.py       # 切换模型和知识库后的状态失效测试
-│   ├── test_app.py                 # AppTest 界面冒烟测试（控制台/诊断/浏览）
+│   ├── test_app.py                 # AppTest 界面冒烟测试（四个页面与管理入口）
 │   ├── test_model_api.py           # 模型配置、请求、错误处理与上下文测试
+│   ├── test_ops_api.py             # 独立 API、限流与真实并发集成测试
+│   ├── test_browser.py             # Chromium 桌面与手机响应式测试
 │   ├── test_assistant_ui.py        # 本地模拟模型的完整对话测试
 │   └── test_all.py                 # 顺序运行全部测试脚本
 └── legacy/                         # 原始项目归档（保留参考，不参与运行）
@@ -345,7 +378,11 @@ app.py（Streamlit 中文界面：诊断、浏览、下载）
    ├── access_control.py（远程监听口令）──► 本机会话状态
    ├── assistant_ui.py（流式对话与额度）
    ├── model_api.py（取最多 3 条诊断上下文）──► 兼容 Chat Completions 的模型服务
-   └── .streamlit/secrets.toml（仅服务端读取，可选；已被 Git 忽略）
+   ├── .streamlit/secrets.toml（仅服务端读取，可选；已被 Git 忽略）
+
+ops_api.py（独立 Bearer 接口）
+   ├── usage_store.py（密钥摘要、分钟/小时额度、并发租约）
+   └── model_api.py（模型问答与流式输出）
 ```
 
 知识库、CSV 与手册均由脚本从同一份源数据生成，避免文档与数据不一致。`legacy/` 中的旧代码不再被任何新模块引用。

@@ -30,6 +30,7 @@ def main() -> int:
         page.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
         page.get_by_text("使用说明", exact=True).click()
         page.get_by_text("案例编辑与停用", exact=True).wait_for()
+        page.get_by_role("heading", name="API 调用方与限流").wait_for()
 
         mobile = browser.new_page(viewport={"width": 390, "height": 844})
         mobile.goto(URL, wait_until="networkidle")

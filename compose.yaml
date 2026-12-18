@@ -32,5 +32,51 @@ services:
     volumes:
       - console_state:/app/.state
 
+  api:
+    profiles: ["api"]
+    build: .
+    restart: unless-stopped
+    command: ["python", "scripts/run_api.py"]
+    ports:
+      - "127.0.0.1:8088:8088"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/healthz', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    environment:
+      OPS_API_HOST: 0.0.0.0
+      OPS_API_PORT: "8088"
+      OPS_API_KEY: "${OPS_API_KEY:-}"
+      OPS_API_KEYS: '${OPS_API_KEYS:-}'
+      OPS_API_REQUESTS_PER_MINUTE: "${OPS_API_REQUESTS_PER_MINUTE:-60}"
+      OPS_API_REQUESTS_PER_HOUR: "${OPS_API_REQUESTS_PER_HOUR:-1000}"
+      OPS_API_MAX_CONCURRENCY: "${OPS_API_MAX_CONCURRENCY:-2}"
+      CONSOLE_STATE_DB: /app/.state/console.sqlite3
+      LLM_API_URL: "${LLM_API_URL:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_TIMEOUT_SECONDS: "${LLM_TIMEOUT_SECONDS:-60}"
+      LLM_MAX_TOKENS: "${LLM_MAX_TOKENS:-900}"
+      LLM_TEMPERATURE: "${LLM_TEMPERATURE:-0.2}"
+      LLM_MAX_REQUESTS_PER_HOUR: "${LLM_MAX_REQUESTS_PER_HOUR:-20}"
+      LLM_MAX_INPUT_CHARS: "${LLM_MAX_INPUT_CHARS:-12000}"
+      LLM_MAX_RETRIES: "${LLM_MAX_RETRIES:-2}"
+      LLM_TOTAL_TIMEOUT_SECONDS: "${LLM_TOTAL_TIMEOUT_SECONDS:-120}"
+      LLM_ALLOW_INSECURE_HTTP: "${LLM_ALLOW_INSECURE_HTTP:-false}"
+      LLM_FALLBACK_MODELS: "${LLM_FALLBACK_MODELS:-}"
+      LLM_EMBEDDING_URL: "${LLM_EMBEDDING_URL:-}"
+      LLM_EMBEDDING_MODEL: "${LLM_EMBEDDING_MODEL:-}"
+      LLM_EMBEDDING_API_KEY: "${LLM_EMBEDDING_API_KEY:-}"
+      LLM_EMBEDDING_WEIGHT: "${LLM_EMBEDDING_WEIGHT:-0.3}"
+      LLM_EMBEDDING_TIMEOUT_SECONDS: "${LLM_EMBEDDING_TIMEOUT_SECONDS:-30}"
+    volumes:
+      - console_state:/app/.state
+
 volumes:
   console_state:

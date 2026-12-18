@@ -42,6 +42,7 @@ from knowledge_ui import render_knowledge_versions
 from model_api import ModelConfig
 from project_links import ARCHIVE_URL, CLONE_URL, REPOSITORY_URL
 from quality_ui import (
+    render_api_client_dashboard,
     render_audit_dashboard,
     render_evaluation_samples,
     render_feedback_dashboard,
@@ -1036,6 +1037,7 @@ def main() -> None:
             "python scripts/test_app.py       # 运行界面冒烟测试\n"
             "python scripts/test_knowledge_base.py # 运行知识库边界测试\n"
             "python scripts/test_model_api.py # 运行模型适配层测试\n"
+            "python scripts/test_ops_api.py   # 运行独立接口与限流测试\n"
             "python scripts/test_assistant_ui.py # 运行模拟模型对话测试\n"
             "python scripts/test_all.py       # 一次运行全部自动化测试\n"
             "streamlit run app.py             # 启动本系统",
@@ -1066,6 +1068,7 @@ def main() -> None:
         render_feedback_dashboard(model_admin_access)
         render_audit_dashboard(model_admin_access)
         render_model_metrics(model_admin_access)
+        render_api_client_dashboard(model_admin_access, console_principal)
         render_evaluation_samples(model_admin_access)
         render_case_editor(
             model_admin_access,

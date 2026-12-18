@@ -44,6 +44,7 @@ atexit.register(_restore_state_environment)
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from knowledge_base import load_knowledge_base  # noqa: E402
+from usage_store import UsageStore  # noqa: E402
 
 # 期望的页签结构与顺序（与 app.py 中 st.tabs 定义一致）
 EXPECTED_VIEWS = ["运维控制台", "故障诊断", "知识库浏览", "使用说明"]
@@ -207,6 +208,35 @@ def main() -> int:
         "案例编辑与停用" in "\n".join(item.label for item in at.expander),
         "管理员案例编辑入口存在且按需渲染",
     )
+    check(
+        "创建新的 API 调用方" in "\n".join(item.label for item in at.expander),
+        "管理员 API 调用方与限流入口存在",
+    )
+    at.text_input(key="api_client_create_name").set_value("界面测试调用方")
+    create_client_button = find_button(at, "生成调用方和一次性密钥")
+    check(create_client_button is not None, "管理员可提交新 API 调用方")
+    if create_client_button is not None:
+        create_client_button.click()
+        at.run()
+        check(not at.exception, "创建 API 调用方后页面渲染无异常")
+        one_time = at.session_state["new_api_client_secret"]
+        secret = one_time["secret"]
+        check(len(secret) >= 40, "界面创建一次性高熵 API 密钥")
+        authenticated = UsageStore().authenticate_api_client(secret)
+        check(
+            authenticated is not None
+            and authenticated["display_name"] == "界面测试调用方",
+            "界面创建的密钥可立即用于独立 API",
+        )
+        close_secret_button = find_button(at, "我已保存，关闭密钥显示")
+        check(close_secret_button is not None, "创建后显示一次性密钥确认入口")
+        if close_secret_button is not None:
+            close_secret_button.click()
+            at.run()
+            check(
+                "new_api_client_secret" not in at.session_state,
+                "确认保存后可关闭并清除会话内一次性密钥",
+            )
 
     print()
     if failures:

@@ -211,6 +211,17 @@ class UsageStoreTests(unittest.TestCase):
             )
         self.store.record_audit("admin", "old", {}, now=1)
         self.store.record_audit("admin", "new", {}, now=current)
+        self.store.register_api_client(
+            "old-client",
+            "old-client-secret",
+            requests_per_minute=10,
+            requests_per_hour=10,
+            max_concurrency=1,
+            now=1,
+        )
+        self.store.reserve_api_request(
+            "old-client", "diagnose", lease_seconds=5, now=1
+        )
         removed = self.store.prune_inactive_data(
             audit_days=30,
             feedback_days=30,
@@ -219,6 +230,8 @@ class UsageStoreTests(unittest.TestCase):
         )
         self.assertEqual(removed["audit_events"], 1)
         self.assertEqual(removed["knowledge_versions"], 2)
+        self.assertEqual(removed["api_request_log"], 1)
+        self.assertEqual(removed["api_active_calls"], 1)
         metadata = self.store.published_knowledge_version_metadata()
         assert metadata is not None
         self.assertEqual(metadata["digest"], published["digest"])
@@ -269,6 +282,155 @@ class UsageStoreTests(unittest.TestCase):
         samples = self.store.evaluation_samples()
         self.assertEqual(samples[0]["query"], "VLAN 不通")
         self.assertEqual(samples[0]["references"], ["VLAN-01"])
+
+    def test_api_client_key_is_hashed_and_can_be_revoked(self) -> None:
+        record, secret = self.store.create_api_client(
+            "自动化平台",
+            requests_per_minute=10,
+            requests_per_hour=100,
+            max_concurrency=1,
+            now=2_000,
+        )
+        client_id = str(record["client_id"])
+        self.assertEqual(record["display_name"], "自动化平台")
+        self.assertNotIn(secret, repr(record))
+        self.assertNotIn("key_hash", record)
+        connection = sqlite3.connect(self.path)
+        try:
+            stored = connection.execute(
+                "SELECT key_hash FROM api_clients WHERE client_id = ?",
+                (client_id,),
+            ).fetchone()[0]
+        finally:
+            connection.close()
+        self.assertEqual(stored, self.store.api_key_digest(secret))
+        self.assertNotIn(secret, stored)
+        self.assertNotIn(secret.encode(), self.path.read_bytes())
+        authenticated = self.store.authenticate_api_client(secret, now=2_001)
+        assert authenticated is not None
+        self.assertEqual(authenticated["client_id"], client_id)
+        self.store.configure_api_client(
+            client_id,
+            enabled=False,
+            requests_per_minute=10,
+            requests_per_hour=100,
+            max_concurrency=1,
+            now=2_002,
+        )
+        self.assertIsNone(self.store.authenticate_api_client(secret, now=2_003))
+        self.store.register_api_client(
+            client_id,
+            "rotated-environment-secret",
+            requests_per_minute=999,
+            requests_per_hour=999,
+            max_concurrency=999,
+            now=2_004,
+        )
+        self.assertIsNone(
+            self.store.authenticate_api_client(
+                "rotated-environment-secret", now=2_005
+            ),
+            "重启时重新登记环境密钥不能解除管理员的吊销状态",
+        )
+        records = self.store.api_client_records(now=2_006)
+        self.assertFalse(records[0]["enabled"])
+        self.assertEqual(records[0]["requests_per_minute"], 10)
+        self.store.configure_api_client(
+            client_id,
+            enabled=True,
+            requests_per_minute=10,
+            requests_per_hour=100,
+            max_concurrency=1,
+            now=2_007,
+        )
+        self.assertIsNotNone(
+            self.store.authenticate_api_client(
+                "rotated-environment-secret", now=2_008
+            )
+        )
+        self.assertIsNone(self.store.authenticate_api_client(secret, now=2_008))
+
+    def test_api_request_minute_and_hour_limits_release_after_window(self) -> None:
+        self.store.register_api_client(
+            "minute-client",
+            "minute-secret",
+            requests_per_minute=2,
+            requests_per_hour=10,
+            max_concurrency=5,
+            now=1_000,
+        )
+        first = self.store.reserve_api_request("minute-client", "diagnose", now=1_000)
+        second = self.store.reserve_api_request("minute-client", "diagnose", now=1_001)
+        self.assertTrue(first.allowed)
+        self.assertEqual(first.minute_remaining, 1)
+        self.assertTrue(second.allowed)
+        self.store.finish_api_request(first.event_id, success=True, now=1_002)
+        self.store.finish_api_request(second.event_id, success=True, now=1_003)
+        blocked = self.store.reserve_api_request("minute-client", "diagnose", now=1_004)
+        self.assertFalse(blocked.allowed)
+        self.assertEqual(blocked.reason, "minute_limit")
+        self.assertGreaterEqual(blocked.retry_after, 56)
+        self.assertLessEqual(blocked.retry_after, 60)
+        allowed = self.store.reserve_api_request("minute-client", "diagnose", now=1_063)
+        self.assertTrue(allowed.allowed)
+
+        self.store.configure_api_client(
+            "minute-client",
+            enabled=True,
+            requests_per_minute=100,
+            requests_per_hour=2,
+            max_concurrency=5,
+            now=10_000,
+        )
+        hour_one = self.store.reserve_api_request(
+            "minute-client", "diagnose", now=10_000
+        )
+        hour_two = self.store.reserve_api_request(
+            "minute-client", "diagnose", now=10_001
+        )
+        self.assertTrue(hour_one.allowed and hour_two.allowed)
+        self.store.finish_api_request(hour_one.event_id, success=True, now=10_002)
+        self.store.finish_api_request(hour_two.event_id, success=True, now=10_003)
+        hour_blocked = self.store.reserve_api_request(
+            "minute-client", "diagnose", now=10_004
+        )
+        self.assertFalse(hour_blocked.allowed)
+        self.assertEqual(hour_blocked.reason, "hour_limit")
+        hour_allowed = self.store.reserve_api_request(
+            "minute-client", "diagnose", now=13_601
+        )
+        self.assertTrue(hour_allowed.allowed)
+
+    def test_api_concurrency_lease_is_released_and_expires(self) -> None:
+        self.store.register_api_client(
+            "busy-client",
+            "busy-secret",
+            requests_per_minute=100,
+            requests_per_hour=100,
+            max_concurrency=1,
+            now=1_000,
+        )
+        first = self.store.reserve_api_request(
+            "busy-client", "assistant.query", lease_seconds=30, now=1_000
+        )
+        self.assertTrue(first.allowed)
+        self.assertEqual(first.concurrency_remaining, 0)
+        blocked = self.store.reserve_api_request(
+            "busy-client", "assistant.query", lease_seconds=30, now=1_001
+        )
+        self.assertFalse(blocked.allowed)
+        self.assertEqual(blocked.reason, "concurrency_limit")
+        self.store.finish_api_request(first.event_id, success=True, now=1_002)
+        released = self.store.reserve_api_request(
+            "busy-client", "assistant.query", lease_seconds=5, now=1_003
+        )
+        self.assertTrue(released.allowed)
+        expired = self.store.reserve_api_request(
+            "busy-client", "assistant.query", now=1_009
+        )
+        self.assertTrue(expired.allowed)
+        records = self.store.api_client_records(now=1_010)
+        self.assertEqual(records[0]["active"], 1)
 
 
 if __name__ == "__main__":

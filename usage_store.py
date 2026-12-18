@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import json
 import hashlib
+import secrets
 import sqlite3
 import tempfile
 import time
@@ -18,6 +19,10 @@ PROJECT_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = PROJECT_DIR / ".state" / "console.sqlite3"
 MODEL_WINDOW_SECONDS = 3_600
 LOGIN_FAILURE_WINDOW_SECONDS = 300
+API_MINUTE_WINDOW_SECONDS = 60
+DEFAULT_API_REQUESTS_PER_MINUTE = 60
+DEFAULT_API_REQUESTS_PER_HOUR = 1_000
+DEFAULT_API_MAX_CONCURRENCY = 2
 
 
 class UsageStoreError(RuntimeError):
@@ -31,6 +36,25 @@ class UsageReservation:
     used: int
     remaining: int
     retry_after: int = 0
+    event_id: int | None = None
+
+
+@dataclass(frozen=True)
+class ApiReservation:
+    """一次独立 API 请求的限流与并发预占结果。"""
+
+    allowed: bool
+    reason: str
+    retry_after: int = 0
+    minute_limit: int = 0
+    minute_used: int = 0
+    minute_remaining: int = -1
+    hour_limit: int = 0
+    hour_used: int = 0
+    hour_remaining: int = -1
+    concurrency_limit: int = 0
+    concurrency_used: int = 0
+    concurrency_remaining: int = -1
     event_id: int | None = None
 
 
@@ -110,6 +134,37 @@ class UsageStore:
                         model TEXT NOT NULL,
                         created_at REAL NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS api_clients (
+                        client_id TEXT PRIMARY KEY,
+                        display_name TEXT NOT NULL,
+                        key_hash TEXT NOT NULL UNIQUE,
+                        enabled INTEGER NOT NULL DEFAULT 1,
+                        requests_per_minute INTEGER NOT NULL,
+                        requests_per_hour INTEGER NOT NULL,
+                        max_concurrency INTEGER NOT NULL,
+                        created_at REAL NOT NULL,
+                        updated_at REAL NOT NULL,
+                        last_used_at REAL
+                    );
+                    CREATE TABLE IF NOT EXISTS api_request_log (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        client_id TEXT NOT NULL,
+                        endpoint TEXT NOT NULL,
+                        created_at REAL NOT NULL,
+                        finished_at REAL,
+                        success INTEGER
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_api_request_client_time
+                        ON api_request_log(client_id, created_at);
+                    CREATE TABLE IF NOT EXISTS api_active_calls (
+                        id INTEGER PRIMARY KEY,
+                        client_id TEXT NOT NULL,
+                        endpoint TEXT NOT NULL,
+                        started_at REAL NOT NULL,
+                        expires_at REAL NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_api_active_client_expiry
+                        ON api_active_calls(client_id, expires_at);
                     """
                 )
                 version_columns = {
@@ -300,6 +355,439 @@ class UsageStore:
             raise UsageStoreError(f"无法记录调用额度：{exc}") from exc
         finally:
             connection.close()
+
+    @staticmethod
+    def api_key_digest(api_key: str) -> str:
+        """只生成不可逆摘要；状态库不保存调用方明文密钥。"""
+        return hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _api_limit(value: int, upper: int, name: str) -> int:
+        try:
+            number = int(value)
+        except (TypeError, ValueError) as exc:
+            raise UsageStoreError(f"{name} 必须是整数") from exc
+        if number < 0 or number > upper:
+            raise UsageStoreError(f"{name} 必须在 0～{upper} 之间")
+        return number
+
+    def register_api_client(
+        self,
+        client_id: str,
+        api_key: str,
+        *,
+        display_name: str | None = None,
+        requests_per_minute: int = DEFAULT_API_REQUESTS_PER_MINUTE,
+        requests_per_hour: int = DEFAULT_API_REQUESTS_PER_HOUR,
+        max_concurrency: int = DEFAULT_API_MAX_CONCURRENCY,
+        now: float | None = None,
+    ) -> dict[str, object]:
+        """登记环境密钥或新调用方，更新密钥时保留已有策略与吊销状态。"""
+        clean_id = str(client_id).strip()
+        clean_key = str(api_key).strip()
+        if (
+            not clean_id
+            or len(clean_id) > 64
+            or any(ord(character) < 32 for character in clean_id)
+        ):
+            raise UsageStoreError("调用方编号不能为空、不得超过 64 个字符且不能含控制字符")
+        if len(clean_key) < 8 or len(clean_key) > 512:
+            raise UsageStoreError("API 密钥长度必须在 8～512 个字符之间")
+        minute = self._api_limit(
+            requests_per_minute, 60_000, "每分钟请求上限"
+        )
+        hour = self._api_limit(requests_per_hour, 1_000_000, "每小时请求上限")
+        concurrency = self._api_limit(
+            max_concurrency, 1_000, "并发请求上限"
+        )
+        current = time.time() if now is None else now
+        clean_name = (
+            str(display_name).strip()[:100]
+            if display_name is not None and str(display_name).strip()
+            else clean_id
+        )
+        key_hash = self.api_key_digest(clean_key)
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO api_clients(
+                    client_id, display_name, key_hash, enabled,
+                    requests_per_minute, requests_per_hour, max_concurrency,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)
+                ON CONFLICT(client_id) DO UPDATE SET
+                    key_hash = excluded.key_hash,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    clean_id,
+                    clean_name,
+                    key_hash,
+                    minute,
+                    hour,
+                    concurrency,
+                    current,
+                    current,
+                ),
+            )
+            row = connection.execute(
+                """
+                SELECT client_id, display_name, enabled, requests_per_minute,
+                       requests_per_hour, max_concurrency, created_at,
+                       updated_at, last_used_at
+                FROM api_clients WHERE client_id = ?
+                """,
+                (clean_id,),
+            ).fetchone()
+            connection.execute("COMMIT")
+        except sqlite3.IntegrityError as exc:
+            connection.rollback()
+            raise UsageStoreError("该 API 密钥已被其他调用方使用") from exc
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise UsageStoreError(f"无法登记 API 调用方：{exc}") from exc
+        finally:
+            connection.close()
+        return self._api_client_row(row)
+
+    @staticmethod
+    def _api_client_row(row: tuple[object, ...]) -> dict[str, object]:
+        return {
+            "client_id": row[0],
+            "display_name": row[1],
+            "enabled": bool(row[2]),
+            "requests_per_minute": int(row[3]),
+            "requests_per_hour": int(row[4]),
+            "max_concurrency": int(row[5]),
+            "created_at": float(row[6]),
+            "updated_at": float(row[7]),
+            "last_used_at": row[8],
+        }
+
+    def create_api_client(
+        self,
+        display_name: str,
+        *,
+        requests_per_minute: int = DEFAULT_API_REQUESTS_PER_MINUTE,
+        requests_per_hour: int = DEFAULT_API_REQUESTS_PER_HOUR,
+        max_concurrency: int = DEFAULT_API_MAX_CONCURRENCY,
+        now: float | None = None,
+    ) -> tuple[dict[str, object], str]:
+        """创建调用方并返回仅展示一次的随机密钥。"""
+        clean_name = str(display_name).strip()
+        if not clean_name or len(clean_name) > 100:
+            raise UsageStoreError("调用方名称不能为空且不得超过 100 个字符")
+        for _ in range(5):
+            client_id = "api-" + secrets.token_hex(4)
+            api_key = secrets.token_urlsafe(32)
+            try:
+                record = self.register_api_client(
+                    client_id,
+                    api_key,
+                    display_name=clean_name,
+                    requests_per_minute=requests_per_minute,
+                    requests_per_hour=requests_per_hour,
+                    max_concurrency=max_concurrency,
+                    now=now,
+                )
+                return record, api_key
+            except UsageStoreError as exc:
+                if "其他调用方" not in str(exc):
+                    raise
+        raise UsageStoreError("无法生成唯一调用方编号，请重试")
+
+    def authenticate_api_client(
+        self, api_key: str, *, now: float | None = None
+    ) -> dict[str, object] | None:
+        """通过摘要查找有效调用方，不读取或保存浏览器状态。"""
+        supplied = str(api_key).strip()
+        if len(supplied) < 8 or len(supplied) > 512:
+            return None
+        digest = self.api_key_digest(supplied)
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT client_id, display_name, enabled, requests_per_minute,
+                           requests_per_hour, max_concurrency, created_at,
+                           updated_at, last_used_at
+                    FROM api_clients WHERE key_hash = ? AND enabled = 1
+                    """,
+                    (digest,),
+                ).fetchone()
+                if row is None:
+                    return None
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法验证 API 调用方：{exc}") from exc
+        return self._api_client_row(row)
+
+    def configure_api_client(
+        self,
+        client_id: str,
+        *,
+        enabled: bool,
+        requests_per_minute: int,
+        requests_per_hour: int,
+        max_concurrency: int,
+        now: float | None = None,
+    ) -> None:
+        """原子更新调用方状态和三级限制，吊销后现有密钥立即失效。"""
+        minute = self._api_limit(
+            requests_per_minute, 60_000, "每分钟请求上限"
+        )
+        hour = self._api_limit(requests_per_hour, 1_000_000, "每小时请求上限")
+        concurrency = self._api_limit(
+            max_concurrency, 1_000, "并发请求上限"
+        )
+        current = time.time() if now is None else now
+        try:
+            with self._connection() as connection:
+                cursor = connection.execute(
+                    """
+                    UPDATE api_clients SET
+                        enabled = ?, requests_per_minute = ?,
+                        requests_per_hour = ?, max_concurrency = ?,
+                        updated_at = ?
+                    WHERE client_id = ?
+                    """,
+                    (
+                        int(bool(enabled)),
+                        minute,
+                        hour,
+                        concurrency,
+                        current,
+                        client_id,
+                    ),
+                )
+                if cursor.rowcount != 1:
+                    raise UsageStoreError("调用方不存在")
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法更新 API 调用方：{exc}") from exc
+
+    def api_client_records(
+        self, *, now: float | None = None
+    ) -> list[dict[str, object]]:
+        """返回不含密钥摘要的调用方状态与最近一分钟、一小时用量。"""
+        current = time.time() if now is None else now
+        try:
+            with self._connection() as connection:
+                clients = connection.execute(
+                    """
+                    SELECT client_id, display_name, enabled, requests_per_minute,
+                           requests_per_hour, max_concurrency, created_at,
+                           updated_at, last_used_at
+                    FROM api_clients ORDER BY enabled DESC, display_name, client_id
+                    """
+                ).fetchall()
+                records: list[dict[str, object]] = []
+                for row in clients:
+                    record = self._api_client_row(row)
+                    client_id = str(record["client_id"])
+                    minute_used = connection.execute(
+                        """
+                        SELECT COUNT(*) FROM api_request_log
+                        WHERE client_id = ? AND created_at > ?
+                        """,
+                        (client_id, current - API_MINUTE_WINDOW_SECONDS),
+                    ).fetchone()[0]
+                    hour_used = connection.execute(
+                        """
+                        SELECT COUNT(*) FROM api_request_log
+                        WHERE client_id = ? AND created_at > ?
+                        """,
+                        (client_id, current - MODEL_WINDOW_SECONDS),
+                    ).fetchone()[0]
+                    active = connection.execute(
+                        """
+                        SELECT COUNT(*) FROM api_active_calls
+                        WHERE client_id = ? AND expires_at > ?
+                        """,
+                        (client_id, current),
+                    ).fetchone()[0]
+                    record.update(
+                        {
+                            "minute_used": int(minute_used),
+                            "hour_used": int(hour_used),
+                            "active": int(active),
+                        }
+                    )
+                    records.append(record)
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取 API 调用方：{exc}") from exc
+        return records
+
+    def reserve_api_request(
+        self,
+        client_id: str,
+        endpoint: str,
+        *,
+        lease_seconds: int = 180,
+        now: float | None = None,
+    ) -> ApiReservation:
+        """原子检查分钟额度、小时额度与并发数，再写入调用记录和租约。"""
+        current = time.time() if now is None else now
+        lease = max(5, min(int(lease_seconds), 3_600))
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            client = connection.execute(
+                """
+                SELECT enabled, requests_per_minute, requests_per_hour,
+                       max_concurrency
+                FROM api_clients WHERE client_id = ?
+                """,
+                (client_id,),
+            ).fetchone()
+            if client is None or not client[0]:
+                connection.execute("ROLLBACK")
+                return ApiReservation(False, "client_disabled")
+            minute_limit, hour_limit, concurrency_limit = map(int, client[1:4])
+            connection.execute(
+                "UPDATE api_clients SET last_used_at = ? WHERE client_id = ?",
+                (current, client_id),
+            )
+            connection.execute(
+                "DELETE FROM api_request_log WHERE created_at <= ?",
+                (current - MODEL_WINDOW_SECONDS,),
+            )
+            connection.execute(
+                "DELETE FROM api_active_calls WHERE expires_at <= ?",
+                (current,),
+            )
+            hour_times = [
+                float(row[0])
+                for row in connection.execute(
+                    """
+                    SELECT created_at FROM api_request_log
+                    WHERE client_id = ? AND created_at > ?
+                    ORDER BY created_at
+                    """,
+                    (client_id, current - MODEL_WINDOW_SECONDS),
+                ).fetchall()
+            ]
+            minute_times = [
+                stamp
+                for stamp in hour_times
+                if stamp > current - API_MINUTE_WINDOW_SECONDS
+            ]
+            active_ids = [
+                int(row[0])
+                for row in connection.execute(
+                    """
+                    SELECT id FROM api_active_calls
+                    WHERE client_id = ? AND expires_at > ?
+                    ORDER BY started_at
+                    """,
+                    (client_id, current),
+                ).fetchall()
+            ]
+            minute_used = len(minute_times)
+            hour_used = len(hour_times)
+            active = len(active_ids)
+
+            def denied(reason: str, retry: int) -> ApiReservation:
+                connection.execute("ROLLBACK")
+                return ApiReservation(
+                    False,
+                    reason,
+                    max(1, retry),
+                    minute_limit,
+                    minute_used,
+                    0 if minute_limit > 0 else -1,
+                    hour_limit,
+                    hour_used,
+                    0 if hour_limit > 0 else -1,
+                    concurrency_limit,
+                    active,
+                    0 if concurrency_limit > 0 else -1,
+                )
+
+            if minute_limit > 0 and minute_used >= minute_limit:
+                return denied(
+                    "minute_limit",
+                    int(
+                        minute_times[0]
+                        + API_MINUTE_WINDOW_SECONDS
+                        - current
+                        + 0.999
+                    ),
+                )
+            if hour_limit > 0 and hour_used >= hour_limit:
+                return denied(
+                    "hour_limit",
+                    int(hour_times[0] + MODEL_WINDOW_SECONDS - current + 0.999),
+                )
+            if concurrency_limit > 0 and active >= concurrency_limit:
+                return denied("concurrency_limit", 1)
+            cursor = connection.execute(
+                """
+                INSERT INTO api_request_log(client_id, endpoint, created_at)
+                VALUES (?, ?, ?)
+                """,
+                (client_id, str(endpoint)[:100], current),
+            )
+            event_id = int(cursor.lastrowid)
+            connection.execute(
+                """
+                INSERT INTO api_active_calls(
+                    id, client_id, endpoint, started_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (event_id, client_id, str(endpoint)[:100], current, current + lease),
+            )
+            connection.execute("COMMIT")
+            return ApiReservation(
+                True,
+                "",
+                0,
+                minute_limit,
+                minute_used + 1,
+                max(0, minute_limit - minute_used - 1)
+                if minute_limit > 0
+                else -1,
+                hour_limit,
+                hour_used + 1,
+                max(0, hour_limit - hour_used - 1)
+                if hour_limit > 0
+                else -1,
+                concurrency_limit,
+                active + 1,
+                max(0, concurrency_limit - active - 1)
+                if concurrency_limit > 0
+                else -1,
+                event_id,
+            )
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise UsageStoreError(f"无法预占 API 调用额度：{exc}") from exc
+        finally:
+            connection.close()
+
+    def finish_api_request(
+        self,
+        event_id: int | None,
+        *,
+        success: bool,
+        now: float | None = None,
+    ) -> None:
+        """结束调用并立即释放并发名额；调用记录只保留一小时。"""
+        if event_id is None:
+            return
+        current = time.time() if now is None else now
+        try:
+            with self._connection() as connection:
+                connection.execute(
+                    "UPDATE api_request_log SET finished_at = ?, success = ? WHERE id = ?",
+                    (current, int(success), event_id),
+                )
+                connection.execute(
+                    "DELETE FROM api_active_calls WHERE id = ?",
+                    (event_id,),
+                )
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法结束 API 调用记录：{exc}") from exc
 
     def login_retry_after(self, policy_key: str, *, now: float | None = None) -> int:
         current = time.time() if now is None else now
@@ -927,6 +1415,14 @@ class UsageStore:
                 "DELETE FROM model_usage WHERE created_at < ?",
                 (current - 7_200,),
             ).rowcount
+            api_requests = connection.execute(
+                "DELETE FROM api_request_log WHERE created_at <= ?",
+                (current - MODEL_WINDOW_SECONDS,),
+            ).rowcount
+            api_leases = connection.execute(
+                "DELETE FROM api_active_calls WHERE expires_at <= ?",
+                (current,),
+            ).rowcount
             audit = connection.execute(
                 "DELETE FROM audit_events WHERE created_at < ?",
                 (current - max(1, int(audit_days)) * 86_400,),
@@ -951,6 +1447,8 @@ class UsageStore:
             connection.execute("COMMIT")
             return {
                 "model_usage": max(0, usage),
+                "api_request_log": max(0, api_requests),
+                "api_active_calls": max(0, api_leases),
                 "audit_events": max(0, audit),
                 "feedback": max(0, feedback),
                 "knowledge_versions": max(0, versions),
@@ -970,6 +1468,12 @@ class UsageStore:
                 feedback = connection.execute("SELECT COUNT(*) FROM feedback").fetchone()[0]
                 audit = connection.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
                 usage = connection.execute("SELECT COUNT(*) FROM model_usage").fetchone()[0]
+                api_clients = connection.execute(
+                    "SELECT COUNT(*) FROM api_clients"
+                ).fetchone()[0]
+                api_requests = connection.execute(
+                    "SELECT COUNT(*) FROM api_request_log"
+                ).fetchone()[0]
         except sqlite3.Error as exc:
             raise UsageStoreError(f"无法读取状态数据库统计：{exc}") from exc
         return {
@@ -978,6 +1482,8 @@ class UsageStore:
             "feedback": int(feedback),
             "audit_events": int(audit),
             "model_usage": int(usage),
+            "api_clients": int(api_clients),
+            "api_request_log": int(api_requests),
         }
 
     def save_evaluation_sample(

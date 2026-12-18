@@ -14,8 +14,11 @@ import uvicorn  # noqa: E402
 
 
 def main() -> None:
-    if not os.environ.get("OPS_API_KEY", "").strip():
-        raise SystemExit("启动失败：必须设置 OPS_API_KEY")
+    if not (
+        os.environ.get("OPS_API_KEY", "").strip()
+        or os.environ.get("OPS_API_KEYS", "").strip()
+    ):
+        raise SystemExit("启动失败：必须设置 OPS_API_KEY 或 OPS_API_KEYS")
     uvicorn.run(
         "ops_api:app",
         host=os.environ.get("OPS_API_HOST", "127.0.0.1"),

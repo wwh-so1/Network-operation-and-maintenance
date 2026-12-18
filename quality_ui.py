@@ -144,6 +144,9 @@ def render_audit_dashboard(administrator: bool) -> None:
         "knowledge_version_unpublished": "取消服务端默认版本",
         "knowledge_version_submitted": "提交知识库审核",
         "knowledge_version_rejected": "退回知识库版本",
+        "api_client_created": "创建 API 调用方",
+        "api_client_updated": "更新 API 调用方",
+        "api_client_revoked": "吊销 API 调用方",
     }
     st.dataframe(
         [
@@ -167,6 +170,223 @@ def render_audit_dashboard(administrator: bool) -> None:
     )
 
 
+def render_api_client_dashboard(
+    administrator: bool, principal: str = "管理员"
+) -> None:
+    """管理员创建、限额、观察和吊销独立 API 调用方。"""
+    st.markdown("### API 调用方与限流")
+    if not administrator:
+        st.info("API 调用方、额度和吊销状态仅对管理员显示。")
+        return
+    try:
+        store = UsageStore()
+        records = store.api_client_records()
+    except UsageStoreError as exc:
+        st.error(str(exc))
+        return
+
+    if st.session_state.get("api_client_notice"):
+        st.warning(st.session_state.pop("api_client_notice"))
+
+    def record_change(
+        action: str, details: dict[str, object]
+    ) -> None:
+        try:
+            store.record_audit(principal, action, details)
+        except UsageStoreError as exc:
+            st.session_state["api_client_notice"] = (
+                f"调用方设置已经生效，但审计记录写入失败：{exc}"
+            )
+
+    one_time = st.session_state.get("new_api_client_secret")
+    if isinstance(one_time, dict) and one_time.get("secret"):
+        st.warning("新密钥只显示这一次。请在关闭或刷新会话前保存到受保护的密钥管理系统。")
+        st.code(str(one_time["secret"]), language=None)
+        st.caption(f"调用方编号：{one_time.get('client_id', '')}")
+        if st.button("我已保存，关闭密钥显示", key="api_client_secret_close"):
+            st.session_state.pop("new_api_client_secret", None)
+            st.rerun()
+
+    if records:
+        st.caption(
+            "请求先通过分钟突发限制，再检查小时额度和并发上限。"
+            "上限填 0 表示不限制；状态库只保存密钥摘要，不保存明文。"
+        )
+        st.dataframe(
+            [
+                {
+                    "调用方": item["display_name"],
+                    "编号": item["client_id"],
+                    "状态": "启用" if item["enabled"] else "已吊销",
+                    "本分钟": f"{item['minute_used']} / {item['requests_per_minute'] or '不限'}",
+                    "本小时": f"{item['hour_used']} / {item['requests_per_hour'] or '不限'}",
+                    "并发": f"{item['active']} / {item['max_concurrency'] or '不限'}",
+                    "最近使用": local_datetime(float(item["last_used_at"])).isoformat(
+                        timespec="seconds"
+                    )
+                    if item["last_used_at"]
+                    else "从未",
+                }
+                for item in records
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+    else:
+        st.caption("还没有调用方。可创建新调用方，或通过 OPS_API_KEY／OPS_API_KEYS 启动时登记。")
+
+    create_expander = st.expander(
+        "创建新的 API 调用方", expanded=not records
+    )
+    with create_expander:
+        with st.form("api_client_create_form", clear_on_submit=False):
+            display_name = st.text_input(
+                "调用方名称",
+                placeholder="例如：监控平台生产环境",
+                max_chars=100,
+                key="api_client_create_name",
+            )
+            create_columns = st.columns(3)
+            create_minute = create_columns[0].number_input(
+                "每分钟请求上限",
+                min_value=0,
+                max_value=60_000,
+                value=60,
+                step=1,
+                key="api_client_create_minute",
+            )
+            create_hour = create_columns[1].number_input(
+                "每小时请求上限",
+                min_value=0,
+                max_value=1_000_000,
+                value=1_000,
+                step=10,
+                key="api_client_create_hour",
+            )
+            create_concurrency = create_columns[2].number_input(
+                "并发请求上限",
+                min_value=0,
+                max_value=1_000,
+                value=2,
+                step=1,
+                key="api_client_create_concurrency",
+            )
+            if st.form_submit_button("生成调用方和一次性密钥", width="stretch"):
+                try:
+                    record, secret = store.create_api_client(
+                        display_name,
+                        requests_per_minute=int(create_minute),
+                        requests_per_hour=int(create_hour),
+                        max_concurrency=int(create_concurrency),
+                    )
+                    st.session_state["new_api_client_secret"] = {
+                        "client_id": record["client_id"],
+                        "secret": secret,
+                    }
+                    record_change(
+                        "api_client_created",
+                        {
+                            "client_id": record["client_id"],
+                            "requests_per_minute": int(create_minute),
+                            "requests_per_hour": int(create_hour),
+                            "max_concurrency": int(create_concurrency),
+                        },
+                    )
+                    st.rerun()
+                except UsageStoreError as exc:
+                    st.error(str(exc))
+
+    if records:
+        labels = {
+            str(item["client_id"]): (
+                f"{item['display_name']}（{item['client_id']}）"
+                + ("" if item["enabled"] else " · 已吊销")
+            )
+            for item in records
+        }
+        selected_id = st.selectbox(
+            "管理现有调用方",
+            options=list(labels),
+            format_func=labels.get,
+            key="api_client_manage_selected",
+        )
+        selected = next(
+            item for item in records if item["client_id"] == selected_id
+        )
+        with st.form("api_client_update_form", clear_on_submit=False):
+            enabled = st.checkbox(
+                "启用该调用方",
+                value=bool(selected["enabled"]),
+                key=f"api_client_enabled_{selected_id}",
+            )
+            update_columns = st.columns(3)
+            update_minute = update_columns[0].number_input(
+                "每分钟请求上限",
+                min_value=0,
+                max_value=60_000,
+                value=int(selected["requests_per_minute"]),
+                step=1,
+                key=f"api_client_minute_{selected_id}",
+            )
+            update_hour = update_columns[1].number_input(
+                "每小时请求上限",
+                min_value=0,
+                max_value=1_000_000,
+                value=int(selected["requests_per_hour"]),
+                step=10,
+                key=f"api_client_hour_{selected_id}",
+            )
+            update_concurrency = update_columns[2].number_input(
+                "并发请求上限",
+                min_value=0,
+                max_value=1_000,
+                value=int(selected["max_concurrency"]),
+                step=1,
+                key=f"api_client_concurrency_{selected_id}",
+            )
+            if st.form_submit_button("保存调用方设置", width="stretch"):
+                try:
+                    store.configure_api_client(
+                        selected_id,
+                        enabled=bool(enabled),
+                        requests_per_minute=int(update_minute),
+                        requests_per_hour=int(update_hour),
+                        max_concurrency=int(update_concurrency),
+                    )
+                    record_change(
+                        "api_client_updated",
+                        {
+                            "client_id": selected_id,
+                            "enabled": bool(enabled),
+                            "requests_per_minute": int(update_minute),
+                            "requests_per_hour": int(update_hour),
+                            "max_concurrency": int(update_concurrency),
+                        },
+                    )
+                    st.rerun()
+                except UsageStoreError as exc:
+                    st.error(str(exc))
+        if selected["enabled"] and st.button(
+            f"立即吊销 {selected['display_name']}",
+            key=f"api_client_revoke_{selected_id}",
+        ):
+            try:
+                store.configure_api_client(
+                    selected_id,
+                    enabled=False,
+                    requests_per_minute=int(selected["requests_per_minute"]),
+                    requests_per_hour=int(selected["requests_per_hour"]),
+                    max_concurrency=int(selected["max_concurrency"]),
+                )
+                record_change(
+                    "api_client_revoked",
+                    {"client_id": selected_id},
+                )
+                st.rerun()
+            except UsageStoreError as exc:
+                st.error(str(exc))
+
+
 def render_state_maintenance(administrator: bool) -> None:
     """管理员查看状态库占用并按需生成一致性备份。"""
     st.markdown("### 状态数据库维护")
@@ -184,7 +404,11 @@ def render_state_maintenance(administrator: bool) -> None:
     columns[1].metric("版本占用", f"{stats['knowledge_version_bytes'] / 1024:.0f} KB")
     columns[2].metric("反馈记录", stats["feedback"])
     columns[3].metric("审计记录", stats["audit_events"])
-    st.caption("备份包含额度、反馈、审计、私有知识库版本和发布状态，请按敏感文件保管。")
+    st.caption(
+        f"当前登记 {stats['api_clients']} 个 API 调用方，保留 {stats['api_request_log']} 条"
+        "一小时内的接口调用记录。备份包含密钥摘要、额度、并发租约、反馈、审计、私有知识库"
+        "版本和发布状态，请按敏感文件保管。"
+    )
     if st.button("生成状态数据库备份", key="state_backup_generate"):
         try:
             st.session_state["state_backup_bytes"] = store.backup_database()

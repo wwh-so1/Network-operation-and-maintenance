@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import http.client
+import os
 import socket
 import sys
 import threading
@@ -13,6 +15,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
@@ -20,12 +23,15 @@ sys.path.insert(0, str(PROJECT_DIR))
 import uvicorn  # noqa: E402
 from diagnosis import DiagnosisEngine  # noqa: E402
 from knowledge_base import load_knowledge_base  # noqa: E402
-from ops_api import create_app  # noqa: E402
+from ops_api import app_from_environment, create_app  # noqa: E402
 from model_api import ModelConfig  # noqa: E402
 from usage_store import UsageStore  # noqa: E402
 
 
 class FakeRouter:
+    entered = None
+    release = None
+
     def __init__(self, config):
         self.model_used = config.model
         self.fallback_used = False
@@ -34,6 +40,12 @@ class FakeRouter:
         self.usage = {"prompt_tokens": 10, "completion_tokens": 5}
 
     def complete(self, messages):
+        if (
+            FakeRouter.entered is not None
+            and "并发阻塞测试" in messages[-1]["content"]
+        ):
+            FakeRouter.entered.set()
+            FakeRouter.release.wait(timeout=3)
         return "请参考 [INET-01] 检查出口策略。"
 
     def stream(self, messages):
@@ -47,7 +59,8 @@ class OpsApiTests(unittest.TestCase):
         kb = load_knowledge_base()
         cls.temp = tempfile.TemporaryDirectory()
         model_config = ModelConfig(api_url="https://model.example/v1/chat/completions", model="api-model")
-        application = create_app(kb, DiagnosisEngine(kb), api_key="api-test-key", api_keys={"client-a": "client-secret"}, model_config=model_config, usage_store=UsageStore(Path(cls.temp.name) / "state.sqlite3"), router_factory=FakeRouter)
+        cls.store = UsageStore(Path(cls.temp.name) / "state.sqlite3")
+        application = create_app(kb, DiagnosisEngine(kb), api_key="api-test-key", api_keys={"client-a": "client-secret"}, model_config=model_config, usage_store=cls.store, router_factory=FakeRouter)
         cls.socket = socket.socket()
         cls.socket.bind(("127.0.0.1", 0))
         cls.socket.listen(128)
@@ -106,10 +119,157 @@ class OpsApiTests(unittest.TestCase):
     def test_streaming_assistant_and_per_client_key(self):
         with self.request("/v1/assistant/stream", {"query": "内网正常但不能访问外网"}, key="client-secret") as response:
             text = response.read().decode("utf-8")
+            self.assertEqual(response.headers["X-RateLimit-Limit-Minute"], "60")
         self.assertIn("event: delta", text)
         self.assertIn("请参考 [INET-01]", text)
         self.assertIn("event: done", text)
         self.assertIn('"model": "api-model"', text)
+        client_record = next(
+            item
+            for item in self.store.api_client_records()
+            if item["client_id"] == "client-a"
+        )
+        self.assertEqual(client_record["active"], 0)
+
+    def test_per_client_rate_limit_headers_and_revocation(self):
+        record, secret = self.store.create_api_client(
+            "限流测试调用方",
+            requests_per_minute=1,
+            requests_per_hour=10,
+            max_concurrency=1,
+        )
+        with self.request(
+            "/v1/diagnose",
+            {"query": "内网正常但不能访问外网", "top_k": 1},
+            key=secret,
+        ) as response:
+            self.assertEqual(response.headers["X-RateLimit-Limit-Minute"], "1")
+            self.assertEqual(response.headers["X-RateLimit-Remaining-Minute"], "0")
+            self.assertEqual(response.headers["X-RateLimit-Remaining-Concurrency"], "0")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.request(
+                "/v1/diagnose",
+                {"query": "内网正常但不能访问外网", "top_k": 1},
+                key=secret,
+            )
+        self.assertEqual(caught.exception.code, 429)
+        self.assertEqual(caught.exception.headers["X-RateLimit-Limit-Minute"], "1")
+        self.assertGreater(int(caught.exception.headers["Retry-After"]), 0)
+        error_body = json.load(caught.exception)
+        self.assertEqual(error_body["reason"], "minute_limit")
+        caught.exception.close()
+        self.store.configure_api_client(
+            str(record["client_id"]),
+            enabled=False,
+            requests_per_minute=1,
+            requests_per_hour=10,
+            max_concurrency=1,
+        )
+        with self.assertRaises(urllib.error.HTTPError) as revoked:
+            self.request("/v1/knowledge/stats", key=secret)
+        self.assertEqual(revoked.exception.code, 401)
+        revoked.exception.close()
+
+    def test_stream_rejects_oversized_body_and_invalid_history(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.request(
+                "/v1/assistant/stream",
+                {"query": "VLAN 不通", "history": [{"role": "user", "content": "x" * 4_001}]},
+                key="api-test-key",
+            )
+        self.assertEqual(caught.exception.code, 422)
+        caught.exception.close()
+
+    def test_chunked_request_without_content_length_is_size_bounded(self):
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.port, timeout=5
+        )
+        payload = b"x" * 40_001
+        try:
+            connection.putrequest("POST", "/v1/assistant/stream")
+            connection.putheader("Authorization", "Bearer api-test-key")
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Transfer-Encoding", "chunked")
+            connection.endheaders()
+            connection.send(
+                f"{len(payload):x}\r\n".encode("ascii")
+                + payload
+                + b"\r\n0\r\n\r\n"
+            )
+            response = connection.getresponse()
+            response.read()
+            self.assertEqual(response.status, 413)
+        finally:
+            connection.close()
+
+    def test_environment_accepts_single_key_with_empty_multi_key_and_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = str(Path(directory) / "environment.sqlite3")
+            environment = {
+                "CONSOLE_STATE_DB": state_path,
+                "OPS_API_KEY": "environment-test-key",
+                "OPS_API_KEYS": "",
+                "OPS_API_REQUESTS_PER_MINUTE": "7",
+                "OPS_API_REQUESTS_PER_HOUR": "70",
+                "OPS_API_MAX_CONCURRENCY": "3",
+            }
+            with patch.dict(os.environ, environment, clear=False):
+                app_from_environment()
+            records = UsageStore(state_path).api_client_records()
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["requests_per_minute"], 7)
+            self.assertEqual(records[0]["requests_per_hour"], 70)
+            self.assertEqual(records[0]["max_concurrency"], 3)
+
+    def test_http_concurrency_limit_releases_after_completed_call(self):
+        record, secret = self.store.create_api_client(
+            "并发测试调用方",
+            requests_per_minute=10,
+            requests_per_hour=100,
+            max_concurrency=1,
+        )
+        FakeRouter.entered = threading.Event()
+        FakeRouter.release = threading.Event()
+        first_result: list[int] = []
+
+        def first_call() -> None:
+            with self.request(
+                "/v1/assistant/query",
+                {"query": "并发阻塞测试 内网正常但不能访问外网"},
+                key=secret,
+            ) as response:
+                first_result.append(response.status)
+
+        worker = threading.Thread(target=first_call)
+        worker.start()
+        try:
+            self.assertTrue(FakeRouter.entered.wait(timeout=3))
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.request(
+                    "/v1/diagnose",
+                    {"query": "内网正常但不能访问外网", "top_k": 1},
+                    key=secret,
+                )
+            self.assertEqual(caught.exception.code, 429)
+            self.assertEqual(
+                json.load(caught.exception)["reason"], "concurrency_limit"
+            )
+            caught.exception.close()
+            FakeRouter.release.set()
+            worker.join(timeout=3)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(first_result, [200])
+            with self.request("/v1/knowledge/stats", key=secret) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(
+                    response.headers["X-RateLimit-Limit-Concurrency"], "1"
+                )
+        finally:
+            FakeRouter.release.set()
+            worker.join(timeout=3)
+            FakeRouter.entered = None
+            FakeRouter.release = None
+            self.assertIsNotNone(record)
 
 
 if __name__ == "__main__":
