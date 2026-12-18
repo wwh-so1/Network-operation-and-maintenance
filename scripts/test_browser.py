@@ -1,0 +1,49 @@
+# -*- coding: utf-8 -*-
+"""真实 Chromium 关键流程与响应式冒烟测试。"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+URL = os.environ.get("CONSOLE_TEST_URL", "http://127.0.0.1:8765")
+OUTPUT = PROJECT_DIR / "artifacts"
+
+
+def main() -> int:
+    OUTPUT.mkdir(exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.goto(URL, wait_until="networkidle")
+        page.get_by_role("heading", name="智能网络故障诊断系统").wait_for()
+        assert page.locator("main code").count() == 0, "主题 HTML 被渲染成代码块"
+        page.screenshot(path=str(OUTPUT / "desktop-console.png"), full_page=False)
+        page.locator("main").evaluate("element => element.scrollTop = element.scrollHeight")
+        page.locator("a.back-to-top").click()
+        page.wait_for_function("document.querySelector('main').scrollTop === 0")
+        page.get_by_text("故障诊断", exact=True).click()
+        page.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
+        page.get_by_text("使用说明", exact=True).click()
+        page.get_by_text("案例编辑与停用", exact=True).wait_for()
+
+        mobile = browser.new_page(viewport={"width": 390, "height": 844})
+        mobile.goto(URL, wait_until="networkidle")
+        sidebar = mobile.locator('[data-testid="stSidebar"]')
+        if sidebar.is_visible() and sidebar.bounding_box()["x"] >= 0:
+            sidebar.locator("button").first.click()
+        mobile.wait_for_timeout(500)
+        overflow = mobile.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert overflow <= 0, f"手机页面横向溢出 {overflow}px"
+        mobile.screenshot(path=str(OUTPUT / "mobile-console.png"), full_page=False)
+        browser.close()
+    print("浏览器关键流程测试通过，截图已写入 artifacts/")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

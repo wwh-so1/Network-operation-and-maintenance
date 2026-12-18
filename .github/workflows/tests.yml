@@ -72,3 +72,39 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python scripts/test_all.py
+
+  browser-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+
+      - name: 配置 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock
+            requirements-dev.txt
+
+      - name: 安装应用与浏览器测试依赖
+        run: |
+          python -m pip install -r requirements.lock -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+
+      - name: 启动控制台并运行浏览器测试
+        env:
+          CONSOLE_STATE_DB: /tmp/ops-console-browser.sqlite3
+          CONSOLE_TEST_URL: http://127.0.0.1:8765
+        run: |
+          python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8765 --server.headless true --browser.gatherUsageStats false > /tmp/streamlit-browser.log 2>&1 &
+          for attempt in {1..30}; do curl -fsS http://127.0.0.1:8765/_stcore/health && break; sleep 1; done
+          python scripts/test_browser.py
+
+      - name: 上传页面截图
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-browser-screenshots
+          path: artifacts/*.png

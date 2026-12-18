@@ -129,6 +129,15 @@ python scripts/evaluate_retrieval.py --dataset evaluation/retrieval_cases.jsonl 
 
 脚本输出启用和关闭模糊匹配时的 Top1、TopK 与平均倒数排名（MRR）。
 
+比较多个真实模型时，必须显式确认接口费用：
+
+```powershell
+python scripts/evaluate_models.py --models "model-a,model-b" --confirm-api-cost
+```
+
+脚本输出成功率、平均耗时、预期案例提及率、引用有效率和令牌用量，结果写入
+`evaluation/model_report.json`；未添加 `--confirm-api-cost` 时拒绝调用收费接口。
+
 管理员可在侧边栏「知识库版本」中把当前自定义知识库显式保存为版本。系统不会自动收集
 上传文件；只有点击保存后才写入服务端 SQLite。相同正文按 SHA-256 摘要去重，可更新名称与
 说明。版本库支持下载 JSON、载入当前会话和返回内置知识库。管理员可将某个版本发布为唯一

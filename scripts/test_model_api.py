@@ -27,6 +27,7 @@ from model_api import (  # noqa: E402
     model_origin_changed,
     validate_case_citations,
 )
+from scripts.evaluate_models import score_answer  # noqa: E402
 
 
 class LocalModelHandler(BaseHTTPRequestHandler):
@@ -322,6 +323,17 @@ class ModelClientTests(unittest.TestCase):
 
 
 class AssistantMessagesTests(unittest.TestCase):
+    def test_model_evaluation_scores_citations_and_expected_case(self) -> None:
+        result = score_answer(
+            "建议先参考 [INET-01]，不要套用 [DNS-09]。",
+            ["INET-01"],
+            ["INET-01", "DNS-01"],
+        )
+        self.assertEqual(result["expected_mentioned"], ["INET-01"])
+        self.assertEqual(result["valid_citations"], ["INET-01"])
+        self.assertEqual(result["invalid_citations"], ["DNS-09"])
+        self.assertFalse(result["grounded"])
+
     def test_case_citation_validation_detects_unknown_ids(self) -> None:
         result = validate_case_citations(
             "请先参考［INET-01］，不要套用 [DNS-09] 的步骤。",
