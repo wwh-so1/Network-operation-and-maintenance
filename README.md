@@ -63,39 +63,65 @@ streamlit run app.py --server.port 8502
 
 ### 配置大模型助手
 
-助手需要支持 Chat Completions 协议的模型服务，填写**完整的对话接口地址**，例如
-`https://模型服务域名/v1/chat/completions`。推荐用环境变量配置，在启动控制台的同一个
-PowerShell 窗口中执行：
+助手内置常用模型服务商预设，并实现三种原生协议：OpenAI Chat Completions（同时兼容
+DeepSeek、通义千问、智谱、Kimi、硅基流动、Ollama 和自定义网关）、Anthropic Messages
+与 Google Gemini。推荐用环境变量配置，在启动控制台的同一个 PowerShell 窗口中执行：
 
 ```powershell
-$env:LLM_API_URL = "https://模型服务域名/v1/chat/completions"
-$env:LLM_MODEL = "模型名称"
+$env:LLM_PROVIDER = "deepseek"
+$env:LLM_MODEL = "deepseek-chat"
 $env:LLM_API_KEY = "服务端密钥"
 .\启动控制台.bat
 ```
+
+`LLM_PROVIDER` 可设为下表的值；省略时仍使用 `openai-compatible`，保持对旧配置的兼容。
+选择已知服务商后可以省略 `LLM_API_URL`，系统会使用对应的默认接口地址：
+
+| `LLM_PROVIDER` | 服务商 | 协议 | 默认认证 | 默认接口地址 |
+| --- | --- | --- | --- | --- |
+| `openai-compatible` | 自定义兼容接口 | OpenAI Chat | Bearer | 需自行填写 |
+| `openai` | OpenAI | OpenAI Chat | Bearer | `https://api.openai.com/v1/chat/completions` |
+| `deepseek` | DeepSeek | OpenAI Chat | Bearer | `https://api.deepseek.com/chat/completions` |
+| `qwen` | 阿里云通义千问 | OpenAI Chat | Bearer | `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` |
+| `zhipu` | 智谱 GLM | OpenAI Chat | Bearer | `https://open.bigmodel.cn/api/paas/v4/chat/completions` |
+| `moonshot` | Moonshot Kimi | OpenAI Chat | Bearer | `https://api.moonshot.cn/v1/chat/completions` |
+| `siliconflow` | 硅基流动 | OpenAI Chat | Bearer | `https://api.siliconflow.cn/v1/chat/completions` |
+| `anthropic` | Anthropic Claude | Messages | `x-api-key` | `https://api.anthropic.com/v1/messages` |
+| `google` | Google Gemini | Generate Content | `x-goog-api-key` | `https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse` |
+| `ollama` | 本机 Ollama | OpenAI Chat | 可留空 | `http://127.0.0.1:11434/v1/chat/completions` |
+
+网页的“模型服务商”下拉框会同步填入默认地址、认证方式和常用模型，并提供“自定义模型名称”，
+因此模型版本变更时无需改代码。列表中的模型名只是常用预设，具体可用性、账号权限与计费以
+各供应商控制台为准。Anthropic 与 Gemini 使用各自原生请求、流式响应和令牌统计，不是把
+它们伪装成 OpenAI 兼容接口；OpenAI 风格的服务则可在地址以 `/v1` 等版本号结尾时自动补全
+`/chat/completions`。
 
 也可以把配置写入项目内已被 Git 忽略的 `.streamlit/secrets.toml`，然后正常启动：
 
 ```toml
 [llm]
-api_url = "https://模型服务域名/v1/chat/completions"
-model = "模型名称"
+provider = "qwen"
+model = "qwen-plus"
 api_key = "服务端密钥"
 ```
 
-环境变量优先于密钥文件。连接无需密钥的本机兼容服务时可省略 `LLM_API_KEY`；不要把密钥
+`api_url` 可省略并使用所选服务商的默认地址；使用自定义网关时再填写。环境变量优先于密钥
+文件。连接无需密钥的本机兼容服务时可省略 `LLM_API_KEY`；不要把密钥
 写入 `app.py`、提交到版本库或发送给别人。修改配置后需重启控制台，侧边栏会显示配置状态。
 不要把密钥放在查询参数中，也不要在没有访问控制和调用配额的情况下把本机控制台开放到局域网或公网。
 
-也可以不修改启动环境，直接在控制台侧边栏展开「模型接口设置」，填写完整接口地址、模型
-名称和 API 密钥。点击「保存并测试文字」或「保存并测试图像」会用极小的对应请求验证
+也可以不修改启动环境，直接在控制台侧边栏展开「模型接口设置」，选择服务商并填写接口
+地址、模型名称和 API 密钥。点击「保存并测试文字」或「保存并测试图像」会用极小的对应请求验证
 主模型或视觉模型连通性；接口地址可填写完整 `/chat/completions`，也可只填写以 `/v1`
-等版本号结尾的基地址，系统会自动补全。`LLM_AUTH_MODE` 默认为 `bearer`，设置为
-`api-key` 时改用 `api-key` 请求头；配置只保存在当前服务端
+等版本号结尾的基地址，系统会自动补全。`LLM_AUTH_MODE` 留空时采用服务商预设，也可显式设为
+`bearer` 或 `api-key`；配置只保存在当前服务端
 会话，重启后失效。密码控件在提交回调中立即清空，密钥只保留在受访问控制的会话内存中，
 不会回显。同一服务来源更换模型名称时，密钥可以留空继续使用；协议、域名或端口变化后必须
 重新输入新密钥，或明确勾选“无需密钥”，防止原密钥被带到其他服务。点击「恢复服务端模型
 设置」可撤销会话覆盖。
+对话区的“对话模型”下拉框列出当前模型与所选服务商的常用模型，也可以先在模型设置中填写
+任意自定义模型名。切换对话模型会清空旧对话，防止不同模型的上下文串用；后续文字请求使用
+当前所选模型。上传图片时仍优先使用单独配置的视觉模型，未配置视觉模型时才使用对话模型。
 可选的 `LLM_TIMEOUT_SECONDS`（5～300，默认 60）、`LLM_MAX_TOKENS`（64～4096，默认
 900）、`LLM_TEMPERATURE`（0～2，默认 0.2）和 `LLM_MAX_REQUESTS_PER_HOUR`
 （0～10000，默认 20，0 表示不限制）分别控制单次请求超时、回复长度、随机性和账号每小时
@@ -116,9 +142,9 @@ api_key = "服务端密钥"
 供应商返回真实 `usage` 时优先使用真实值；未返回时按中文近一字一令牌、英文约四字符一
 令牌、每张图片 768 令牌保守估算，避免兼容服务绕过预算。令牌在调用完成后入账，因此同一
 账号极端并发时最后一次在途调用仍可能使实际用量略微超过预算；后续调用会立即被阻止。
-可选的 `LLM_FALLBACK_MODELS` 使用逗号分隔备用模型名称；主模型在首个流式片段前失败时
-按顺序切换，已输出部分正文后不会降级或拼接其他模型回答。界面和调用指标会记录最终模型、
-累计尝试次数与是否发生降级。
+可选的 `LLM_FALLBACK_MODELS` 使用逗号分隔备用模型名称；备用模型必须与主模型属于同一
+服务商、协议和接口地址。主模型在首个流式片段前失败时按顺序切换，已输出部分正文后不会
+降级或拼接其他模型回答。界面和调用指标会记录最终模型、累计尝试次数与是否发生降级。
 非本机模型地址默认必须使用 HTTPS；只有可信隔离内网确需明文连接时，才显式设置
 `LLM_ALLOW_INSECURE_HTTP=true`。模型调用日志包含耗时、字符数、状态和供应商请求编号，
 可选记录供应商返回的令牌用量，不记录问题、回答、检索资料或认证头。

@@ -39,6 +39,7 @@ class LocalModelHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         self.server.requests.append(
             {
+                "path": self.path,
                 "headers": dict(self.headers),
                 "body": json.loads(self.rfile.read(length).decode("utf-8")),
             }
@@ -69,6 +70,47 @@ class LocalModelHandler(BaseHTTPRequestHandler):
 
 
 class ModelConfigTests(unittest.TestCase):
+    def test_provider_presets_fill_native_protocol_defaults(self) -> None:
+        anthropic = load_model_config(
+            {
+                "LLM_PROVIDER": "anthropic",
+                "LLM_MODEL": "claude-test",
+            }
+        )
+        self.assertEqual(
+            anthropic.api_url,
+            "https://api.anthropic.com/v1/messages",
+        )
+        self.assertEqual(anthropic.protocol, "anthropic_messages")
+        self.assertEqual(anthropic.auth_mode, "api-key")
+
+        gemini = load_model_config(
+            {
+                "LLM_PROVIDER": "google",
+                "LLM_MODEL": "gemini-test",
+            }
+        )
+        self.assertEqual(
+            gemini.api_url,
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            "{model}:streamGenerateContent?alt=sse",
+        )
+        self.assertEqual(gemini.protocol, "gemini_generate_content")
+        self.assertEqual(gemini.auth_mode, "api-key")
+
+        deepseek = load_model_config(
+            {
+                "LLM_PROVIDER": "deepseek",
+                "LLM_MODEL": "deepseek-chat",
+            }
+        )
+        self.assertEqual(
+            deepseek.api_url,
+            "https://api.deepseek.com/chat/completions",
+        )
+        self.assertEqual(deepseek.protocol, "openai_chat")
+        self.assertEqual(deepseek.auth_mode, "bearer")
+
     def test_endpoint_or_model_change_invalidates_conversation_context(self) -> None:
         base = ModelConfig(api_url="https://a.example/v1/chat/completions", model="m1")
         same = ModelConfig(api_url="https://a.example/v1/chat/completions/", model="m1")
@@ -93,6 +135,13 @@ class ModelConfigTests(unittest.TestCase):
             api_url="https://a.example:443/v2/chat/completions", model="m1"
         )
         self.assertFalse(model_origin_changed(base, same_origin_path))
+        protocol_change = ModelConfig(
+            api_url=base.api_url,
+            model="m1",
+            provider="local-gateway",
+            protocol="anthropic_messages",
+        )
+        self.assertTrue(model_origin_changed(base, protocol_change))
 
     def test_environment_overrides_secrets_and_key_is_optional(self) -> None:
         config = load_model_config(
@@ -328,6 +377,232 @@ class ModelClientTests(unittest.TestCase):
         }
         self.assertEqual(headers["api-key"], "gateway-key")
         self.assertNotIn("authorization", headers)
+
+    def test_anthropic_native_request_sse_text_and_usage(self) -> None:
+        config = ModelConfig(
+            api_url=(
+                f"http://127.0.0.1:{self.server.server_port}/v1/messages"
+            ),
+            model="claude-test",
+            api_key="claude-key",
+            auth_mode="api-key",
+            provider="anthropic",
+            protocol="anthropic_messages",
+        )
+        events = [
+            {
+                "type": "message_start",
+                "message": {"usage": {"input_tokens": 10}},
+            },
+            {
+                "type": "content_block_delta",
+                "delta": {"type": "text_delta", "text": "先核对"},
+            },
+            {
+                "type": "content_block_delta",
+                "delta": {"type": "text_delta", "text": "链路状态。"},
+            },
+            {
+                "type": "message_delta",
+                "usage": {"output_tokens": 7},
+            },
+            {"type": "message_stop"},
+        ]
+        self.server.response_content_type = (
+            "text/event-stream; charset=utf-8"
+        )
+        self.server.response_raw = "".join(
+            "event: message\n"
+            + "data: "
+            + json.dumps(event, ensure_ascii=False)
+            + "\n\n"
+            for event in events
+        ).encode("utf-8")
+        image_url = "data:image/png;base64,QUJDRA=="
+        client = ModelClient(config)
+        reply = client.complete(
+            [
+                {"role": "system", "content": "只依据证据回答。"},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "识别故障截图"},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": image_url},
+                        },
+                    ],
+                },
+            ]
+        )
+        self.assertEqual(reply, "先核对链路状态。")
+        self.assertEqual(
+            client.last_usage,
+            {
+                "prompt_tokens": 10,
+                "completion_tokens": 7,
+                "total_tokens": 17,
+            },
+        )
+        self.assertFalse(client.last_usage_estimated)
+        request = self.server.requests[0]
+        headers = {
+            key.lower(): value
+            for key, value in request["headers"].items()
+        }
+        self.assertEqual(headers["x-api-key"], "claude-key")
+        self.assertEqual(headers["anthropic-version"], "2023-06-01")
+        self.assertNotIn("authorization", headers)
+        self.assertEqual(request["body"]["system"], "只依据证据回答。")
+        content = request["body"]["messages"][0]["content"]
+        self.assertEqual(content[0]["type"], "text")
+        self.assertEqual(
+            content[1],
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": "QUJDRA==",
+                },
+            },
+        )
+
+        self.server.requests.clear()
+        self.server.response_content_type = "application/json"
+        self.server.response_raw = None
+        self.server.response_payload = {
+            "content": [
+                {"type": "text", "text": "完整 Claude 回复"}
+            ],
+            "usage": {"input_tokens": 5, "output_tokens": 4},
+        }
+        non_stream_client = ModelClient(config)
+        self.assertEqual(
+            non_stream_client.complete(
+                [{"role": "user", "content": "测试非流式响应"}]
+            ),
+            "完整 Claude 回复",
+        )
+        self.assertEqual(
+            non_stream_client.last_usage,
+            {
+                "prompt_tokens": 5,
+                "completion_tokens": 4,
+                "total_tokens": 9,
+            },
+        )
+
+    def test_gemini_native_url_request_sse_json_and_usage(self) -> None:
+        config = ModelConfig(
+            api_url=(
+                f"http://127.0.0.1:{self.server.server_port}"
+                "/v1beta/models/{model}:streamGenerateContent?alt=sse"
+            ),
+            model="gemini-test",
+            api_key="gemini-key",
+            auth_mode="api-key",
+            provider="google",
+            protocol="gemini_generate_content",
+        )
+        events = [
+            {
+                "candidates": [
+                    {"content": {"parts": [{"text": "先检查"}]}}
+                ]
+            },
+            {
+                "candidates": [
+                    {"content": {"parts": [{"text": "上联端口。"}]}}
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 12,
+                    "candidatesTokenCount": 6,
+                    "totalTokenCount": 18,
+                },
+            },
+        ]
+        self.server.response_content_type = (
+            "text/event-stream; charset=utf-8"
+        )
+        self.server.response_raw = b"".join(
+            b"data: "
+            + json.dumps(event, ensure_ascii=False).encode("utf-8")
+            + b"\n\n"
+            for event in events
+        )
+        image_url = "data:image/jpeg;base64,QUJDRA=="
+        client = ModelClient(config)
+        reply = client.complete(
+            [
+                {"role": "system", "content": "遵循运维规则。"},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "识别截图"},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": image_url},
+                        },
+                    ],
+                },
+            ]
+        )
+        self.assertEqual(reply, "先检查上联端口。")
+        self.assertEqual(
+            client.last_usage,
+            {
+                "prompt_tokens": 12,
+                "completion_tokens": 6,
+                "total_tokens": 18,
+            },
+        )
+        request = self.server.requests[0]
+        self.assertEqual(
+            request["path"],
+            "/v1beta/models/gemini-test:streamGenerateContent?alt=sse",
+        )
+        headers = {
+            key.lower(): value
+            for key, value in request["headers"].items()
+        }
+        self.assertEqual(headers["x-goog-api-key"], "gemini-key")
+        self.assertNotIn("authorization", headers)
+        self.assertEqual(
+            request["body"]["systemInstruction"],
+            {"parts": [{"text": "遵循运维规则。"}]},
+        )
+        parts = request["body"]["contents"][0]["parts"]
+        self.assertEqual(parts[0], {"text": "识别截图"})
+        self.assertEqual(
+            parts[1],
+            {
+                "inlineData": {
+                    "mimeType": "image/jpeg",
+                    "data": "QUJDRA==",
+                }
+            },
+        )
+
+        self.server.requests.clear()
+        self.server.response_content_type = "application/json"
+        self.server.response_raw = None
+        self.server.response_payload = {
+            "candidates": [
+                {"content": {"parts": [{"text": "完整 JSON 回复"}]}}
+            ],
+            "usageMetadata": {
+                "promptTokenCount": 4,
+                "candidatesTokenCount": 3,
+                "totalTokenCount": 7,
+            },
+        }
+        self.assertEqual(
+            ModelClient(config).complete(
+                [{"role": "user", "content": "测试非流式响应"}]
+            ),
+            "完整 JSON 回复",
+        )
 
     def test_http_error_is_concise_and_does_not_echo_key(self) -> None:
         self.server.response_status = 401

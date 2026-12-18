@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """大模型调用与知识库上下文组装。
 
-只依赖 Python 标准库，对接兼容 Chat Completions 协议的服务。配置由服务端
-环境变量或 Streamlit 密钥文件提供，不通过页面控件传入。
+只依赖 Python 标准库，支持 OpenAI Chat Completions、Anthropic Messages 和
+Google Gemini 原生协议。配置由服务端环境变量、Streamlit 密钥文件或管理员
+在当前会话中提供，密钥不写入页面状态以外的持久化存储。
 """
 
 from __future__ import annotations
@@ -22,7 +23,9 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
+
+from model_providers import provider_preset
 
 MAX_RESPONSE_BYTES = 2_000_000
 MAX_ERROR_BYTES = 16_384
@@ -84,6 +87,8 @@ class ModelConfig:
     output_cost_per_million: float = 0.0
     cost_currency: str = "CNY"
     auth_mode: str = "bearer"
+    provider: str = "openai-compatible"
+    protocol: str = "openai_chat"
 
     @property
     def missing_fields(self) -> list[str]:
@@ -110,9 +115,11 @@ class ModelConfig:
 
 
 def model_context_changed(before: ModelConfig, after: ModelConfig) -> bool:
-    """接口地址、文本模型或视觉模型变化后，旧对话不应继续沿用。"""
+    """接口地址、协议、服务商、文本模型或视觉模型变化后应清空旧对话。"""
     return (
         before.api_url.rstrip("/") != after.api_url.rstrip("/")
+        or before.provider != after.provider
+        or before.protocol != after.protocol
         or before.model.strip() != after.model.strip()
         or before.vision_model.strip() != after.vision_model.strip()
     )
@@ -128,10 +135,14 @@ def model_origin_changed(before: ModelConfig, after: ModelConfig) -> bool:
     except ValueError:
         return True
     return (
+        before.provider,
+        before.protocol,
         old.scheme.lower(),
         (old.hostname or "").lower(),
         old_port,
     ) != (
+        after.provider,
+        after.protocol,
         new.scheme.lower(),
         (new.hostname or "").lower(),
         new_port,
@@ -269,16 +280,20 @@ def load_model_config(
             return False
         raise ModelConfigurationError(f"模型配置项 {env_name} 必须是布尔值。")
 
-    api_url = normalize_chat_completions_url(
-        text_setting("LLM_API_URL", "api_url")
+    provider = provider_preset(
+        text_setting("LLM_PROVIDER", "provider") or "openai-compatible"
     )
+    raw_api_url = text_setting("LLM_API_URL", "api_url")
+    api_url = raw_api_url or provider.api_url
+    if provider.protocol == "openai_chat":
+        api_url = normalize_chat_completions_url(api_url)
     model = text_setting("LLM_MODEL", "model")
     vision_model = text_setting("LLM_VISION_MODEL", "vision_model")
     cost_currency = (
         text_setting("LLM_COST_CURRENCY", "cost_currency") or "CNY"
     ).upper()
     auth_mode = (
-        text_setting("LLM_AUTH_MODE", "auth_mode") or "bearer"
+        text_setting("LLM_AUTH_MODE", "auth_mode") or provider.auth_mode
     ).lower()
     if auth_mode not in {"bearer", "api-key"}:
         raise ModelConfigurationError(
@@ -428,6 +443,8 @@ def load_model_config(
         output_cost_per_million=output_cost_per_million,
         cost_currency=cost_currency,
         auth_mode=auth_mode,
+        provider=provider.id,
+        protocol=provider.protocol,
     )
 
 
@@ -541,12 +558,20 @@ def _normalize_message_content(
 
 
 class ModelClient:
-    """调用兼容 Chat Completions 协议的模型服务。"""
+    """按服务商原生协议调用大模型服务。"""
 
     def __init__(self, config: ModelConfig) -> None:
         if not config.is_ready:
             missing = "、".join(config.missing_fields)
             raise ModelConfigurationError(f"缺少模型配置：{missing}")
+        if config.protocol not in {
+            "openai_chat",
+            "anthropic_messages",
+            "gemini_generate_content",
+        }:
+            raise ModelConfigurationError(
+                f"不支持的模型协议：{config.protocol}"
+            )
         self.config = config
         self._opener = urllib.request.build_opener(_NoRedirectHandler())
         self.last_duration_ms = 0.0
@@ -584,33 +609,183 @@ class ModelClient:
             )
             normalized_messages.append({"role": role, "content": content})
 
-        payload = {
-            "model": self.config.model,
-            "messages": normalized_messages,
-            "temperature": self.config.temperature,
-            "max_tokens": self.config.max_tokens,
-            "stream": stream,
-        }
         headers = {
-            "Accept": "application/json",
+            "Accept": (
+                "text/event-stream"
+                if stream
+                else "application/json"
+            ),
             "Content-Type": "application/json; charset=utf-8",
             "User-Agent": "network-ops-manual/1.0",
         }
-        if self.config.api_key:
-            if self.config.auth_mode == "api-key":
-                headers["api-key"] = self.config.api_key
-            else:
-                headers["Authorization"] = f"Bearer {self.config.api_key}"
+        request_url = self.config.api_url
+        if self.config.protocol == "anthropic_messages":
+            system_text = "\n\n".join(
+                self._content_text(message["content"])
+                for message in normalized_messages
+                if message["role"] == "system"
+            ).strip()
+            anthropic_messages = [
+                {
+                    "role": message["role"],
+                    "content": self._anthropic_content(
+                        message["content"]
+                    ),
+                }
+                for message in normalized_messages
+                if message["role"] != "system"
+            ]
+            payload: dict[str, Any] = {
+                "model": self.config.model,
+                "max_tokens": self.config.max_tokens,
+                "temperature": self.config.temperature,
+                "stream": stream,
+                "messages": anthropic_messages,
+            }
+            if system_text:
+                payload["system"] = system_text
+            headers["anthropic-version"] = "2023-06-01"
+            if self.config.api_key:
+                if self.config.auth_mode == "api-key":
+                    headers["x-api-key"] = self.config.api_key
+                else:
+                    headers["Authorization"] = (
+                        f"Bearer {self.config.api_key}"
+                    )
+        elif self.config.protocol == "gemini_generate_content":
+            system_text = "\n\n".join(
+                self._content_text(message["content"])
+                for message in normalized_messages
+                if message["role"] == "system"
+            ).strip()
+            contents = [
+                {
+                    "role": (
+                        "model"
+                        if message["role"] == "assistant"
+                        else "user"
+                    ),
+                    "parts": self._gemini_parts(message["content"]),
+                }
+                for message in normalized_messages
+                if message["role"] != "system"
+            ]
+            payload = {
+                "contents": contents,
+                "generationConfig": {
+                    "temperature": self.config.temperature,
+                    "maxOutputTokens": self.config.max_tokens,
+                },
+            }
+            if system_text:
+                payload["systemInstruction"] = {
+                    "parts": [{"text": system_text}]
+                }
+            request_url = request_url.replace(
+                "{model}", quote(self.config.model, safe="")
+            )
+            if self.config.api_key:
+                if self.config.auth_mode == "api-key":
+                    headers["x-goog-api-key"] = self.config.api_key
+                else:
+                    headers["Authorization"] = (
+                        f"Bearer {self.config.api_key}"
+                    )
+        else:
+            payload = {
+                "model": self.config.model,
+                "messages": normalized_messages,
+                "temperature": self.config.temperature,
+                "max_tokens": self.config.max_tokens,
+                "stream": stream,
+            }
+            if self.config.api_key:
+                if self.config.auth_mode == "api-key":
+                    headers["api-key"] = self.config.api_key
+                else:
+                    headers["Authorization"] = (
+                        f"Bearer {self.config.api_key}"
+                    )
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
             headers["X-Client-Request-Id"] = idempotency_key
         request = urllib.request.Request(
-            self.config.api_url,
+            request_url,
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers=headers,
             method="POST",
         )
         return request
+
+    @classmethod
+    def _anthropic_content(cls, content: Any) -> str | list[dict[str, Any]]:
+        """把内部 OpenAI 多模态结构转换为 Anthropic 内容块。"""
+        if isinstance(content, str):
+            return content
+        blocks: list[dict[str, Any]] = []
+        for part in content:
+            if not isinstance(part, Mapping):
+                continue
+            if part.get("type") == "text":
+                blocks.append(
+                    {"type": "text", "text": str(part.get("text", ""))}
+                )
+            elif part.get("type") == "image_url":
+                image = part.get("image_url")
+                url = (
+                    str(image.get("url", ""))
+                    if isinstance(image, Mapping)
+                    else ""
+                )
+                prefix, separator, payload = url.partition(",")
+                media_type = prefix.removeprefix("data:").removesuffix(
+                    ";base64"
+                )
+                if separator and payload:
+                    blocks.append(
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": media_type,
+                                "data": payload,
+                            },
+                        }
+                    )
+        return blocks
+
+    @classmethod
+    def _gemini_parts(cls, content: Any) -> list[dict[str, Any]]:
+        """把内部消息结构转换为 Gemini parts。"""
+        if isinstance(content, str):
+            return [{"text": content}]
+        parts: list[dict[str, Any]] = []
+        for part in content:
+            if not isinstance(part, Mapping):
+                continue
+            if part.get("type") == "text":
+                parts.append({"text": str(part.get("text", ""))})
+            elif part.get("type") == "image_url":
+                image = part.get("image_url")
+                url = (
+                    str(image.get("url", ""))
+                    if isinstance(image, Mapping)
+                    else ""
+                )
+                prefix, separator, payload = url.partition(",")
+                mime_type = prefix.removeprefix("data:").removesuffix(
+                    ";base64"
+                )
+                if separator and payload:
+                    parts.append(
+                        {
+                            "inlineData": {
+                                "mimeType": mime_type,
+                                "data": payload,
+                            }
+                        }
+                    )
+        return parts
 
     def complete(self, messages: Sequence[Mapping[str, Any]]) -> str:
         """发送对话并用流式传输组装完整助手文本。"""
@@ -722,20 +897,8 @@ class ModelClient:
                         if not isinstance(chunk, Mapping):
                             raise ModelAPIError("模型流式响应格式无效。")
                         self._capture_usage(chunk)
-                        if chunk.get("error"):
-                            error = chunk["error"]
-                            if isinstance(error, Mapping):
-                                detail = str(error.get("message") or "")
-                            else:
-                                detail = str(error)
-                            raise ModelAPIError(
-                                "模型服务返回错误：" + (" ".join(detail.split())[:300] or "未知错误")
-                            )
-                        try:
-                            delta = chunk["choices"][0]["delta"].get("content")
-                        except (KeyError, IndexError, TypeError, AttributeError):
-                            continue
-                        text = self._content_text(delta)
+                        self._raise_payload_error(chunk)
+                        text = self._stream_text(chunk)
                         if text:
                             output_chars += len(text)
                             estimated_completion_tokens += _estimate_text_tokens(
@@ -753,13 +916,8 @@ class ModelClient:
                     if not isinstance(data, Mapping):
                         raise ModelAPIError("模型响应格式无效。")
                     self._capture_usage(data)
-                    try:
-                        content = data["choices"][0]["message"]["content"]
-                    except (KeyError, IndexError, TypeError):
-                        raise ModelAPIError(
-                            "模型响应缺少 choices[0].message.content。"
-                        ) from None
-                    text = self._content_text(content)
+                    self._raise_payload_error(data)
+                    text = self._response_text(data)
                     if text:
                         output_chars += len(text)
                         estimated_completion_tokens += _estimate_text_tokens(
@@ -875,6 +1033,48 @@ class ModelClient:
         return ""
 
     def _capture_usage(self, data: Mapping[str, Any]) -> None:
+        if self.config.protocol == "anthropic_messages":
+            usage = data.get("usage")
+            if not isinstance(usage, Mapping):
+                message = data.get("message")
+                if isinstance(message, Mapping):
+                    usage = message.get("usage")
+            if not isinstance(usage, Mapping):
+                return
+            input_tokens = usage.get("input_tokens")
+            output_tokens = usage.get("output_tokens")
+            if isinstance(input_tokens, int) and not isinstance(
+                input_tokens, bool
+            ) and input_tokens >= 0:
+                self.last_usage["prompt_tokens"] = input_tokens
+            if isinstance(output_tokens, int) and not isinstance(
+                output_tokens, bool
+            ) and output_tokens >= 0:
+                self.last_usage["completion_tokens"] = output_tokens
+            if self.last_usage:
+                self.last_usage["total_tokens"] = (
+                    self.last_usage.get("prompt_tokens", 0)
+                    + self.last_usage.get("completion_tokens", 0)
+                )
+            return
+        if self.config.protocol == "gemini_generate_content":
+            usage = data.get("usageMetadata")
+            if not isinstance(usage, Mapping):
+                return
+            mapping = {
+                "promptTokenCount": "prompt_tokens",
+                "candidatesTokenCount": "completion_tokens",
+                "totalTokenCount": "total_tokens",
+            }
+            for source, target in mapping.items():
+                value = usage.get(source)
+                if (
+                    isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and value >= 0
+                ):
+                    self.last_usage[target] = value
+            return
         usage = data.get("usage")
         if not isinstance(usage, Mapping):
             return
@@ -882,6 +1082,78 @@ class ModelClient:
             value = usage.get(key)
             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 self.last_usage[key] = value
+
+    def _stream_text(self, data: Mapping[str, Any]) -> str:
+        """提取不同供应商流式事件中的增量文本。"""
+        if self.config.protocol == "anthropic_messages":
+            if data.get("type") != "content_block_delta":
+                return ""
+            delta = data.get("delta")
+            if not isinstance(delta, Mapping):
+                return ""
+            if delta.get("type") != "text_delta":
+                return ""
+            return str(delta.get("text", ""))
+        if self.config.protocol == "gemini_generate_content":
+            return self._gemini_candidate_text(data)
+        try:
+            delta = data["choices"][0]["delta"].get("content")
+        except (KeyError, IndexError, TypeError, AttributeError):
+            return ""
+        return self._content_text(delta)
+
+    def _response_text(self, data: Mapping[str, Any]) -> str:
+        """提取非流式完整 JSON 响应中的助手文本。"""
+        if self.config.protocol == "anthropic_messages":
+            content = data.get("content")
+            if not isinstance(content, list):
+                raise ModelAPIError(
+                    "模型响应缺少 Anthropic content 文本内容。"
+                )
+            return "".join(
+                str(part.get("text", ""))
+                for part in content
+                if isinstance(part, Mapping)
+                and part.get("type") == "text"
+            )
+        if self.config.protocol == "gemini_generate_content":
+            return self._gemini_candidate_text(data)
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            raise ModelAPIError(
+                "模型响应缺少 choices[0].message.content。"
+            ) from None
+        return self._content_text(content)
+
+    @classmethod
+    def _gemini_candidate_text(cls, data: Mapping[str, Any]) -> str:
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+        except (KeyError, IndexError, TypeError):
+            return ""
+        if not isinstance(parts, list):
+            return ""
+        return "".join(
+            str(part.get("text", ""))
+            for part in parts
+            if isinstance(part, Mapping)
+        )
+
+    @staticmethod
+    def _raise_payload_error(data: Mapping[str, Any]) -> None:
+        error = data.get("error")
+        if not error:
+            return
+        detail = (
+            str(error.get("message") or "")
+            if isinstance(error, Mapping)
+            else str(error)
+        )
+        raise ModelAPIError(
+            "模型服务返回错误："
+            + (" ".join(detail.split())[:300] or "未知错误")
+        )
 
     @staticmethod
     def _request_id(headers: Any) -> str:

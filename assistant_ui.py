@@ -19,6 +19,7 @@ from image_input import (
     probe_image_data_url,
 )
 from knowledge_base import KnowledgeBase
+from model_providers import PROVIDERS, ProviderPreset, provider_preset
 from model_api import (
     ASSISTANT_MODE_LABELS,
     ASSISTANT_MODE_OPTIONS,
@@ -44,6 +45,7 @@ MAX_ASSISTANT_QUESTION_CHARS = 2_000
 MAX_STORED_ASSISTANT_MESSAGES = 16
 MODEL_TEST_COOLDOWN_SECONDS = 60
 DEFAULT_IMAGE_QUESTION = "请识别图片中的故障内容，说明故障现象、可能原因和下一步验证方法。"
+DIALOG_MODEL_EMPTY_LABEL = "请先配置文字模型"
 MODE_LABEL_TO_KEY = {
     label: key for key, label, _ in ASSISTANT_MODE_OPTIONS
 }
@@ -64,7 +66,9 @@ def render_model_status(config: ModelConfig, config_error: str) -> None:
     if config_error:
         st.error(config_error)
     elif config.is_ready:
+        provider = provider_preset(config.provider)
         st.success(f"模型：{config.model}")
+        st.caption(f"模型服务商：{provider.label}")
         st.caption(f"服务主机：{config.service_host}；密钥仅由服务端读取。")
         if config.vision_model:
             st.caption(f"图像识别模型：{config.vision_model}")
@@ -85,6 +89,7 @@ def _validated_web_config(
     output_cost_per_million: float | None = None,
     cost_currency: str | None = None,
     auth_mode: str | None = None,
+    provider_id: str | None = None,
 ) -> ModelConfig:
     """用环境配置解析器校验网页输入，保留当前会话的高级参数。"""
     supplied_key = api_key.strip()
@@ -113,8 +118,19 @@ def _validated_web_config(
         if cost_currency is None
         else str(cost_currency).strip().upper()
     )
+    effective_provider = (
+        current.provider.strip().lower()
+        if provider_id is None
+        else str(provider_id).strip().lower()
+    )
+    preset = provider_preset(effective_provider)
     effective_auth_mode = (
-        current.auth_mode
+        (
+            preset.auth_mode
+            if provider_id is not None
+            and preset.id != current.provider
+            else current.auth_mode
+        )
         if auth_mode is None
         else str(auth_mode).strip().lower()
     )
@@ -122,6 +138,8 @@ def _validated_web_config(
         api_url=api_url.strip(),
         model=model.strip(),
         vision_model=effective_vision,
+        provider=preset.id,
+        protocol=preset.protocol,
     )
     origin_changed = model_origin_changed(current, proposed) if current.api_url else False
     if current.api_key and origin_changed and not supplied_key and not clear_api_key:
@@ -137,6 +155,7 @@ def _validated_web_config(
     return load_model_config(
         environ={
             "LLM_API_URL": api_url.strip(),
+            "LLM_PROVIDER": preset.id,
             "LLM_MODEL": model.strip(),
             "LLM_VISION_MODEL": effective_vision,
             "LLM_DAILY_TOKEN_LIMIT": str(effective_daily_tokens),
@@ -158,6 +177,117 @@ def _validated_web_config(
             ),
         }
     )
+
+
+def _apply_provider_preset() -> None:
+    """切换服务商时填充常用地址、认证方式与模型，仍允许随后手工修改。"""
+    preset = provider_preset(
+        str(st.session_state.get("model_settings_provider", ""))
+    )
+    st.session_state["model_settings_url"] = preset.api_url
+    st.session_state["model_settings_auth_mode"] = (
+        "api-key 请求头" if preset.auth_mode == "api-key" else "Bearer Authorization"
+    )
+    default_model = preset.models[0] if preset.models else ""
+    default_vision = (
+        preset.vision_models[0] if preset.vision_models else ""
+    )
+    st.session_state["model_settings_model"] = default_model
+    st.session_state["model_settings_model_select"] = default_model
+    st.session_state["model_settings_model_custom"] = ""
+    st.session_state["model_settings_vision_model"] = default_vision
+
+
+def _restore_provider_controls(provider_id: str) -> None:
+    """在回调阶段同步服务商选择，避免控件实例化后修改会话状态。"""
+    st.session_state["model_settings_provider"] = provider_id
+    st.session_state.pop("model_settings_url", None)
+    st.session_state.pop("model_settings_model", None)
+    st.session_state.pop("model_settings_model_select", None)
+    st.session_state.pop("model_settings_model_custom", None)
+    st.session_state.pop("model_settings_vision_model", None)
+    st.session_state.pop("model_settings_auth_mode", None)
+
+
+def _model_name_controls(
+    current: ModelConfig, preset: ProviderPreset
+) -> str:
+    """已知服务商提供模型列表，同时保留任意自定义模型名入口。"""
+    if not preset.models:
+        return st.text_input(
+            "模型名称",
+            value=current.model,
+            key="model_settings_model",
+            placeholder="例如：deepseek-chat",
+        )
+    current_model = str(
+        st.session_state.get("model_settings_model", current.model)
+    ).strip()
+    options = list(preset.models)
+    selected = st.selectbox(
+        "模型名称",
+        options=options,
+        index=(
+            options.index(current_model)
+            if current_model in options
+            else 0
+        ),
+        key="model_settings_model_select",
+        help="选择该服务商的常用模型。",
+    )
+    custom_model = st.text_input(
+        "自定义模型名称（可选）",
+        value=(
+            current.model if current.model not in options else ""
+        ),
+        key="model_settings_model_custom",
+        placeholder="留空时使用上方所选模型",
+        help="模型列表更新不及时时，可在此填写服务商控制台中的准确模型 ID。",
+    )
+    return custom_model.strip() or selected
+
+
+def _dialog_model_options(config: ModelConfig) -> list[str]:
+    """组合当前模型与供应商常用模型，供每轮对话自由切换。"""
+    if not config.model:
+        return []
+    preset = provider_preset(config.provider)
+    return list(dict.fromkeys((config.model, *preset.models)))
+
+
+def _apply_dialog_model_change() -> None:
+    """对话模型变化时丢弃旧上下文，防止不同模型交叉解释历史回答。"""
+    selected = str(st.session_state.get("assistant_dialog_model", ""))
+    previous = str(st.session_state.get("assistant_active_model", ""))
+    if previous and selected and previous != selected:
+        clear_assistant_conversation(st.session_state)
+    if selected:
+        st.session_state["assistant_active_model"] = selected
+
+
+def _synchronize_dialog_model(config: ModelConfig) -> None:
+    """模型配置变化时恢复默认选择，并避免旧控件值落到新服务商。"""
+    signature = (
+        config.api_url.rstrip("/"),
+        config.provider,
+        config.protocol,
+        config.model,
+        config.vision_model,
+    )
+    previous_signature = st.session_state.get("assistant_model_signature")
+    if previous_signature is not None and previous_signature != signature:
+        clear_assistant_conversation(st.session_state)
+    st.session_state["assistant_model_signature"] = signature
+    options = _dialog_model_options(config)
+    selected = str(st.session_state.get("assistant_dialog_model", ""))
+    if not options:
+        st.session_state["assistant_dialog_model"] = (
+            DIALOG_MODEL_EMPTY_LABEL
+        )
+        st.session_state["assistant_active_model"] = ""
+    elif previous_signature != signature or selected not in options:
+        st.session_state["assistant_dialog_model"] = options[0]
+        st.session_state["assistant_active_model"] = options[0]
 
 
 def _capture_and_clear_web_key() -> None:
@@ -403,20 +533,37 @@ def render_model_settings(
         st.caption(
             "配置仅保存在当前服务端会话，不写入文件。密钥不会回显；留空表示保留当前密钥。"
         )
+        provider_ids = [item.id for item in PROVIDERS]
+        if st.session_state.get("model_settings_provider") not in provider_ids:
+            st.session_state["model_settings_provider"] = current.provider
+        provider_id = st.selectbox(
+            "模型服务商",
+            options=provider_ids,
+            format_func=lambda value: provider_preset(value).label,
+            key="model_settings_provider",
+            on_change=_apply_provider_preset,
+            help=(
+                "选择常用服务商会自动填入默认地址、认证方式和模型；"
+                "仍可修改为账号实际可用的模型或兼容网关。"
+            ),
+        )
+        preset = provider_preset(str(provider_id))
+        st.caption(preset.description)
         with st.form("model_settings_form", clear_on_submit=True):
             api_url = st.text_input(
                 "模型接口地址",
                 value=current.api_url,
                 key="model_settings_url",
-                placeholder="https://模型服务域名/v1/chat/completions",
-                help="填写完整的 Chat Completions 接口地址。",
+                placeholder=(
+                    preset.api_url
+                    or "https://模型服务域名/v1/chat/completions"
+                ),
+                help=(
+                    "OpenAI 兼容接口可填写基地址或完整聊天补全地址；"
+                    "Anthropic 与 Gemini 使用各自的原生接口地址。"
+                ),
             )
-            model = st.text_input(
-                "模型名称",
-                value=current.model,
-                key="model_settings_model",
-                placeholder="例如：deepseek-chat",
-            )
+            model = _model_name_controls(current, preset)
             vision_model = st.text_input(
                 "图像识别模型（可选）",
                 value=current.vision_model,
@@ -424,7 +571,7 @@ def render_model_settings(
                 placeholder="留空时沿用模型名称",
                 help=(
                     "上传图片时优先使用该模型；应填写同一接口下支持图片理解的"
-                    "模型名称。普通文字对话仍使用上面的模型。"
+                    "模型名称。普通文字对话可在对话区自由选择模型。"
                 ),
             )
             auth_mode_label = st.selectbox(
@@ -530,6 +677,7 @@ def render_model_settings(
                         if auth_mode_label == "api-key 请求头"
                         else "bearer"
                     ),
+                    preset.id,
                 )
             except ModelConfigurationError as exc:
                 st.error(str(exc))
@@ -546,6 +694,8 @@ def render_model_settings(
                             {
                                 "host": candidate.service_host,
                                 "model": candidate.model,
+                                "provider": candidate.provider,
+                                "protocol": candidate.protocol,
                                 "vision_model": candidate.vision_model,
                                 "daily_token_limit": candidate.daily_token_limit,
                                 "input_cost_per_million": candidate.input_cost_per_million,
@@ -689,7 +839,13 @@ def render_model_settings(
                 st.rerun()
 
     if st.session_state.get("model_session_config") is not None:
-        if st.button("恢复服务端模型设置", key="model_settings_reset"):
+        restored = server_config or current
+        if st.button(
+            "恢复服务端模型设置",
+            key="model_settings_reset",
+            on_click=_restore_provider_controls,
+            args=(restored.provider,),
+        ):
             if server_config is None or model_context_changed(current, server_config):
                 clear_assistant_conversation(st.session_state)
                 st.session_state["model_settings_notice"] = (
@@ -1009,6 +1165,23 @@ def render_assistant(
         and not usage_error
         and not quota_blocked
     )
+    _synchronize_dialog_model(config)
+    dialog_model_options = _dialog_model_options(config)
+    selected_dialog_model = st.selectbox(
+        "对话模型",
+        options=(
+            dialog_model_options
+            if dialog_model_options
+            else [DIALOG_MODEL_EMPTY_LABEL]
+        ),
+        key="assistant_dialog_model",
+        on_change=_apply_dialog_model_change,
+        disabled=not model_available or not dialog_model_options,
+        help=(
+            "这里只影响后续文字对话；上传图片时仍优先使用侧边栏配置的"
+            "图像识别模型。切换模型会开启新对话，避免历史上下文串用。"
+        ),
+    )
 
     st.caption(
         "文字诊断可离线使用；使用模型时，当前问题、候选案例、最近对话和本轮图片"
@@ -1233,8 +1406,16 @@ def render_assistant(
         with st.chat_message("assistant"):
             reply_placeholder = st.empty()
             reply_parts: list[str] = []
+            request_config = replace(
+                config,
+                model=(
+                    selected_dialog_model
+                    if selected_dialog_model in dialog_model_options
+                    else config.model
+                ),
+            )
             client = ModelRouter(
-                config, require_vision=bool(pending_images)
+                request_config, require_vision=bool(pending_images)
             )
             try:
                 request_messages = build_assistant_messages(

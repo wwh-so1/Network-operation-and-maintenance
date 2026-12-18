@@ -25,6 +25,7 @@ from scripts.test_model_api import LocalModelHandler  # noqa: E402
 from usage_store import UsageStore  # noqa: E402
 
 MODEL_ENV_KEYS = (
+    "LLM_PROVIDER",
     "LLM_API_URL",
     "LLM_MODEL",
     "LLM_VISION_MODEL",
@@ -94,6 +95,58 @@ class AssistantUITests(unittest.TestCase):
             True,
         )
         self.assertEqual(no_auth_new_origin.api_key, "")
+        native = _validated_web_config(
+            current,
+            "https://api.anthropic.com/v1/messages",
+            "claude-test",
+            "anthropic-key",
+            False,
+            provider_id="anthropic",
+        )
+        self.assertEqual(native.provider, "anthropic")
+        self.assertEqual(native.protocol, "anthropic_messages")
+        self.assertEqual(native.auth_mode, "api-key")
+
+    def test_provider_picker_fills_defaults_and_accepts_custom_model(self):
+        self.at.run()
+        self.at.selectbox(key="model_settings_provider").set_value("deepseek")
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        self.assertEqual(
+            self.at.selectbox(key="model_settings_provider").value,
+            "deepseek",
+        )
+        self.assertEqual(
+            self.at.text_input(key="model_settings_url").value,
+            "https://api.deepseek.com/chat/completions",
+        )
+        self.assertEqual(
+            self.at.selectbox(key="model_settings_auth_mode").value,
+            "Bearer Authorization",
+        )
+        model_select = self.at.selectbox(
+            key="model_settings_model_select"
+        )
+        self.assertEqual(model_select.value, "deepseek-chat")
+        custom_model = self.at.text_input(
+            key="model_settings_model_custom"
+        )
+        self.assertEqual(custom_model.value, "")
+        custom_model.set_value("deepseek-future-model")
+        self.at.text_input(key="model_settings_url").set_value(
+            f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+        )
+        save = next(
+            button for button in self.at.button if button.label == "保存配置"
+        )
+        save.click()
+        self.at.run()
+        self.assertFalse(self.at.exception)
+        self.assertEqual(
+            self.at.session_state["model_session_config"].model,
+            "deepseek-future-model",
+        )
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -265,6 +318,76 @@ class AssistantUITests(unittest.TestCase):
         self.assertEqual(self.at.session_state["assistant_messages"], [])
         success = "\n".join(element.value for element in self.at.success)
         self.assertIn("已清空旧模型对话", success)
+
+    def test_dialog_model_switch_clears_context_and_changes_request(self):
+        self.server.response_payload = {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "先核对网关与出口策略。",
+                    }
+                }
+            ]
+        }
+        os.environ.update(
+            {
+                "LLM_PROVIDER": "openai",
+                "LLM_API_URL": (
+                    f"http://127.0.0.1:{self.server.server_port}"
+                    "/v1/chat/completions"
+                ),
+                "LLM_MODEL": "configured-model",
+                "LLM_MAX_REQUESTS_PER_HOUR": "5",
+            }
+        )
+        self.at.run()
+        model_select = self.at.selectbox(key="assistant_dialog_model")
+        self.assertEqual(
+            model_select.options,
+            [
+                "configured-model",
+                "gpt-4.1-mini",
+                "gpt-4.1",
+                "gpt-4o-mini",
+            ],
+        )
+        self.at.text_area(key="assistant_question").set_value(
+            "内网正常但无法上网"
+        )
+        self.at.button(key="assistant_submit").click()
+        self.at.run()
+        self.assertEqual(
+            self.server.requests[0]["body"]["model"],
+            "configured-model",
+        )
+        self.assertEqual(
+            len(self.at.session_state["assistant_messages"]),
+            2,
+        )
+
+        self.at.selectbox(key="assistant_dialog_model").set_value("gpt-4.1")
+        self.at.run()
+        self.assertFalse(self.at.exception)
+        self.assertEqual(self.at.session_state["assistant_messages"], [])
+        self.assertEqual(
+            self.at.session_state["assistant_dialog_model"],
+            "gpt-4.1",
+        )
+
+        self.at.text_area(key="assistant_question").set_value(
+            "继续排查出口策略"
+        )
+        self.at.button(key="assistant_submit").click()
+        self.at.run()
+        self.assertEqual(
+            self.server.requests[1]["body"]["model"],
+            "gpt-4.1",
+        )
+        self.assertEqual(
+            self.at.session_state["assistant_messages"][-1]["model"],
+            "gpt-4.1",
+        )
 
     def test_web_form_configures_model_without_echoing_key(self) -> None:
         self.at.run()
