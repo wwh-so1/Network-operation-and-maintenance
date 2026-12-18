@@ -20,6 +20,7 @@ from access_control import (  # noqa: E402
     requires_access_gate,
     proxy_identity,
     proxy_listener_allowed,
+    login_policy_keys,
 )
 import access_control  # noqa: E402
 
@@ -96,6 +97,33 @@ class AccessControlTests(unittest.TestCase):
             state["console_access_submitted_password"],
             "temporary-secret",
         )
+
+    def test_login_policy_isolated_by_source_with_shared_global_fallback(self) -> None:
+        first_source, first_global = login_policy_keys(
+            "console_access", "203.0.113.10"
+        )
+        repeated_source, repeated_global = login_policy_keys(
+            "console_access", "203.0.113.10"
+        )
+        other_source, other_global = login_policy_keys(
+            "console_access", "198.51.100.20"
+        )
+        self.assertEqual(first_source, repeated_source)
+        self.assertEqual(first_global, repeated_global)
+        self.assertNotEqual(first_source, other_source)
+        self.assertEqual(first_global, other_global)
+        self.assertNotIn("203.0.113.10", first_source)
+
+        fake_st = SimpleNamespace(
+            context=SimpleNamespace(ip_address="203.0.113.10"),
+            session_state={},
+        )
+        with patch.object(access_control, "st", fake_st):
+            self.assertEqual(access_control._login_source(), "203.0.113.10")
+            fake_st.context.ip_address = ""
+            fallback = access_control._login_source()
+            self.assertEqual(access_control._login_source(), fallback)
+            self.assertTrue(fallback.startswith("session:"))
 
 
 if __name__ == "__main__":

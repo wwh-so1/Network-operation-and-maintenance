@@ -4,14 +4,22 @@
 from __future__ import annotations
 
 import sys
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from diagnosis import DiagnosisEngine  # noqa: E402
-from embedding_api import EmbeddingConfig, EmbeddingError, cosine_similarity, load_embedding_config  # noqa: E402
+from embedding_api import (  # noqa: E402
+    EmbeddingClient,
+    EmbeddingConfig,
+    EmbeddingError,
+    cosine_similarity,
+    load_embedding_config,
+)
 from hybrid_retrieval import HybridRetriever  # noqa: E402
 from knowledge_base import load_knowledge_base  # noqa: E402
 
@@ -56,6 +64,39 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertIn("模拟不可用", retriever.last_error)
         self.assertEqual([hit.case["id"] for hit in hits], [hit.case["id"] for hit in baseline])
 
+    def test_case_index_lookup_does_not_scan_case_list(self):
+        class NoIndexList(list):
+            def index(self, *args, **kwargs):
+                raise AssertionError("混合检索不应扫描案例列表查找索引")
+
+        retriever = self.make()
+        original_cases = self.engine.cases
+        self.engine.cases = NoIndexList(original_cases)
+        try:
+            hits = retriever.search("内网正常但外网访问失败", top_k=3)
+        finally:
+            self.engine.cases = original_cases
+        self.assertTrue(hits)
+        self.assertEqual(len(retriever._case_index), len(original_cases))
+
+    def test_hybrid_search_runs_local_scoring_once(self):
+        retriever = self.make()
+        original_diagnose = retriever.engine.diagnose
+        calls = 0
+
+        def tracked_diagnose(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return original_diagnose(*args, **kwargs)
+
+        retriever.engine.diagnose = tracked_diagnose
+        try:
+            hits = retriever.search("内网正常但外网访问失败", top_k=3)
+        finally:
+            del retriever.engine.diagnose
+        self.assertTrue(hits)
+        self.assertEqual(calls, 1)
+
     def test_config_validation(self):
         config = load_embedding_config({"LLM_EMBEDDING_URL": "http://127.0.0.1:11434/v1/embeddings", "LLM_EMBEDDING_MODEL": "embed"})
         self.assertTrue(config.is_ready)
@@ -63,6 +104,67 @@ class HybridRetrievalTests(unittest.TestCase):
             load_embedding_config({"LLM_EMBEDDING_URL": "http://remote.example/v1/embeddings", "LLM_EMBEDDING_MODEL": "embed"})
         with self.assertRaises(ValueError):
             load_embedding_config({"LLM_EMBEDDING_WEIGHT": "0.99"})
+        with self.assertRaises(ValueError):
+            load_embedding_config(
+                {
+                    "LLM_EMBEDDING_URL": "https://user:password@embed.example/v1",
+                    "LLM_EMBEDDING_MODEL": "embed",
+                }
+            )
+
+    def test_key_is_hidden_and_redirects_do_not_forward_authorization(self):
+        config = EmbeddingConfig(
+            "https://embed.example/v1/embeddings",
+            "embed",
+            "embedding-secret",
+        )
+        self.assertNotIn("embedding-secret", repr(config))
+        received: list[str] = []
+
+        class Target(BaseHTTPRequestHandler):
+            def do_GET(self):
+                received.append(self.headers.get("Authorization", ""))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        class Redirect(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.send_response(302)
+                self.send_header(
+                    "Location",
+                    f"http://127.0.0.1:{target.server_port}/redirected",
+                )
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        target = HTTPServer(("127.0.0.1", 0), Target)
+        redirect = HTTPServer(("127.0.0.1", 0), Redirect)
+        threads = [
+            threading.Thread(target=server.serve_forever, daemon=True)
+            for server in (target, redirect)
+        ]
+        for thread in threads:
+            thread.start()
+        try:
+            client = EmbeddingClient(
+                EmbeddingConfig(
+                    f"http://127.0.0.1:{redirect.server_port}/embeddings",
+                    "embed",
+                    "embedding-secret",
+                )
+            )
+            with self.assertRaises(EmbeddingError):
+                client.embed(["敏感输入"])
+        finally:
+            for server in (redirect, target):
+                server.shutdown()
+                server.server_close()
+        self.assertEqual(received, [])
 
 
 if __name__ == "__main__":

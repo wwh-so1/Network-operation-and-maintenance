@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
+import secrets
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,7 @@ import streamlit as st
 from usage_store import UsageStore, UsageStoreError
 
 MAX_LOGIN_FAILURES = 5
+MAX_GLOBAL_LOGIN_FAILURES = 50
 LOCK_SECONDS = 60
 
 
@@ -120,6 +123,31 @@ def _capture_and_clear_access_password() -> None:
     st.session_state["console_access_password_input"] = ""
 
 
+def login_policy_keys(scope: str, source: str) -> tuple[str, str]:
+    """返回来源隔离键与高阈值全局键，避免单来源拖累所有会话。"""
+    token = hashlib.sha256(str(source).encode("utf-8")).hexdigest()[:20]
+    clean_scope = str(scope).strip() or "console"
+    return (
+        f"{clean_scope}:source:{token}",
+        f"{clean_scope}:global",
+    )
+
+
+def _login_source() -> str:
+    """优先使用 Streamlit 提供的客户端地址，缺失时退回随机会话标识。"""
+    try:
+        address = str(getattr(st.context, "ip_address", "") or "").strip()
+    except Exception:
+        address = ""
+    if address:
+        return address
+    token = st.session_state.get("console_login_source_token", "")
+    if not token:
+        token = secrets.token_hex(16)
+        st.session_state["console_login_source_token"] = token
+    return f"session:{token}"
+
+
 def render_model_admin_access(secrets_path: Path) -> bool:
     """远程监听时在侧边栏验证模型配置管理员。"""
     address = st.get_option("server.address")
@@ -142,9 +170,15 @@ def render_model_admin_access(secrets_path: Path) -> bool:
         return True
 
     st.caption("模型接口设置需要独立管理员验证。")
+    source_key, global_key = login_policy_keys(
+        "console_admin", _login_source()
+    )
     try:
         store = UsageStore()
-        retry_after = store.login_retry_after("console_admin")
+        retry_after = max(
+            store.login_retry_after(source_key),
+            store.login_retry_after(global_key),
+        )
     except UsageStoreError as exc:
         st.error(str(exc))
         return False
@@ -166,14 +200,20 @@ def render_model_admin_access(secrets_path: Path) -> bool:
             st.session_state.pop("console_admin_submitted_password", "")
         ).encode("utf-8")
         if hmac.compare_digest(supplied, expected.encode("utf-8")):
-            store.clear_login_failures("console_admin")
+            store.clear_login_failures(source_key)
             st.session_state["console_admin_authenticated"] = True
             st.rerun()
-        _, locked_seconds = store.record_login_failure(
-            "console_admin",
+        _, source_locked = store.record_login_failure(
+            source_key,
             max_failures=MAX_LOGIN_FAILURES,
             lock_seconds=LOCK_SECONDS,
         )
+        _, global_locked = store.record_login_failure(
+            global_key,
+            max_failures=MAX_GLOBAL_LOGIN_FAILURES,
+            lock_seconds=LOCK_SECONDS,
+        )
+        locked_seconds = max(source_locked, global_locked)
         if locked_seconds:
             st.error(f"管理员口令错误次数过多，已锁定 {locked_seconds} 秒。")
         else:
@@ -226,9 +266,15 @@ def require_console_access(secrets_path: Path) -> str | None:
 
     st.title("运维控制台访问验证")
     st.caption("控制台当前允许非本机连接，请输入管理员配置的访问口令。")
+    source_key, global_key = login_policy_keys(
+        "console_access", _login_source()
+    )
     try:
         store = UsageStore()
-        retry_after = store.login_retry_after("console_access")
+        retry_after = max(
+            store.login_retry_after(source_key),
+            store.login_retry_after(global_key),
+        )
     except UsageStoreError as exc:
         st.error(str(exc))
         return None
@@ -250,14 +296,20 @@ def require_console_access(secrets_path: Path) -> str | None:
             st.session_state.pop("console_access_submitted_password", "")
         ).encode("utf-8")
         if hmac.compare_digest(supplied, expected.encode("utf-8")):
-            store.clear_login_failures("console_access")
+            store.clear_login_failures(source_key)
             st.session_state["console_authenticated"] = True
             st.rerun()
-        _, locked_seconds = store.record_login_failure(
-            "console_access",
+        _, source_locked = store.record_login_failure(
+            source_key,
             max_failures=MAX_LOGIN_FAILURES,
             lock_seconds=LOCK_SECONDS,
         )
+        _, global_locked = store.record_login_failure(
+            global_key,
+            max_failures=MAX_GLOBAL_LOGIN_FAILURES,
+            lock_seconds=LOCK_SECONDS,
+        )
+        locked_seconds = max(source_locked, global_locked)
         if locked_seconds:
             st.error(f"口令错误次数过多，已暂时锁定登录 {locked_seconds} 秒。")
         else:

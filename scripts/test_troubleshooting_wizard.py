@@ -18,8 +18,10 @@ from wizard_core import (  # noqa: E402
     go_back,
     path_is_valid,
     render_report,
+    route_content_digest,
     transition,
 )
+from wizard_routes import WIZARD_ROUTES  # noqa: E402
 
 
 class WizardTests(unittest.TestCase):
@@ -178,6 +180,38 @@ class WizardTests(unittest.TestCase):
         assert tree is not None
         self.assertEqual(tree.start_id, "check-1")
         self.assertEqual(tree.total_checks, 1)
+
+    def test_same_id_with_different_content_does_not_reuse_declared_route(self):
+        custom = {
+            "id": "INET-01",
+            "title": "自定义打印故障",
+            "troubleshooting": [
+                "检查打印机电源",
+                "检查打印队列",
+                "重启打印服务",
+                "检查打印驱动",
+                "交叉测试另一台电脑",
+            ],
+            "causes": ["打印机脱机", "驱动异常"],
+            "solutions": ["重启打印服务", "重装驱动"],
+            "commands": ["net stop spooler"],
+        }
+        tree = build_tree(custom)
+        assert tree is not None
+        self.assertEqual(tree.start_id, "check-1")
+        self.assertEqual(tree.total_checks, 5)
+
+    def test_declared_routes_match_builtin_case_content(self):
+        kb = load_knowledge_base()
+        for case_id, route in WIZARD_ROUTES.items():
+            case = kb.get_case(case_id)
+            self.assertIsNotNone(case, case_id)
+            assert case is not None
+            self.assertEqual(
+                route["content_digest"],
+                route_content_digest(case),
+                f"{case_id} 的专属分支摘要已过期，需要重新核对路由配置",
+            )
 
     def test_all_builtin_trees_are_connected_and_manual_finish_keeps_report(self):
         kb = load_knowledge_base()

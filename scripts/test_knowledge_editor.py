@@ -31,6 +31,7 @@ class KnowledgeEditorTests(unittest.TestCase):
         added = update_case(self.payload, new_case)
         diff = diff_documents(self.original, added)
         self.assertEqual(diff["added"], ["TEST-99"])
+        self.assertEqual(diff["unchanged"], len(self.original["faults"]))
         self.assertEqual(self.original["faults"][0]["title"], self.case["title"])
 
         edited_case = copy.deepcopy(self.case)
@@ -38,11 +39,17 @@ class KnowledgeEditorTests(unittest.TestCase):
         edited = update_case(self.original, edited_case, self.case["id"])
         diff = diff_documents(self.original, edited)
         self.assertEqual(diff["modified"], [{"id": self.case["id"], "fields": ["title"]}])
+        self.assertEqual(
+            diff["unchanged"], len(self.original["faults"]) - 1
+        )
 
     def test_deactivate_is_reversible_draft_and_validates(self) -> None:
         removed = deactivate_case(self.original, self.case["id"])
         self.assertEqual(len(removed["faults"]), len(self.original["faults"]) - 1)
         self.assertEqual(len(self.original["faults"]), 68)
+        diff = diff_documents(self.original, removed)
+        self.assertEqual(diff["removed"], [self.case["id"]])
+        self.assertEqual(diff["unchanged"], 67)
         validated = load_knowledge_base_bytes(
             json.dumps(removed, ensure_ascii=False).encode("utf-8")
         )

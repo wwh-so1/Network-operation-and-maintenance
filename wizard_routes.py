@@ -2,13 +2,15 @@
 """高频案例的声明式排障分支。
 
 节点中的 step 指向案例 troubleshooting 的原始检查项；causes、solutions 和 commands
-保存对应数组的索引。未列出的案例会由核心逻辑生成通用的正常、异常和补充验证分支。
+保存对应数组的索引。content_digest 必须与上述内容一致，避免同编号的自定义案例误用
+内置分支；修改内置案例字段后需要重新核对摘要。未列出的案例由核心逻辑生成通用分支。
 """
 
 from __future__ import annotations
 
 WIZARD_ROUTES: dict[str, dict[str, object]] = {
     "T-01": {
+        "content_digest": "f911725c4c42c7262aa1ce3beb50fce7a9ffc305beed521f5a3c78804d13ba79",
         "start": "address",
         "nodes": {
             "address": {
@@ -55,6 +57,7 @@ WIZARD_ROUTES: dict[str, dict[str, object]] = {
         },
     },
     "DHCP-01": {
+        "content_digest": "1e7be9440af0aa39bb25333499c0147051f5766c3afdaef8e1426c0925b908a4",
         "start": "renew",
         "nodes": {
             "renew": {
@@ -100,6 +103,7 @@ WIZARD_ROUTES: dict[str, dict[str, object]] = {
         },
     },
     "DNS-01": {
+        "content_digest": "409d12a250c036caf07615a713a9d90157015559f9ad8f30ff5ca2ff7ae0a582",
         "start": "client-dns",
         "nodes": {
             "client-dns": {
@@ -145,6 +149,7 @@ WIZARD_ROUTES: dict[str, dict[str, object]] = {
         },
     },
     "WLAN-02": {
+        "content_digest": "a38a20e3457f3866e371ece3df8b55452aee1c1b627428674d4fd961d9cd53d5",
         "start": "client-ip",
         "nodes": {
             "client-ip": {
@@ -190,6 +195,7 @@ WIZARD_ROUTES: dict[str, dict[str, object]] = {
         },
     },
     "INET-01": {
+        "content_digest": "2002bc35180b98efc62f34afca6d96e0268e9fc5597fc37f913cebe5bbbc596d",
         "start": "reachability",
         "nodes": {
             "reachability": {

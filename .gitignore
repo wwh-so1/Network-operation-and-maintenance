@@ -18,3 +18,11 @@ Thumbs.db
 
 # Streamlit 密钥（config.toml 主题配置需要保留）
 .streamlit/secrets.toml
+
+# Compose 与运维凭据
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx

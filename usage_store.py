@@ -573,44 +573,52 @@ class UsageStore:
         current = time.time() if now is None else now
         try:
             with self._connection() as connection:
-                clients = connection.execute(
+                rows = connection.execute(
                     """
-                    SELECT client_id, display_name, enabled, requests_per_minute,
-                           requests_per_hour, max_concurrency, created_at,
-                           updated_at, last_used_at
-                    FROM api_clients ORDER BY enabled DESC, display_name, client_id
-                    """
+                    WITH minute_usage AS (
+                        SELECT client_id, COUNT(*) AS used
+                        FROM api_request_log
+                        WHERE created_at > ?
+                        GROUP BY client_id
+                    ),
+                    hour_usage AS (
+                        SELECT client_id, COUNT(*) AS used
+                        FROM api_request_log
+                        WHERE created_at > ?
+                        GROUP BY client_id
+                    ),
+                    active_usage AS (
+                        SELECT client_id, COUNT(*) AS used
+                        FROM api_active_calls
+                        WHERE expires_at > ?
+                        GROUP BY client_id
+                    )
+                    SELECT c.client_id, c.display_name, c.enabled,
+                           c.requests_per_minute, c.requests_per_hour,
+                           c.max_concurrency, c.created_at, c.updated_at,
+                           c.last_used_at,
+                           COALESCE(m.used, 0), COALESCE(h.used, 0),
+                           COALESCE(a.used, 0)
+                    FROM api_clients AS c
+                    LEFT JOIN minute_usage AS m ON m.client_id = c.client_id
+                    LEFT JOIN hour_usage AS h ON h.client_id = c.client_id
+                    LEFT JOIN active_usage AS a ON a.client_id = c.client_id
+                    ORDER BY c.enabled DESC, c.display_name, c.client_id
+                    """,
+                    (
+                        current - API_MINUTE_WINDOW_SECONDS,
+                        current - MODEL_WINDOW_SECONDS,
+                        current,
+                    ),
                 ).fetchall()
                 records: list[dict[str, object]] = []
-                for row in clients:
-                    record = self._api_client_row(row)
-                    client_id = str(record["client_id"])
-                    minute_used = connection.execute(
-                        """
-                        SELECT COUNT(*) FROM api_request_log
-                        WHERE client_id = ? AND created_at > ?
-                        """,
-                        (client_id, current - API_MINUTE_WINDOW_SECONDS),
-                    ).fetchone()[0]
-                    hour_used = connection.execute(
-                        """
-                        SELECT COUNT(*) FROM api_request_log
-                        WHERE client_id = ? AND created_at > ?
-                        """,
-                        (client_id, current - MODEL_WINDOW_SECONDS),
-                    ).fetchone()[0]
-                    active = connection.execute(
-                        """
-                        SELECT COUNT(*) FROM api_active_calls
-                        WHERE client_id = ? AND expires_at > ?
-                        """,
-                        (client_id, current),
-                    ).fetchone()[0]
+                for row in rows:
+                    record = self._api_client_row(row[:9])
                     record.update(
                         {
-                            "minute_used": int(minute_used),
-                            "hour_used": int(hour_used),
-                            "active": int(active),
+                            "minute_used": int(row[9]),
+                            "hour_used": int(row[10]),
+                            "active": int(row[11]),
                         }
                     )
                     records.append(record)
@@ -645,8 +653,12 @@ class UsageStore:
                 return ApiReservation(False, "client_disabled")
             minute_limit, hour_limit, concurrency_limit = map(int, client[1:4])
             connection.execute(
-                "UPDATE api_clients SET last_used_at = ? WHERE client_id = ?",
-                (current, client_id),
+                """
+                UPDATE api_clients SET last_used_at = ?
+                WHERE client_id = ?
+                  AND (last_used_at IS NULL OR last_used_at <= ?)
+                """,
+                (current, client_id, current - 60),
             )
             connection.execute(
                 "DELETE FROM api_request_log WHERE created_at <= ?",
@@ -776,18 +788,23 @@ class UsageStore:
         if event_id is None:
             return
         current = time.time() if now is None else now
+        connection = self._connect()
         try:
-            with self._connection() as connection:
-                connection.execute(
-                    "UPDATE api_request_log SET finished_at = ?, success = ? WHERE id = ?",
-                    (current, int(success), event_id),
-                )
-                connection.execute(
-                    "DELETE FROM api_active_calls WHERE id = ?",
-                    (event_id,),
-                )
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "UPDATE api_request_log SET finished_at = ?, success = ? WHERE id = ?",
+                (current, int(success), event_id),
+            )
+            connection.execute(
+                "DELETE FROM api_active_calls WHERE id = ?",
+                (event_id,),
+            )
+            connection.execute("COMMIT")
         except sqlite3.Error as exc:
+            connection.rollback()
             raise UsageStoreError(f"无法结束 API 调用记录：{exc}") from exc
+        finally:
+            connection.close()
 
     def login_retry_after(self, policy_key: str, *, now: float | None = None) -> int:
         current = time.time() if now is None else now

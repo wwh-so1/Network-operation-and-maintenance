@@ -96,7 +96,8 @@ api_key = "服务端密钥"
 900）、`LLM_TEMPERATURE`（0～2，默认 0.2）和 `LLM_MAX_REQUESTS_PER_HOUR`
 （0～10000，默认 20，0 表示不限制）分别控制单次请求超时、回复长度、随机性和账号每小时
 调用额度。额度、连接测试冷却与登录失败锁定保存在 `.state/console.sqlite3`，不会因新开
-浏览器会话而重置；可通过 `CONSOLE_STATE_DB` 指定数据库路径。
+浏览器会话而重置；可通过 `CONSOLE_STATE_DB` 指定数据库路径。口令失败按客户端来源隔离，
+单一来源连续失败 5 次锁定 60 秒，不会连带锁住其他来源；跨来源全局兜底阈值为 50 次。
 `LLM_MAX_INPUT_CHARS`（3000～200000，默认 12000）控制发送给模型的系统提示、案例、历史和
 当前问题的总字符预算；`LLM_MAX_RETRIES`（0～5，默认 2）控制首个流式片段到达前，对
 `408/425/429/5xx` 和临时连接故障的最大重试次数；`LLM_TOTAL_TIMEOUT_SECONDS`
@@ -115,7 +116,8 @@ api_key = "服务端密钥"
 （留空时沿用 `LLM_API_KEY`）。`LLM_EMBEDDING_WEIGHT` 默认 0.3，允许 0.05～0.8；
 `LLM_EMBEDDING_TIMEOUT_SECONDS` 默认 30。未配置时完全使用本地算法；配置后首次查询会批量
 索引当前案例，语义分数与本地分数加权融合。远程地址同样要求 HTTPS，服务失败、返回异常或
-向量数量不一致时自动回退原诊断结果，不阻断排障。
+向量数量不一致时自动回退原诊断结果，不阻断排障。调用 Embeddings 时拒绝 HTTP 重定向，
+避免 Bearer 密钥被转发到其他来源；配置对象的文本表示也不会包含密钥。
 
 助手只使用 Python 标准库向模型服务发起服务端请求，不向页面下发密钥。每次提问会发送当前
 问题、最近 8 条成功对话和诊断引擎检索出的最多 3 条相关案例，全部内容还会按配置的总输入
@@ -194,6 +196,10 @@ $env:CONSOLE_ACCESS_PASSWORD = "普通访问口令"
 $env:CONSOLE_ADMIN_PASSWORD = "模型配置管理员口令"
 docker compose up --build -d
 ```
+
+也可以把 Compose 变量写入项目根目录 `.env`。`.env`、`.env.*` 以及常见私钥扩展名已同时
+加入 Git 与 Docker 忽略规则，不会因误提交或构建镜像而带入仓库；仍应限制本机文件权限并
+使用独立的高强度凭据。
 
 模型地址、名称和密钥可按需设置同名 `LLM_*` 环境变量；未设置时可启动后在网页中配置。
 关闭命令为 `docker compose down`，默认保留状态卷。需要多人集中认证时，应让受信反向代理
@@ -340,6 +346,7 @@ docker compose --profile api up --build -d
 │   ├── test_knowledge_base.py      # 异常类型、大小、枚举与数量边界测试
 │   ├── test_knowledge_editor.py    # 案例编辑、停用和字段差异测试
 │   ├── test_access_control.py      # 远程监听判定与口令优先级测试
+│   ├── test_project_hygiene.py     # 凭据忽略规则与容器运行资料检查
 │   ├── test_usage_store.py         # 额度、API 限流、并发租约和吊销测试
 │   ├── test_session_state.py       # 切换模型和知识库后的状态失效测试
 │   ├── test_app.py                 # AppTest 界面冒烟测试（四个页面与管理入口）

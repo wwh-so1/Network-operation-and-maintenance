@@ -10,6 +10,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 TEST_SCRIPTS = [
     "test_diagnosis.py",
+    "test_project_hygiene.py",
     "test_knowledge_base.py",
     "test_knowledge_editor.py",
     "test_access_control.py",

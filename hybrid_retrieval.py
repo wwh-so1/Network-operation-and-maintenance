@@ -23,6 +23,10 @@ class HybridRetriever:
         self.config = config
         self.client = EmbeddingClient(config)
         self._vectors: list[list[float]] | None = None
+        self._case_index = {
+            str(case.get("id", "")): index
+            for index, case in enumerate(self.engine.cases)
+        }
         self.last_error = ""
 
     def _ensure_vectors(self) -> list[list[float]]:
@@ -35,10 +39,21 @@ class HybridRetriever:
         return self._vectors
 
     def search(self, query: str, **kwargs) -> list[DiagnosisHit]:
-        base = self.engine.diagnose(query, **kwargs)
         top_k = int(kwargs.get("top_k", 5))
         min_score = float(kwargs.get("min_score", 0.12))
         use_fuzzy = bool(kwargs.get("use_fuzzy", True))
+        all_base = self.engine.diagnose(
+            query,
+            top_k=len(self.engine.cases),
+            min_score=0.0,
+            use_fuzzy=use_fuzzy,
+        )
+        base = [
+            hit for hit in all_base if hit.score >= min_score
+        ][:top_k]
+        if not all_base:
+            self.last_error = ""
+            return []
         try:
             vectors = self._ensure_vectors()
             query_vector = self.client.embed([query])[0]
@@ -47,13 +62,12 @@ class HybridRetriever:
             logger.warning("semantic_retrieval status=fallback error_type=%s", type(exc).__name__)
             return base
         self.last_error = ""
-        all_base = self.engine.diagnose(
-            query, top_k=len(self.engine.cases), min_score=0.0, use_fuzzy=use_fuzzy
-        )
         weight = self.config.weight
         combined = []
         for hit in all_base:
-            index = self.engine.cases.index(hit.case)
+            index = self._case_index.get(str(hit.case.get("id", "")))
+            if index is None or index >= len(vectors):
+                continue
             semantic = max(0.0, cosine_similarity(query_vector, vectors[index]))
             score = hit.score * (1 - weight) + semantic * weight
             if score >= min_score:

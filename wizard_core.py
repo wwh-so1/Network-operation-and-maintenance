@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -73,6 +75,27 @@ def build_plan(case: Mapping) -> list[str]:
             if str(item).strip()
         ]
     return steps[:12]
+
+
+def route_content_digest(case: Mapping) -> str:
+    """摘要分支配置依赖的案例字段，防止同名案例误用专属路径。"""
+    payload = {
+        "troubleshooting": [
+            str(item)
+            for item in case.get("troubleshooting", [])
+            if str(item).strip()
+        ][:12],
+        "causes": [str(item) for item in case.get("causes", [])],
+        "solutions": [str(item) for item in case.get("solutions", [])],
+        "commands": [str(item) for item in case.get("commands", [])],
+    }
+    canonical = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _terms(text: str) -> set[str]:
@@ -183,10 +206,15 @@ def build_tree(case: Mapping) -> WizardTree | None:
             if isinstance(config, Mapping)
         }
         candidate_start = str(route.get("start", ""))
-        compatible = candidate_start in candidate and all(
-            isinstance(config.get("step"), int)
-            and 0 <= int(config["step"]) < len(steps)
-            for config in candidate.values()
+        compatible = (
+            candidate_start in candidate
+            and str(route.get("content_digest", ""))
+            == route_content_digest(case)
+            and all(
+                isinstance(config.get("step"), int)
+                and 0 <= int(config["step"]) < len(steps)
+                for config in candidate.values()
+            )
         )
         if compatible:
             raw_defs = candidate

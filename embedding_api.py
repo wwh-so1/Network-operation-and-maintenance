@@ -9,7 +9,7 @@ import os
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -18,11 +18,18 @@ class EmbeddingError(RuntimeError):
     pass
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """拒绝重定向，避免 Bearer 密钥被转发到其他来源。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 @dataclass(frozen=True)
 class EmbeddingConfig:
     api_url: str = ""
     model: str = ""
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
     weight: float = 0.3
     timeout_seconds: float = 30.0
 
@@ -46,11 +53,22 @@ def load_embedding_config(environ: Mapping[str, str] | None = None) -> Embedding
     if not 3 <= timeout <= 120:
         raise ValueError("LLM_EMBEDDING_TIMEOUT_SECONDS 必须在 3 到 120 之间")
     if url:
-        parsed = urlsplit(url)
+        try:
+            parsed = urlsplit(url)
+        except ValueError as exc:
+            raise ValueError("LLM_EMBEDDING_URL 不是有效地址") from exc
         loopback = parsed.hostname in {"127.0.0.1", "localhost", "::1"}
-        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.netloc
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
             raise ValueError("LLM_EMBEDDING_URL 必须是 HTTP 或 HTTPS 地址")
-        if parsed.scheme == "http" and not loopback and env.get("LLM_ALLOW_INSECURE_HTTP", "").lower() not in {"1", "true"}:
+        allow_insecure = str(
+            env.get("LLM_ALLOW_INSECURE_HTTP", "")
+        ).strip().lower() in {"1", "true", "yes", "on"}
+        if parsed.scheme == "http" and not loopback and not allow_insecure:
             raise ValueError("远程 Embeddings 地址必须使用 HTTPS")
     return EmbeddingConfig(url, model, key, weight, timeout)
 
@@ -60,7 +78,7 @@ class EmbeddingClient:
         if not config.is_ready:
             raise EmbeddingError("Embeddings 配置不完整")
         self.config = config
-        self._opener = urllib.request.build_opener()
+        self._opener = urllib.request.build_opener(_NoRedirectHandler())
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         if not texts:
@@ -80,6 +98,12 @@ class EmbeddingClient:
             data = json.loads(body.decode("utf-8"))
             rows = sorted(data["data"], key=lambda item: item["index"])
             vectors = [[float(value) for value in item["embedding"]] for item in rows]
+        except urllib.error.HTTPError as exc:
+            status_code = exc.code
+            exc.close()
+            raise EmbeddingError(
+                f"Embeddings 服务返回 HTTP {status_code}"
+            ) from None
         except (OSError, urllib.error.URLError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             raise EmbeddingError(f"Embeddings 服务调用失败：{exc}") from None
         if len(vectors) != len(texts) or any(not vector for vector in vectors):

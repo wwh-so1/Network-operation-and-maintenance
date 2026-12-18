@@ -59,8 +59,9 @@ def diff_documents(before: Mapping, after: Mapping) -> dict:
     new_cases = {str(case["id"]): case for case in after.get("faults", [])}
     added = sorted(set(new_cases) - set(old_cases))
     removed = sorted(set(old_cases) - set(new_cases))
+    shared_ids = set(old_cases) & set(new_cases)
     modified: list[dict[str, object]] = []
-    for case_id in sorted(set(old_cases) & set(new_cases)):
+    for case_id in sorted(shared_ids):
         old = old_cases[case_id]
         new = new_cases[case_id]
         fields = sorted(
@@ -74,5 +75,5 @@ def diff_documents(before: Mapping, after: Mapping) -> dict:
         "added": added,
         "removed": removed,
         "modified": modified,
-        "unchanged": len(old_cases) - len(added) - len(removed) - len(modified),
+        "unchanged": len(shared_ids) - len(modified),
     }

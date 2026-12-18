@@ -432,6 +432,48 @@ class UsageStoreTests(unittest.TestCase):
         records = self.store.api_client_records(now=1_010)
         self.assertEqual(records[0]["active"], 1)
 
+    def test_api_client_aggregate_reports_each_client_independently(self) -> None:
+        self.store.register_api_client(
+            "client-one",
+            "client-one-secret",
+            requests_per_minute=10,
+            requests_per_hour=100,
+            max_concurrency=2,
+            now=1_000,
+        )
+        self.store.register_api_client(
+            "client-two",
+            "client-two-secret",
+            requests_per_minute=10,
+            requests_per_hour=100,
+            max_concurrency=2,
+            now=1_000,
+        )
+        first = self.store.reserve_api_request(
+            "client-one", "diagnose", now=1_001
+        )
+        second = self.store.reserve_api_request(
+            "client-one", "knowledge.stats", now=1_002
+        )
+        self.assertTrue(first.allowed and second.allowed)
+        records = {
+            item["client_id"]: item
+            for item in self.store.api_client_records(now=1_003)
+        }
+        self.assertEqual(records["client-one"]["minute_used"], 2)
+        self.assertEqual(records["client-one"]["hour_used"], 2)
+        self.assertEqual(records["client-one"]["active"], 2)
+        self.assertEqual(records["client-two"]["minute_used"], 0)
+        self.assertEqual(records["client-two"]["hour_used"], 0)
+        self.assertEqual(records["client-two"]["active"], 0)
+        self.store.finish_api_request(first.event_id, success=True, now=1_004)
+        finished = {
+            item["client_id"]: item
+            for item in self.store.api_client_records(now=1_005)
+        }
+        self.assertEqual(finished["client-one"]["active"], 1)
+        self.assertEqual(finished["client-one"]["minute_used"], 2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
