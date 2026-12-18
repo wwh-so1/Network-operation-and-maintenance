@@ -20,6 +20,7 @@ from model_api import (  # noqa: E402
     ModelClient,
     ModelConfig,
     ModelConfigurationError,
+    ModelRouter,
     build_assistant_messages,
     build_retrieval_query,
     load_model_config,
@@ -320,6 +321,47 @@ class ModelClientTests(unittest.TestCase):
         sleep.assert_not_called()
         self.assertEqual(len(self.server.requests), 1)
         self.assertIn("60 秒", str(caught.exception))
+
+    def test_router_falls_back_before_first_chunk_only(self) -> None:
+        calls = []
+
+        class FakeClient:
+            def __init__(self, config):
+                self.config = config
+                self.last_attempts = 1
+                self.last_usage = {}
+                calls.append(config.model)
+
+            def stream(self, messages):
+                if self.config.model == "bad":
+                    raise ModelAPIError("不可用", retryable=True)
+                yield "备用成功"
+
+        config = ModelConfig(
+            api_url="https://model.example/v1/chat/completions",
+            model="bad",
+            fallback_models=("good",),
+        )
+        router = ModelRouter(config)
+        with patch("model_api.ModelClient", FakeClient):
+            self.assertEqual(router.complete([{"role": "user", "content": "测试"}]), "备用成功")
+        self.assertEqual(calls, ["bad", "good"])
+        self.assertTrue(router.fallback_used)
+        self.assertEqual(router.model_used, "good")
+        self.assertEqual(router.total_attempts, 2)
+
+        calls.clear()
+
+        class PartialClient(FakeClient):
+            def stream(self, messages):
+                yield "部分"
+                raise ModelAPIError("中断")
+
+        router = ModelRouter(config)
+        with patch("model_api.ModelClient", PartialClient):
+            with self.assertRaises(ModelAPIError):
+                list(router.stream([{"role": "user", "content": "测试"}]))
+        self.assertEqual(calls, ["bad"])
 
 
 class AssistantMessagesTests(unittest.TestCase):

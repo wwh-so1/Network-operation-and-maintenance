@@ -17,6 +17,7 @@ from model_api import (
     ModelClient,
     ModelConfig,
     ModelConfigurationError,
+    ModelRouter,
     build_assistant_messages,
     build_retrieval_query,
     load_model_config,
@@ -87,6 +88,7 @@ def _validated_web_config(
             "LLM_MAX_INPUT_CHARS": str(current.max_input_chars),
             "LLM_MAX_RETRIES": str(current.max_retries),
             "LLM_TOTAL_TIMEOUT_SECONDS": str(current.total_timeout_seconds),
+            "LLM_FALLBACK_MODELS": ",".join(current.fallback_models),
             "LLM_ALLOW_INSECURE_HTTP": (
                 "true" if current.allow_insecure_http else "false"
             ),
@@ -416,6 +418,8 @@ def render_assistant(
                 metadata.append(f"生成耗时：{message['duration_ms'] / 1000:.1f} 秒")
             if message.get("attempts", 1) > 1:
                 metadata.append(f"底层尝试：{message['attempts']} 次")
+            if message.get("fallback_used"):
+                metadata.append(f"模型降级：{message.get('model', '未知')}")
             citation_check = message.get("citation_check")
             if isinstance(citation_check, dict):
                 invalid = citation_check.get("invalid", [])
@@ -607,7 +611,7 @@ def render_assistant(
         with st.chat_message("assistant"):
             reply_placeholder = st.empty()
             reply_parts: list[str] = []
-            client = ModelClient(config)
+            client = ModelRouter(config)
             try:
                 request_messages = build_assistant_messages(
                     pending,
@@ -623,20 +627,20 @@ def render_assistant(
                 st.session_state["assistant_error"] = str(exc)
                 usage_store.finish_model_call(
                     reservation.event_id,
-                    model=config.model,
-                    duration_ms=client.last_duration_ms,
-                    attempts=client.last_attempts,
+                    model=client.model_used,
+                    duration_ms=client.duration_ms,
+                    attempts=client.total_attempts,
                     success=False,
-                    usage=client.last_usage,
+                    usage=client.usage,
                 )
             else:
                 usage_store.finish_model_call(
                     reservation.event_id,
-                    model=config.model,
-                    duration_ms=client.last_duration_ms,
-                    attempts=client.last_attempts,
+                    model=client.model_used,
+                    duration_ms=client.duration_ms,
+                    attempts=client.total_attempts,
                     success=True,
-                    usage=client.last_usage,
+                    usage=client.usage,
                 )
                 reply_placeholder.markdown(reply)
                 references = [hit.case["id"] for hit in hits]
@@ -651,10 +655,11 @@ def render_assistant(
                             reply, references
                         ),
                         "message_id": uuid.uuid4().hex,
-                        "model": config.model,
+                        "model": client.model_used,
                         "retrieval_query": retrieval_query,
-                        "duration_ms": round(client.last_duration_ms),
-                        "attempts": client.last_attempts,
+                        "duration_ms": round(client.duration_ms),
+                        "attempts": client.total_attempts,
+                        "fallback_used": client.fallback_used,
                     },
                 ]
                 st.session_state["assistant_messages"] = new_messages[

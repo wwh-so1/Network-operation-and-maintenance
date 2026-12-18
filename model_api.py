@@ -17,7 +17,7 @@ import uuid
 import urllib.error
 import urllib.request
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -69,6 +69,7 @@ class ModelConfig:
     max_input_chars: int = 12_000
     max_retries: int = 2
     total_timeout_seconds: float = 120.0
+    fallback_models: tuple[str, ...] = ()
 
     @property
     def missing_fields(self) -> list[str]:
@@ -258,6 +259,16 @@ def load_model_config(
             900,
         )
     )
+    fallback_models = tuple(
+        dict.fromkeys(
+            item.strip()
+            for item in str(
+                env.get("LLM_FALLBACK_MODELS")
+                or secret_section.get("fallback_models", "")
+            ).split(",")
+            if item.strip()
+        )
+    )
 
     if api_url:
         try:
@@ -301,6 +312,7 @@ def load_model_config(
         max_input_chars=max_input_chars,
         max_retries=max_retries,
         total_timeout_seconds=total_timeout_seconds,
+        fallback_models=fallback_models,
     )
 
 
@@ -652,13 +664,6 @@ class ModelClient:
             return None
 
     @staticmethod
-    def _log_token(value: str) -> str:
-        safe = "".join(
-            char for char in str(value) if char.isalnum() or char in "-_.:/"
-        )
-        return safe[:100] or "unknown"
-
-    @staticmethod
     def _read_error_detail(exc: urllib.error.HTTPError) -> str:
         """提取简短的供应商错误说明，限制长度并折叠换行。"""
         try:
@@ -678,6 +683,69 @@ class ModelClient:
         except json.JSONDecodeError:
             detail = body
         return " ".join(detail.split())[:300]
+
+    @staticmethod
+    def _log_token(value: str) -> str:
+        safe = "".join(
+            char for char in str(value) if char.isalnum() or char in "-_.:/"
+        )
+        return safe[:100] or "unknown"
+
+
+class ModelRouter:
+    """按主模型和备用模型顺序执行，仅在尚未输出正文时降级。"""
+
+    def __init__(self, config: ModelConfig) -> None:
+        self.config = config
+        self.model_used = config.model
+        self.fallback_used = False
+        self.total_attempts = 0
+        self.duration_ms = 0.0
+        self.usage: dict[str, int] = {}
+
+    def stream(self, messages: Sequence[Mapping[str, str]]) -> Iterator[str]:
+        started = time.perf_counter()
+        models = (self.config.model, *self.config.fallback_models)
+        last_error: ModelAPIError | None = None
+        for index, model_name in enumerate(dict.fromkeys(models)):
+            client = ModelClient(replace(self.config, model=model_name))
+            emitted = False
+            try:
+                for delta in client.stream(messages):
+                    emitted = True
+                    yield delta
+            except ModelAPIError as exc:
+                self.total_attempts += client.last_attempts
+                self.usage = dict(client.last_usage)
+                last_error = exc
+                if emitted or index == len(models) - 1:
+                    self.duration_ms = (time.perf_counter() - started) * 1000
+                    raise
+                logger.warning(
+                    "model_route status=fallback from=%s to=%s",
+                    self._token(model_name),
+                    self._token(models[index + 1]),
+                )
+                continue
+            else:
+                self.total_attempts += client.last_attempts
+                self.usage = dict(client.last_usage)
+                self.model_used = model_name
+                self.fallback_used = index > 0
+                self.duration_ms = (time.perf_counter() - started) * 1000
+                return
+        if last_error is not None:
+            raise last_error
+
+    def complete(self, messages: Sequence[Mapping[str, str]]) -> str:
+        return "".join(self.stream(messages)).strip()
+
+    @staticmethod
+    def _token(value: str) -> str:
+        safe = "".join(
+            char for char in str(value) if char.isalnum() or char in "-_.:/"
+        )
+        return safe[:100] or "unknown"
 
 
 SYSTEM_PROMPT = """你是企业网络运维助手，帮助值班人员理解故障并制定安全的排查步骤。
