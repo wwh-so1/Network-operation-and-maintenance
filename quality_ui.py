@@ -142,6 +142,8 @@ def render_audit_dashboard(administrator: bool) -> None:
         "knowledge_version_loaded": "载入知识库版本",
         "knowledge_version_published": "发布服务端默认版本",
         "knowledge_version_unpublished": "取消服务端默认版本",
+        "knowledge_version_submitted": "提交知识库审核",
+        "knowledge_version_rejected": "退回知识库版本",
     }
     st.dataframe(
         [
@@ -250,4 +252,36 @@ def render_model_metrics(administrator: bool) -> None:
         hide_index=True,
         width="stretch",
         alt="最近三十天各模型的调用量、成功率、延迟、重试次数和令牌统计",
+    )
+
+
+def render_evaluation_samples(administrator: bool) -> None:
+    st.markdown("### 用户确认的评测样本")
+    if not administrator:
+        st.info("评测样本仅管理员可见。")
+        return
+    try:
+        samples = UsageStore().evaluation_samples()
+    except UsageStoreError as exc:
+        st.error(str(exc))
+        return
+    if not samples:
+        st.caption("还没有用户主动提交的脱敏样本。模型回答下方提供独立的确认保存入口。")
+        return
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["消息编号", "问题", "模型回答", "引用案例", "模型", "时间"])
+    for sample in samples:
+        writer.writerow([
+            sample["message_id"], sample["query"], sample["answer"],
+            "、".join(sample["references"]), sample["model"],
+            local_datetime(float(sample["created_at"])).isoformat(timespec="seconds"),
+        ])
+    st.caption(f"当前共有 {len(samples)} 条经用户确认保存的样本，可能包含业务信息，请按内部数据管理。")
+    st.download_button(
+        "导出评测样本（CSV）",
+        data=("\ufeff" + buffer.getvalue()).encode("utf-8"),
+        file_name="evaluation_samples.csv",
+        mime="text/csv",
+        width="stretch",
     )

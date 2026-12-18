@@ -1,0 +1,10 @@
+{"query":"电脑获取不到IP，显示169.254开头的地址","expected":["DHCP-01"]}
+{"query":"整个部门同一个VLAN都上不了网，网关也ping不通","expected":["VLAN-01"]}
+{"query":"网络时断时续还伴随广播风暴，交换机CPU很高","expected":["STP-01"]}
+{"query":"能上内网不能上网，NAT可能有问题","expected":["INET-01"]}
+{"query":"网页打不开，提示找不到服务器，DNS解析失败","expected":["DNS-01"]}
+{"query":"交换机登录不上，密码忘记了","expected":["DEV-01"]}
+{"query":"打印机显示脱机，打印不了","expected":["OFFICE-03"]}
+{"query":"电脑加不了域，提示找不到域控制器","expected":["OFFICE-05"]}
+{"query":"IPsec VPN隧道建立不起来，IKE第一阶段失败","expected":["FWVPN-01"]}
+{"query":"OSPF邻居一直卡在EXSTART状态","expected":["RT-01"]}

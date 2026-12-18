@@ -126,6 +126,22 @@ def _record_assistant_feedback(
         st.session_state["assistant_feedback_error"] = ""
 
 
+def _record_evaluation_sample(
+    message_id: str, principal: str, query: str, answer: str,
+    references: list[str], model: str,
+) -> None:
+    try:
+        UsageStore().save_evaluation_sample(
+            message_id, principal, query, answer, references, model
+        )
+    except UsageStoreError as exc:
+        st.session_state["assistant_feedback_error"] = str(exc)
+    else:
+        saved = set(st.session_state.get("assistant_sample_ids", []))
+        saved.add(message_id)
+        st.session_state["assistant_sample_ids"] = saved
+
+
 def render_model_settings(
     current: ModelConfig,
     has_server_error: bool,
@@ -388,7 +404,7 @@ def render_assistant(
     messages = list(st.session_state["assistant_messages"])
     if not messages and not st.session_state["assistant_pending"]:
         st.info("还没有对话。配置模型后，可提问“请根据案例说明应如何逐步定位这个问题”。")
-    for message in messages:
+    for message_index, message in enumerate(messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
             references = message.get("references", [])
@@ -447,6 +463,42 @@ def render_assistant(
                         ),
                         width="stretch",
                     )
+                if (
+                    message["role"] == "assistant"
+                    and message_index > 0
+                    and messages[message_index - 1]["role"] == "user"
+                ):
+                    sample_query = messages[message_index - 1]["content"]
+                    is_saved = message_id in st.session_state.get(
+                        "assistant_sample_ids", set()
+                    )
+                    with st.popover(
+                        "加入评测集" if not is_saved else "已加入评测集"
+                    ):
+                        st.caption(
+                            "默认不保存问答正文。只有确认脱敏并点击保存后，"
+                            "问题、回答、引用和模型名才会写入服务端评测样本库。"
+                        )
+                        confirmed = st.checkbox(
+                            "我已确认内容不含密码、密钥和敏感信息",
+                            key=f"sample_confirm_{message_id}",
+                            disabled=is_saved,
+                        )
+                        if st.button(
+                            "保存到评测集",
+                            key=f"sample_save_{message_id}",
+                            disabled=is_saved or not confirmed,
+                            on_click=_record_evaluation_sample,
+                            args=(
+                                message_id,
+                                principal,
+                                sample_query,
+                                message["content"],
+                                references,
+                                message.get("model", "unknown"),
+                            ),
+                        ):
+                            st.rerun()
 
     if st.session_state.get("assistant_feedback_error"):
         st.error(st.session_state["assistant_feedback_error"])

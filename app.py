@@ -40,6 +40,7 @@ from model_api import ModelConfig
 from project_links import ARCHIVE_URL, CLONE_URL, REPOSITORY_URL
 from quality_ui import (
     render_audit_dashboard,
+    render_evaluation_samples,
     render_feedback_dashboard,
     render_model_metrics,
     render_state_maintenance,
@@ -1043,6 +1044,7 @@ def main() -> None:
         render_feedback_dashboard(model_admin_access)
         render_audit_dashboard(model_admin_access)
         render_model_metrics(model_admin_access)
+        render_evaluation_samples(model_admin_access)
         render_state_maintenance(model_admin_access)
 
     if active_view == "运维控制台":

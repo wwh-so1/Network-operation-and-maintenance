@@ -86,13 +86,28 @@ class UsageStore:
                         created_at REAL NOT NULL,
                         is_published INTEGER NOT NULL DEFAULT 0,
                         published_at REAL,
-                        published_by TEXT NOT NULL DEFAULT ''
+                        published_by TEXT NOT NULL DEFAULT '',
+                        review_status TEXT NOT NULL DEFAULT 'draft',
+                        submitted_at REAL,
+                        submitted_by TEXT NOT NULL DEFAULT '',
+                        reviewed_at REAL,
+                        reviewed_by TEXT NOT NULL DEFAULT '',
+                        review_note TEXT NOT NULL DEFAULT ''
                     );
                     CREATE TABLE IF NOT EXISTS audit_events (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         principal TEXT NOT NULL,
                         action TEXT NOT NULL,
                         details_json TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS evaluation_samples (
+                        message_id TEXT PRIMARY KEY,
+                        principal TEXT NOT NULL,
+                        query TEXT NOT NULL,
+                        answer TEXT NOT NULL,
+                        references_json TEXT NOT NULL,
+                        model TEXT NOT NULL,
                         created_at REAL NOT NULL
                     );
                     """
@@ -131,6 +146,24 @@ class UsageStore:
                         connection.execute(
                             f"ALTER TABLE model_usage ADD COLUMN {column} {definition}"
                         )
+                review_columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(knowledge_versions)")
+                }
+                for column, definition in (
+                    ("review_status", "TEXT NOT NULL DEFAULT 'draft'"),
+                    ("submitted_at", "REAL"),
+                    ("submitted_by", "TEXT NOT NULL DEFAULT ''"),
+                    ("reviewed_at", "REAL"),
+                    ("reviewed_by", "TEXT NOT NULL DEFAULT ''"),
+                    ("review_note", "TEXT NOT NULL DEFAULT ''"),
+                ):
+                    if column not in review_columns:
+                        connection.execute(
+                            f"ALTER TABLE knowledge_versions ADD COLUMN {column} {definition}"
+                        )
+                connection.execute(
+                    "UPDATE knowledge_versions SET review_status = 'published' WHERE is_published = 1"
+                )
         except (OSError, sqlite3.Error) as exc:
             raise UsageStoreError(f"无法初始化服务端状态数据库：{exc}") from exc
 
@@ -589,7 +622,8 @@ class UsageStore:
                     """
                     SELECT digest, filename, note, size_bytes, case_count,
                            category_count, principal, created_at,
-                           is_published, published_at, published_by
+                           is_published, published_at, published_by, review_status,
+                           submitted_at, submitted_by, reviewed_at, reviewed_by, review_note
                     FROM knowledge_versions
                     ORDER BY created_at DESC LIMIT ?
                     """,
@@ -610,6 +644,12 @@ class UsageStore:
                 "is_published": bool(row[8]),
                 "published_at": row[9],
                 "published_by": row[10],
+                "review_status": row[11],
+                "submitted_at": row[12],
+                "submitted_by": row[13],
+                "reviewed_at": row[14],
+                "reviewed_by": row[15],
+                "review_note": row[16],
             }
             for row in rows
         ]
@@ -621,7 +661,8 @@ class UsageStore:
                     """
                     SELECT digest, filename, note, content, size_bytes,
                            case_count, category_count, principal, created_at,
-                           is_published, published_at, published_by
+                           is_published, published_at, published_by, review_status,
+                           submitted_at, submitted_by, reviewed_at, reviewed_by, review_note
                     FROM knowledge_versions WHERE digest = ?
                     """,
                     (digest,),
@@ -646,6 +687,12 @@ class UsageStore:
             "is_published": bool(row[9]),
             "published_at": row[10],
             "published_by": row[11],
+            "review_status": row[12],
+            "submitted_at": row[13],
+            "submitted_by": row[14],
+            "reviewed_at": row[15],
+            "reviewed_by": row[16],
+            "review_note": row[17],
         }
 
     def publish_knowledge_version(
@@ -668,15 +715,16 @@ class UsageStore:
                 connection.execute("ROLLBACK")
                 return False
             connection.execute(
-                "UPDATE knowledge_versions SET is_published = 0, published_at = NULL, published_by = ''"
+                "UPDATE knowledge_versions SET is_published = 0, published_at = NULL, published_by = '' WHERE is_published = 1"
             )
             connection.execute(
                 """
                 UPDATE knowledge_versions
-                SET is_published = 1, published_at = ?, published_by = ?
+                SET is_published = 1, published_at = ?, published_by = ?,
+                    review_status = 'published', reviewed_at = ?, reviewed_by = ?
                 WHERE digest = ?
                 """,
-                (published_at, principal[:100], digest),
+                (published_at, principal[:100], published_at, principal[:100], digest),
             )
             connection.execute("COMMIT")
             return True
@@ -690,10 +738,70 @@ class UsageStore:
         try:
             with self._connection() as connection:
                 connection.execute(
-                    "UPDATE knowledge_versions SET is_published = 0, published_at = NULL, published_by = ''"
+                    "UPDATE knowledge_versions SET is_published = 0, published_at = NULL, published_by = '', review_status = 'draft' WHERE is_published = 1"
                 )
         except sqlite3.Error as exc:
             raise UsageStoreError(f"无法取消知识库版本发布：{exc}") from exc
+
+    def submit_knowledge_version(
+        self, digest: str, principal: str, note: str = "", *, now: float | None = None
+    ) -> bool:
+        submitted_at = time.time() if now is None else now
+        try:
+            with self._connection() as connection:
+                cursor = connection.execute(
+                    """
+                    UPDATE knowledge_versions
+                    SET review_status = 'review', submitted_at = ?, submitted_by = ?, review_note = ?
+                    WHERE digest = ? AND is_published = 0 AND review_status IN ('draft', 'rejected')
+                    """,
+                    (submitted_at, principal[:100], note.strip()[:500], digest),
+                )
+                return cursor.rowcount > 0
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法提交知识库审核：{exc}") from exc
+
+    def review_knowledge_version(
+        self, digest: str, principal: str, approved: bool, note: str = "", *, now: float | None = None
+    ) -> bool:
+        reviewed_at = time.time() if now is None else now
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            exists = connection.execute(
+                "SELECT 1 FROM knowledge_versions WHERE digest = ? AND review_status = 'review'",
+                (digest,),
+            ).fetchone()
+            if not exists:
+                connection.execute("ROLLBACK")
+                return False
+            if approved:
+                connection.execute(
+                    "UPDATE knowledge_versions SET is_published = 0, published_at = NULL, published_by = '' WHERE is_published = 1"
+                )
+                connection.execute(
+                    """
+                    UPDATE knowledge_versions SET is_published = 1, published_at = ?, published_by = ?,
+                        review_status = 'published', reviewed_at = ?, reviewed_by = ?, review_note = ?
+                    WHERE digest = ?
+                    """,
+                    (reviewed_at, principal[:100], reviewed_at, principal[:100], note.strip()[:500], digest),
+                )
+            else:
+                connection.execute(
+                    """
+                    UPDATE knowledge_versions SET review_status = 'rejected', reviewed_at = ?, reviewed_by = ?, review_note = ?
+                    WHERE digest = ?
+                    """,
+                    (reviewed_at, principal[:100], note.strip()[:500], digest),
+                )
+            connection.execute("COMMIT")
+            return True
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise UsageStoreError(f"无法审核知识库版本：{exc}") from exc
+        finally:
+            connection.close()
 
     def published_knowledge_version(self) -> dict[str, object] | None:
         metadata = self.published_knowledge_version_metadata()
@@ -871,3 +979,42 @@ class UsageStore:
             "audit_events": int(audit),
             "model_usage": int(usage),
         }
+
+    def save_evaluation_sample(
+        self, message_id: str, principal: str, query: str, answer: str,
+        references: list[str], model: str, *, now: float | None = None
+    ) -> None:
+        """仅由用户主动确认后保存脱敏评测样本。"""
+        try:
+            with self._connection() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO evaluation_samples(
+                        message_id, principal, query, answer, references_json, model, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(message_id) DO UPDATE SET
+                        query = excluded.query, answer = excluded.answer,
+                        references_json = excluded.references_json, model = excluded.model
+                    """,
+                    (message_id, principal[:100], query[:4_000], answer[:20_000],
+                     json.dumps(references[:20], ensure_ascii=False), model[:200],
+                     time.time() if now is None else now),
+                )
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法保存评测样本：{exc}") from exc
+
+    def evaluation_samples(self, limit: int = 500) -> list[dict[str, object]]:
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    "SELECT message_id, query, answer, references_json, model, created_at "
+                    "FROM evaluation_samples ORDER BY created_at DESC LIMIT ?",
+                    (max(1, min(limit, 5_000)),),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取评测样本：{exc}") from exc
+        return [
+            {"message_id": r[0], "query": r[1], "answer": r[2],
+             "references": json.loads(r[3]), "model": r[4], "created_at": r[5]}
+            for r in rows
+        ]

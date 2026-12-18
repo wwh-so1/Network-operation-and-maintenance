@@ -93,9 +93,14 @@ def render_knowledge_versions(
                 float(version["created_at"])
             ).strftime("%m-%d %H:%M")
             note_text = f"｜{version['note']}" if version["note"] else ""
-            published = "★ 服务端默认｜" if version["is_published"] else ""
+            status = {
+                "published": "★ 已发布｜",
+                "review": "待审核｜",
+                "rejected": "已退回｜",
+                "draft": "草稿｜",
+            }.get(str(version.get("review_status", "draft")), "草稿｜")
             return (
-                f"{published}{created}｜{version['filename']}｜"
+                f"{status}{created}｜{version['filename']}｜"
                 f"{version['case_count']} 条案例{note_text}"
             )
 
@@ -145,33 +150,41 @@ def render_knowledge_versions(
                     st.session_state["kb_version_notice"] = "已取消服务端默认版本。"
                     st.rerun()
         else:
-            st.caption("设为服务端默认后，未上传文件且未手工指定版本的新会话会自动使用它。")
-            if st.button(
-                "设为服务端默认版本",
-                key="kb_version_publish",
-                width="stretch",
+            review_status = str(selected.get("review_status", "draft"))
+            st.caption(f"当前审核状态：{review_status}")
+            review_note = st.text_input(
+                "审核或提交说明", key="kb_review_note", max_chars=500
+            )
+            if review_status in {"draft", "rejected"} and st.button(
+                "提交审核", key="kb_version_submit", width="stretch"
             ):
                 try:
-                    published = store.publish_knowledge_version(
-                        selected_digest,
-                        principal,
+                    submitted = store.submit_knowledge_version(
+                        selected_digest, principal, review_note
                     )
                 except UsageStoreError as exc:
                     st.error(str(exc))
                 else:
-                    if published:
-                        _audit(
-                            store,
-                            principal,
-                            "knowledge_version_published",
-                            {"digest": selected_digest[:12]},
-                        )
-                        st.session_state["kb_version_notice"] = (
-                            "已设为唯一的服务端默认版本；新会话自动生效。"
-                        )
+                    if submitted:
+                        _audit(store, principal, "knowledge_version_submitted", {"digest": selected_digest[:12]})
+                        st.session_state["kb_version_notice"] = "版本已提交审核。"
                         st.rerun()
                     else:
-                        st.error("所选版本不存在，无法发布。")
+                        st.error("当前状态不能提交审核。")
+            elif review_status == "review":
+                approve_col, reject_col = st.columns(2)
+                if approve_col.button(
+                    "审核通过并发布", key="kb_version_approve", type="primary", width="stretch"
+                ):
+                    if store.review_knowledge_version(selected_digest, principal, True, review_note):
+                        _audit(store, principal, "knowledge_version_published", {"digest": selected_digest[:12]})
+                        st.session_state["kb_version_notice"] = "审核通过，已发布为服务端默认版本。"
+                        st.rerun()
+                if reject_col.button("退回修改", key="kb_version_reject", width="stretch"):
+                    if store.review_knowledge_version(selected_digest, principal, False, review_note):
+                        _audit(store, principal, "knowledge_version_rejected", {"digest": selected_digest[:12]})
+                        st.session_state["kb_version_notice"] = "版本已退回修改。"
+                        st.rerun()
         st.download_button(
             "下载所选版本（JSON）",
             data=selected["content"],

@@ -250,6 +250,26 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(metrics[0]["avg_attempts"], 2)
         self.assertEqual(metrics[0]["completion_tokens"], 5)
 
+    def test_review_workflow_and_opt_in_evaluation_sample(self) -> None:
+        saved = self.store.save_knowledge_version(
+            b'{"version":1}', "draft.json", "editor", 1, 1, now=100
+        )
+        digest = str(saved["digest"])
+        self.assertTrue(self.store.submit_knowledge_version(digest, "editor", "请审核", now=101))
+        self.assertEqual(
+            self.store.load_knowledge_version(digest)["review_status"], "review"
+        )
+        self.assertTrue(self.store.review_knowledge_version(digest, "reviewer", True, "通过", now=102))
+        published = self.store.published_knowledge_version()
+        assert published is not None
+        self.assertEqual(published["review_status"], "published")
+        self.store.save_evaluation_sample(
+            "m-1", "alice", "VLAN 不通", "先检查 Trunk", ["VLAN-01"], "demo", now=103
+        )
+        samples = self.store.evaluation_samples()
+        self.assertEqual(samples[0]["query"], "VLAN 不通")
+        self.assertEqual(samples[0]["references"], ["VLAN-01"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
