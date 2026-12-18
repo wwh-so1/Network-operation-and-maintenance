@@ -301,6 +301,7 @@ def create_app(
                     principal,
                     model_config.max_requests_per_hour,
                     "chat",
+                    daily_token_limit=model_config.daily_token_limit,
                 )
             except UsageStoreError:
                 return JSONResponse(
@@ -425,6 +426,7 @@ def create_app(
                 principal,
                 model_config.max_requests_per_hour,
                 "chat",
+                daily_token_limit=model_config.daily_token_limit,
             )
         except UsageStoreError:
             finish_request(api_reservation.event_id, success=False)

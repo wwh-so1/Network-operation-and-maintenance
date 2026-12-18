@@ -222,16 +222,19 @@ class UsageStoreTests(unittest.TestCase):
         self.store.reserve_api_request(
             "old-client", "diagnose", lease_seconds=5, now=1
         )
+        self.store.reserve_model_call("old-user", 10, "chat", now=1)
         removed = self.store.prune_inactive_data(
             audit_days=30,
             feedback_days=30,
             keep_unpublished_versions=1,
+            model_usage_days=30,
             now=current,
         )
         self.assertEqual(removed["audit_events"], 1)
         self.assertEqual(removed["knowledge_versions"], 2)
         self.assertEqual(removed["api_request_log"], 1)
         self.assertEqual(removed["api_active_calls"], 1)
+        self.assertEqual(removed["model_usage"], 1)
         metadata = self.store.published_knowledge_version_metadata()
         assert metadata is not None
         self.assertEqual(metadata["digest"], published["digest"])
@@ -262,6 +265,55 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(metrics[0]["success"], 1)
         self.assertEqual(metrics[0]["avg_attempts"], 2)
         self.assertEqual(metrics[0]["completion_tokens"], 5)
+
+    def test_model_usage_persists_beyond_hour_and_daily_budget_recovers(self) -> None:
+        event = self.store.reserve_model_call(
+            "token-user",
+            10,
+            "chat",
+            daily_token_limit=100,
+            now=1_000,
+        )
+        self.assertTrue(event.allowed)
+        self.store.finish_model_call(
+            event.event_id,
+            model="token-model",
+            duration_ms=500,
+            attempts=1,
+            success=True,
+            usage={"prompt_tokens": 70, "completion_tokens": 50},
+            now=1_001,
+        )
+        snapshot = self.store.usage_snapshot(
+            "token-user",
+            10,
+            daily_token_limit=100,
+            now=5_000,
+        )
+        self.assertEqual(snapshot["used"], 0)
+        self.assertEqual(snapshot["daily_tokens_used"], 120)
+        self.assertEqual(snapshot["daily_token_remaining"], 0)
+        self.assertEqual(self.store.state_stats()["model_usage"], 1)
+
+        blocked = self.store.reserve_model_call(
+            "token-user",
+            10,
+            "chat",
+            daily_token_limit=100,
+            now=5_001,
+        )
+        self.assertFalse(blocked.allowed)
+        self.assertEqual(blocked.reason, "token_budget_exhausted")
+        self.assertEqual(blocked.retry_after, 82_399)
+
+        recovered = self.store.reserve_model_call(
+            "token-user",
+            10,
+            "chat",
+            daily_token_limit=100,
+            now=87_401,
+        )
+        self.assertTrue(recovered.allowed)
 
     def test_diagnosis_analysis_is_included_in_model_metrics(self) -> None:
         event = self.store.reserve_model_call(

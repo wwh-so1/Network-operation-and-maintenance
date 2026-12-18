@@ -14,6 +14,7 @@ from model_api import (
     ModelConfigurationError,
     ModelRouter,
     build_diagnosis_messages,
+    token_usage_summary,
     validate_case_citations,
 )
 from usage_store import UsageStore, UsageStoreError
@@ -87,6 +88,7 @@ def analyze_diagnosis(
         principal,
         config.max_requests_per_hour,
         DIAGNOSIS_AI_KIND,
+        daily_token_limit=config.daily_token_limit,
     )
     if not reservation.allowed:
         raise DiagnosisAIQuotaError(
@@ -241,6 +243,7 @@ def render_diagnosis_ai(
             snapshot = store.usage_snapshot(
                 principal,
                 config.max_requests_per_hour,
+                daily_token_limit=config.daily_token_limit,
             )
             usage_error = ""
         except UsageStoreError as exc:
@@ -252,21 +255,40 @@ def render_diagnosis_ai(
                 config.max_requests_per_hour > 0
                 and snapshot["remaining"] == 0
             )
+            or (
+                config.daily_token_limit > 0
+                and snapshot["daily_token_remaining"] == 0
+            )
         )
         if config.max_requests_per_hour > 0:
             st.caption(
                 f"当前账号最近一小时还可调用 {max(0, snapshot['remaining'])} 次；"
                 "综合研判与控制台对话共用额度。"
             )
+        st.caption(token_usage_summary(config, snapshot))
         if usage_error:
             st.error(usage_error)
         elif quota_blocked:
-            retry_minutes = max(
-                1, (int(snapshot["quota_retry_after"]) + 59) // 60
+            token_exhausted = bool(
+                config.daily_token_limit > 0
+                and snapshot["daily_token_remaining"] == 0
             )
-            st.warning(
-                f"当前账号最近一小时额度已用完，约 {retry_minutes} 分钟后恢复。"
-            )
+            if token_exhausted:
+                retry_hours = max(
+                    1,
+                    (int(snapshot["daily_token_retry_after"]) + 3_599)
+                    // 3_600,
+                )
+                st.warning(
+                    f"最近 24 小时令牌预算已用完，约 {retry_hours} 小时后恢复。"
+                )
+            else:
+                retry_minutes = max(
+                    1, (int(snapshot["quota_retry_after"]) + 59) // 60
+                )
+                st.warning(
+                    f"当前账号最近一小时额度已用完，约 {retry_minutes} 分钟后恢复。"
+                )
 
         result = st.session_state.get("diagnosis_ai_result")
         button_label = (
@@ -300,6 +322,11 @@ def render_diagnosis_ai(
                     minutes = max(1, (exc.retry_after + 59) // 60)
                     st.session_state["diagnosis_ai_error"] = (
                         f"模型调用额度已用完，约 {minutes} 分钟后恢复。"
+                    )
+                elif exc.reason == "token_budget_exhausted":
+                    hours = max(1, (exc.retry_after + 3_599) // 3_600)
+                    st.session_state["diagnosis_ai_error"] = (
+                        f"最近 24 小时令牌预算已用完，约 {hours} 小时后恢复。"
                     )
                 else:
                     st.session_state["diagnosis_ai_error"] = exc.reason

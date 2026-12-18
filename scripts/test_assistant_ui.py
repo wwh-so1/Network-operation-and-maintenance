@@ -37,6 +37,10 @@ MODEL_ENV_KEYS = (
     "LLM_MAX_INPUT_CHARS",
     "LLM_MAX_RETRIES",
     "LLM_TOTAL_TIMEOUT_SECONDS",
+    "LLM_DAILY_TOKEN_LIMIT",
+    "LLM_INPUT_COST_PER_MILLION",
+    "LLM_OUTPUT_COST_PER_MILLION",
+    "LLM_COST_CURRENCY",
 )
 
 
@@ -65,6 +69,22 @@ class AssistantUITests(unittest.TestCase):
         )
         self.assertEqual(same_origin.api_key, "key-a")
         self.assertEqual(same_origin.vision_model, "vision-model")
+        budgeted = _validated_web_config(
+            current,
+            current.api_url,
+            current.model,
+            "",
+            False,
+            "vision-model",
+            120_000,
+            2.5,
+            8.0,
+            "usd",
+        )
+        self.assertEqual(budgeted.daily_token_limit, 120_000)
+        self.assertEqual(budgeted.input_cost_per_million, 2.5)
+        self.assertEqual(budgeted.output_cost_per_million, 8.0)
+        self.assertEqual(budgeted.cost_currency, "USD")
         no_auth_new_origin = _validated_web_config(
             current,
             "http://127.0.0.1:11434/v1/chat/completions",
@@ -437,6 +457,51 @@ class AssistantUITests(unittest.TestCase):
         self.assertIn("INET-01", [match["id"] for match in assistant["matches"]])
         self.assertIn("大模型调用失败", assistant["content"])
         self.assertIn("本地诊断结果", assistant["content"])
+
+    def test_daily_token_budget_degrades_to_local_without_second_call(self):
+        self.server.response_payload = {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "先核对出口 NAT。",
+                    }
+                }
+            ],
+            "usage": {
+                "prompt_tokens": 8,
+                "completion_tokens": 4,
+                "total_tokens": 12,
+            },
+        }
+        os.environ.update(
+            {
+                "LLM_API_URL": (
+                    f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+                ),
+                "LLM_MODEL": "budget-model",
+                "LLM_MAX_REQUESTS_PER_HOUR": "5",
+                "LLM_DAILY_TOKEN_LIMIT": "1",
+            }
+        )
+        self.at.run()
+        self.at.text_area(key="assistant_question").set_value(
+            "内网正常但不能访问互联网"
+        )
+        self.at.button(key="assistant_submit").click()
+        self.at.run()
+        self.at.text_area(key="assistant_question").set_value(
+            "再检查一次出口"
+        )
+        self.at.button(key="assistant_submit").click()
+        self.at.run()
+
+        self.assertEqual(len(self.server.requests), 1)
+        assistant = self.at.session_state["assistant_messages"][-1]
+        self.assertTrue(assistant["local_only"])
+        self.assertIn("模型额度暂不可用", assistant["content"])
+        captions = "\n".join(item.value for item in self.at.caption)
+        self.assertIn("最近 24 小时输入 8、输出 4 令牌", captions)
 
 
 if __name__ == "__main__":

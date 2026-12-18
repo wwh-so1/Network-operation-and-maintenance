@@ -105,6 +105,14 @@ api_key = "服务端密钥"
 （10～900，默认 120）限制包含重试与等待在内的整次逻辑调用。每次逻辑调用生成一个幂等键，
 所有底层重试复用同一键。`Retry-After` 超过 10 秒或超出剩余总时限时不自动重试。
 连接测试同样计入调用额度，并限制每个账号每分钟最多测试一次。
+可选的 `LLM_DAILY_TOKEN_LIMIT` 为每个账号设置滚动 24 小时输入与输出令牌总预算，默认 0
+表示不限制；达到预算后停止新的付费模型调用，本地诊断仍可使用。最近 24 小时用量、预算余量
+按账号持久化显示。`LLM_INPUT_COST_PER_MILLION`、`LLM_OUTPUT_COST_PER_MILLION` 和
+`LLM_COST_CURRENCY`（默认 `CNY`）仅用于按当前配置单价估算费用，不代表供应商账单；也可在
+网页模型设置的“24 小时令牌预算与费用估算”中填写。主模型、视觉模型和连接测试共用预算。
+供应商返回真实 `usage` 时优先使用真实值；未返回时按中文近一字一令牌、英文约四字符一
+令牌、每张图片 768 令牌保守估算，避免兼容服务绕过预算。令牌在调用完成后入账，因此同一
+账号极端并发时最后一次在途调用仍可能使实际用量略微超过预算；后续调用会立即被阻止。
 可选的 `LLM_FALLBACK_MODELS` 使用逗号分隔备用模型名称；主模型在首个流式片段前失败时
 按顺序切换，已输出部分正文后不会降级或拼接其他模型回答。界面和调用指标会记录最终模型、
 累计尝试次数与是否发生降级。
@@ -229,12 +237,14 @@ OAuth2 Proxy 向 OIDC 身份提供商验证用户，并将用户名和角色组�
 ```powershell
 python scripts/manage_state.py backup --output console-backup.sqlite3
 python scripts/manage_state.py stats
-python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --keep-unpublished 50
+python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --model-usage-days 90 --keep-unpublished 50
 ```
 
 清理命令不会删除已发布知识库版本；备份包含 API 密钥摘要、额度、并发租约、反馈、审计和
 私有知识库版本，应按敏感文件保管。恢复时将备份复制为 `.state/console.sqlite3` 并停止
 应用后再启动。
+模型调用记录默认保留 90 天，以支持 30 天调用指标和滚动令牌预算；可通过
+`--model-usage-days` 调整保留时间。
 
 ## 独立诊断 API
 

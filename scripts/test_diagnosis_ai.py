@@ -177,6 +177,34 @@ class DiagnosisAIServiceTests(unittest.TestCase):
         self.assertEqual(sum(int(item["calls"]) for item in metrics), 2)
         self.assertEqual(sum(int(item["success"]) for item in metrics), 1)
 
+    def test_daily_token_budget_blocks_secondary_analysis_call(self):
+        config = ModelConfig(
+            api_url=self.config.api_url,
+            model=self.config.model,
+            daily_token_limit=1,
+        )
+        analyze_diagnosis(
+            config,
+            "token-user",
+            "能上内网不能上网",
+            make_hits(),
+            usage_store=self.store,
+            router_factory=FakeDiagnosisRouter,
+        )
+        with self.assertRaises(DiagnosisAIQuotaError) as blocked:
+            analyze_diagnosis(
+                config,
+                "token-user",
+                "能上内网不能上网",
+                make_hits(),
+                usage_store=self.store,
+                router_factory=FakeDiagnosisRouter,
+            )
+        self.assertEqual(
+            blocked.exception.reason, "token_budget_exhausted"
+        )
+        self.assertGreater(blocked.exception.retry_after, 80_000)
+
 
 class DiagnosisAIUITests(unittest.TestCase):
     ENV_KEYS = (

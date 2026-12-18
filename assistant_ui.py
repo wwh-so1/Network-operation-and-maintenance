@@ -33,6 +33,7 @@ from model_api import (
     load_model_config,
     model_context_changed,
     model_origin_changed,
+    token_usage_summary,
     validate_case_citations,
 )
 from session_state import clear_assistant_conversation
@@ -78,6 +79,10 @@ def _validated_web_config(
     api_key: str,
     clear_api_key: bool,
     vision_model: str | None = None,
+    daily_token_limit: int | None = None,
+    input_cost_per_million: float | None = None,
+    output_cost_per_million: float | None = None,
+    cost_currency: str | None = None,
 ) -> ModelConfig:
     """用环境配置解析器校验网页输入，保留当前会话的高级参数。"""
     supplied_key = api_key.strip()
@@ -85,6 +90,26 @@ def _validated_web_config(
         current.vision_model
         if vision_model is None
         else vision_model.strip()
+    )
+    effective_daily_tokens = (
+        current.daily_token_limit
+        if daily_token_limit is None
+        else int(daily_token_limit)
+    )
+    effective_input_cost = (
+        current.input_cost_per_million
+        if input_cost_per_million is None
+        else float(input_cost_per_million)
+    )
+    effective_output_cost = (
+        current.output_cost_per_million
+        if output_cost_per_million is None
+        else float(output_cost_per_million)
+    )
+    effective_currency = (
+        current.cost_currency
+        if cost_currency is None
+        else str(cost_currency).strip().upper()
     )
     proposed = ModelConfig(
         api_url=api_url.strip(),
@@ -107,6 +132,10 @@ def _validated_web_config(
             "LLM_API_URL": api_url.strip(),
             "LLM_MODEL": model.strip(),
             "LLM_VISION_MODEL": effective_vision,
+            "LLM_DAILY_TOKEN_LIMIT": str(effective_daily_tokens),
+            "LLM_INPUT_COST_PER_MILLION": str(effective_input_cost),
+            "LLM_OUTPUT_COST_PER_MILLION": str(effective_output_cost),
+            "LLM_COST_CURRENCY": effective_currency,
             "LLM_API_KEY": effective_key,
             "LLM_TIMEOUT_SECONDS": str(current.timeout_seconds),
             "LLM_MAX_TOKENS": str(current.max_tokens),
@@ -342,6 +371,7 @@ def render_model_settings(
             principal,
             current.max_requests_per_hour,
             cooldown_seconds=MODEL_TEST_COOLDOWN_SECONDS,
+            daily_token_limit=current.daily_token_limit,
             now=now,
         )
         test_blocked = bool(
@@ -349,6 +379,10 @@ def render_model_settings(
             or (
                 current.max_requests_per_hour > 0
                 and snapshot["remaining"] == 0
+            )
+            or (
+                current.daily_token_limit > 0
+                and snapshot["daily_token_remaining"] == 0
             )
         )
     except UsageStoreError as exc:
@@ -399,6 +433,43 @@ def render_model_settings(
                 key="model_settings_clear_key",
                 help="适用于无需认证的本机模型服务；服务端环境变量中的密钥不会被修改。",
             )
+            with st.expander("24 小时令牌预算与费用估算（可选）", expanded=False):
+                budget_columns = st.columns(2)
+                daily_token_limit = budget_columns[0].number_input(
+                    "最近 24 小时令牌预算",
+                    min_value=0,
+                    max_value=50_000_000,
+                    value=int(current.daily_token_limit),
+                    step=1_000,
+                    key="model_settings_daily_tokens",
+                    help="0 表示不限制；输入与输出令牌合计，主模型和控制台视觉模型共用。",
+                )
+                cost_currency = budget_columns[1].text_input(
+                    "费用代码",
+                    value=current.cost_currency,
+                    max_chars=8,
+                    key="model_settings_cost_currency",
+                    help="例如 CNY、USD；只用于本地估算，不参与实际扣费。",
+                )
+                cost_columns = st.columns(2)
+                input_cost = cost_columns[0].number_input(
+                    "输入每百万令牌单价",
+                    min_value=0.0,
+                    max_value=100_000.0,
+                    value=float(current.input_cost_per_million),
+                    step=0.01,
+                    format="%.4f",
+                    key="model_settings_input_cost",
+                )
+                output_cost = cost_columns[1].number_input(
+                    "输出每百万令牌单价",
+                    min_value=0.0,
+                    max_value=100_000.0,
+                    value=float(current.output_cost_per_million),
+                    step=0.01,
+                    format="%.4f",
+                    key="model_settings_output_cost",
+                )
             save_clicked = st.form_submit_button(
                 "保存配置",
                 type="primary",
@@ -426,6 +497,10 @@ def render_model_settings(
                     submitted_key,
                     bool(clear_api_key),
                     vision_model or "",
+                    int(daily_token_limit),
+                    float(input_cost),
+                    float(output_cost),
+                    cost_currency or "CNY",
                 )
             except ModelConfigurationError as exc:
                 st.error(str(exc))
@@ -443,6 +518,10 @@ def render_model_settings(
                                 "host": candidate.service_host,
                                 "model": candidate.model,
                                 "vision_model": candidate.vision_model,
+                                "daily_token_limit": candidate.daily_token_limit,
+                                "input_cost_per_million": candidate.input_cost_per_million,
+                                "output_cost_per_million": candidate.output_cost_per_million,
+                                "cost_currency": candidate.cost_currency,
                                 "tested": bool(test_clicked),
                                 "context_cleared": context_changed,
                                 "new_key_supplied": bool(submitted_key),
@@ -457,6 +536,7 @@ def render_model_settings(
                             current.max_requests_per_hour,
                             "test",
                             cooldown_seconds=MODEL_TEST_COOLDOWN_SECONDS,
+                            daily_token_limit=current.daily_token_limit,
                             now=now,
                         )
                     except UsageStoreError as exc:
@@ -464,16 +544,20 @@ def render_model_settings(
                             False, str(exc), 0, 0, 1
                         )
                     if not reservation.allowed:
-                        reason = (
-                            f"连接测试需要等待 {reservation.retry_after} 秒。"
-                            if reservation.reason == "test_cooldown"
-                            else (
+                        if reservation.reason == "test_cooldown":
+                            reason = f"连接测试需要等待 {reservation.retry_after} 秒。"
+                        elif reservation.reason == "quota_exhausted":
+                            reason = (
                                 f"本会话调用额度已用完，请等待 "
                                 f"{reservation.retry_after} 秒。"
-                                if reservation.reason == "quota_exhausted"
-                                else reservation.reason
                             )
-                        )
+                        elif reservation.reason == "token_budget_exhausted":
+                            reason = (
+                                "最近 24 小时令牌预算已用完，请等待 "
+                                f"{reservation.retry_after} 秒。"
+                            )
+                        else:
+                            reason = reservation.reason
                         st.session_state["model_settings_notice"] = (
                             "error",
                             f"配置已保存，但未执行连接测试：{reason}",
@@ -791,6 +875,7 @@ def render_assistant(
         snapshot = usage_store.usage_snapshot(
             principal,
             config.max_requests_per_hour,
+            daily_token_limit=config.daily_token_limit,
             now=now,
         )
     except UsageStoreError as exc:
@@ -804,6 +889,10 @@ def render_assistant(
                 config.max_requests_per_hour > 0
                 and snapshot["remaining"] == 0
             )
+            or (
+                config.daily_token_limit > 0
+                and snapshot["daily_token_remaining"] == 0
+            )
         )
     )
     if config.is_ready and config.max_requests_per_hour > 0:
@@ -811,14 +900,35 @@ def render_assistant(
         st.caption(
             f"当前账号最近一小时还可提问 {remaining} 次；额度由服务端持久化。"
         )
+    if config.is_ready:
+        st.caption(token_usage_summary(config, snapshot))
     if usage_error:
         st.error(usage_error)
     if quota_blocked:
         if not usage_error:
-            retry_minutes = max(1, (snapshot["quota_retry_after"] + 59) // 60)
-            st.warning(
-                f"当前账号最近一小时的模型调用额度已用完，约 {retry_minutes} 分钟后恢复。"
+            token_exhausted = bool(
+                config.daily_token_limit > 0
+                and snapshot["daily_token_remaining"] == 0
             )
+            if token_exhausted:
+                retry_hours = max(
+                    1,
+                    (int(snapshot["daily_token_retry_after"]) + 3_599)
+                    // 3_600,
+                )
+                st.warning(
+                    f"最近 24 小时令牌预算已用完，约 {retry_hours} 小时后恢复；"
+                    "当前仍可进行本地故障诊断。"
+                )
+            else:
+                retry_minutes = max(
+                    1, (snapshot["quota_retry_after"] + 59) // 60
+                )
+                st.warning(
+                    f"当前账号最近一小时的模型调用额度已用完，约 {retry_minutes} 分钟"
+                    "后恢复；"
+                    "当前仍可进行本地故障诊断。"
+                )
     model_available = bool(
         config.is_ready
         and not config_error
@@ -1019,6 +1129,7 @@ def render_assistant(
                 principal,
                 config.max_requests_per_hour,
                 "chat",
+                daily_token_limit=config.daily_token_limit,
                 now=now,
             )
         except UsageStoreError:

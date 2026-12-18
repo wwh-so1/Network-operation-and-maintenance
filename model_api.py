@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import ipaddress
 import logging
+import math
 import re
 import socket
 import time
@@ -78,6 +79,10 @@ class ModelConfig:
     total_timeout_seconds: float = 120.0
     fallback_models: tuple[str, ...] = ()
     vision_model: str = ""
+    daily_token_limit: int = 0
+    input_cost_per_million: float = 0.0
+    output_cost_per_million: float = 0.0
+    cost_currency: str = "CNY"
 
     @property
     def missing_fields(self) -> list[str]:
@@ -130,6 +135,39 @@ def model_origin_changed(before: ModelConfig, after: ModelConfig) -> bool:
         (new.hostname or "").lower(),
         new_port,
     )
+
+
+def estimate_model_cost(
+    config: ModelConfig,
+    prompt_tokens: int,
+    completion_tokens: int,
+) -> float:
+    """按当前配置单价估算费用；未配置单价时返回 0。"""
+    return (
+        max(0, int(prompt_tokens))
+        * max(0.0, float(config.input_cost_per_million))
+        + max(0, int(completion_tokens))
+        * max(0.0, float(config.output_cost_per_million))
+    ) / 1_000_000
+
+
+def token_usage_summary(
+    config: ModelConfig, snapshot: Mapping[str, Any]
+) -> str:
+    """生成最近 24 小时令牌、预算和费用说明。"""
+    prompt = max(0, int(snapshot.get("daily_prompt_tokens", 0)))
+    completion = max(0, int(snapshot.get("daily_completion_tokens", 0)))
+    budget = max(0, int(config.daily_token_limit))
+    parts = [f"最近 24 小时输入 {prompt:,}、输出 {completion:,} 令牌"]
+    if budget > 0:
+        remaining = max(0, int(snapshot.get("daily_token_remaining", 0)))
+        parts.append(f"预算余量 {remaining:,} / {budget:,}")
+    estimated = estimate_model_cost(config, prompt, completion)
+    if config.input_cost_per_million or config.output_cost_per_million:
+        parts.append(
+            f"按当前单价估算 {config.cost_currency} {estimated:.4f}"
+        )
+    return "；".join(parts)
 
 
 _CASE_CITATION_PATTERN = re.compile(
@@ -217,6 +255,9 @@ def load_model_config(
     api_url = text_setting("LLM_API_URL", "api_url")
     model = text_setting("LLM_MODEL", "model")
     vision_model = text_setting("LLM_VISION_MODEL", "vision_model")
+    cost_currency = (
+        text_setting("LLM_COST_CURRENCY", "cost_currency") or "CNY"
+    ).upper()
     api_key = text_setting("LLM_API_KEY", "api_key")
     allow_insecure_http = boolean_setting(
         "LLM_ALLOW_INSECURE_HTTP", "allow_insecure_http"
@@ -269,6 +310,38 @@ def load_model_config(
             900,
         )
     )
+    daily_token_limit = int(
+        number_setting(
+            "LLM_DAILY_TOKEN_LIMIT",
+            "daily_token_limit",
+            0,
+            0,
+            50_000_000,
+            integer=True,
+        )
+    )
+    input_cost_per_million = float(
+        number_setting(
+            "LLM_INPUT_COST_PER_MILLION",
+            "input_cost_per_million",
+            0,
+            0,
+            100_000,
+        )
+    )
+    output_cost_per_million = float(
+        number_setting(
+            "LLM_OUTPUT_COST_PER_MILLION",
+            "output_cost_per_million",
+            0,
+            0,
+            100_000,
+        )
+    )
+    if not re.fullmatch(r"[A-Z0-9]{2,8}", cost_currency):
+        raise ModelConfigurationError(
+            "LLM_COST_CURRENCY 必须是 2～8 位字母或数字代码，例如 CNY。"
+        )
     fallback_models = tuple(
         dict.fromkeys(
             item.strip()
@@ -324,6 +397,10 @@ def load_model_config(
         total_timeout_seconds=total_timeout_seconds,
         fallback_models=fallback_models,
         vision_model=vision_model,
+        daily_token_limit=daily_token_limit,
+        input_cost_per_million=input_cost_per_million,
+        output_cost_per_million=output_cost_per_million,
+        cost_currency=cost_currency,
     )
 
 
@@ -360,6 +437,35 @@ def _content_chars(content: object) -> int:
             if isinstance(part, Mapping) and part.get("type") == "text"
         )
     return 0
+
+
+def _estimate_text_tokens(text: str) -> int:
+    """估算文本令牌：中文按字、英文和数字按约四字符一令牌。"""
+    ascii_chars = sum(1 for char in text if ord(char) < 128)
+    other_chars = len(text) - ascii_chars
+    return max(
+        1 if text else 0,
+        math.ceil(ascii_chars / 4 + other_chars),
+    )
+
+
+def _estimate_message_tokens(messages: Sequence[Mapping[str, Any]]) -> int:
+    total = 4
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, str):
+            total += _estimate_text_tokens(content) + 4
+        elif isinstance(content, list):
+            for part in content:
+                if not isinstance(part, Mapping):
+                    continue
+                if part.get("type") == "text":
+                    total += _estimate_text_tokens(
+                        str(part.get("text", ""))
+                    ) + 2
+                elif part.get("type") == "image_url":
+                    total += 768
+    return max(1, total)
 
 
 def _normalize_message_content(
@@ -419,6 +525,7 @@ class ModelClient:
         self.last_duration_ms = 0.0
         self.last_request_id = ""
         self.last_usage: dict[str, int] = {}
+        self.last_usage_estimated = False
         self.last_attempts = 0
         self._deadline = 0.0
 
@@ -540,9 +647,12 @@ class ModelClient:
         self.last_duration_ms = 0.0
         self.last_request_id = ""
         self.last_usage = {}
+        self.last_usage_estimated = False
         status = "error"
         error_type = ""
         output_chars = 0
+        estimated_completion_tokens = 0
+        estimated_prompt_tokens = _estimate_message_tokens(messages)
         input_chars = sum(
             _content_chars(item.get("content")) for item in messages
         )
@@ -598,6 +708,9 @@ class ModelClient:
                         text = self._content_text(delta)
                         if text:
                             output_chars += len(text)
+                            estimated_completion_tokens += _estimate_text_tokens(
+                                text
+                            )
                             yield text
                 else:
                     raw_body = response.read(MAX_RESPONSE_BYTES + 1)
@@ -619,6 +732,9 @@ class ModelClient:
                     text = self._content_text(content)
                     if text:
                         output_chars += len(text)
+                        estimated_completion_tokens += _estimate_text_tokens(
+                            text
+                        )
                         yield text
             if output_chars == 0:
                 raise ModelAPIError("模型服务返回了空回复。")
@@ -686,6 +802,20 @@ class ModelClient:
             ) from None
         finally:
             self.last_duration_ms = (time.perf_counter() - started) * 1000
+            if output_chars > 0:
+                if "prompt_tokens" not in self.last_usage:
+                    self.last_usage["prompt_tokens"] = estimated_prompt_tokens
+                    self.last_usage_estimated = True
+                if "completion_tokens" not in self.last_usage:
+                    self.last_usage["completion_tokens"] = max(
+                        1, estimated_completion_tokens
+                    )
+                    self.last_usage_estimated = True
+                if "total_tokens" not in self.last_usage:
+                    self.last_usage["total_tokens"] = (
+                        self.last_usage.get("prompt_tokens", 0)
+                        + self.last_usage.get("completion_tokens", 0)
+                    )
             if status == "ok":
                 logger.info(
                     "model_call status=ok model=%s attempt=%d duration_ms=%.1f "

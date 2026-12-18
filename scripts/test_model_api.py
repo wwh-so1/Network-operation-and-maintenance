@@ -100,6 +100,10 @@ class ModelConfigTests(unittest.TestCase):
                 "LLM_API_URL": "https://env.example/v1/chat/completions",
                 "LLM_MODEL": "env-model",
                 "LLM_VISION_MODEL": "env-vision",
+                "LLM_DAILY_TOKEN_LIMIT": "250000",
+                "LLM_INPUT_COST_PER_MILLION": "2.5",
+                "LLM_OUTPUT_COST_PER_MILLION": "8",
+                "LLM_COST_CURRENCY": "usd",
             },
             {
                 "llm": {
@@ -111,6 +115,10 @@ class ModelConfigTests(unittest.TestCase):
         )
         self.assertEqual(config.model, "env-model")
         self.assertEqual(config.vision_model, "env-vision")
+        self.assertEqual(config.daily_token_limit, 250_000)
+        self.assertEqual(config.input_cost_per_million, 2.5)
+        self.assertEqual(config.output_cost_per_million, 8)
+        self.assertEqual(config.cost_currency, "USD")
         self.assertEqual(config.service_host, "env.example")
         self.assertTrue(config.is_ready)
         self.assertEqual(config.max_requests_per_hour, 20)
@@ -217,7 +225,8 @@ class ModelClientTests(unittest.TestCase):
         )
 
     def test_request_shape_authentication_and_reply(self) -> None:
-        reply = ModelClient(self.config).complete(
+        client = ModelClient(self.config)
+        reply = client.complete(
             [{"role": "user", "content": "网关不通怎么排查？"}]
         )
         self.assertEqual(reply, "先核对网关地址。")
@@ -227,6 +236,9 @@ class ModelClientTests(unittest.TestCase):
         self.assertEqual(request["body"]["max_tokens"], 321)
         self.assertTrue(request["body"]["stream"])
         self.assertEqual(request["body"]["messages"][0]["role"], "user")
+        self.assertGreater(client.last_usage["prompt_tokens"], 0)
+        self.assertGreater(client.last_usage["completion_tokens"], 0)
+        self.assertTrue(client.last_usage_estimated)
 
     def test_multimodal_image_payload_is_sent_without_logging_image_data(self):
         image_url = "data:image/png;base64,QUJDRA=="
@@ -308,6 +320,7 @@ class ModelClientTests(unittest.TestCase):
             chunks = list(client.stream([{"role": "user", "content": "怎么查？"}]))
         self.assertEqual(chunks, ["先核对", "网关地址。"])
         self.assertEqual(client.last_usage["total_tokens"], 17)
+        self.assertFalse(client.last_usage_estimated)
         self.assertIn("status=ok", "\n".join(logs.output))
         self.assertNotIn("怎么查", "\n".join(logs.output))
 

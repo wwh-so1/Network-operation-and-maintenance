@@ -18,6 +18,7 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = PROJECT_DIR / ".state" / "console.sqlite3"
 MODEL_WINDOW_SECONDS = 3_600
+MODEL_DAILY_WINDOW_SECONDS = 86_400
 LOGIN_FAILURE_WINDOW_SECONDS = 300
 API_MINUTE_WINDOW_SECONDS = 60
 DEFAULT_API_REQUESTS_PER_MINUTE = 60
@@ -246,6 +247,7 @@ class UsageStore:
         limit: int,
         *,
         cooldown_seconds: int = 0,
+        daily_token_limit: int = 0,
         now: float | None = None,
     ) -> dict[str, int]:
         """读取当前用量；不产生调用记录。"""
@@ -261,6 +263,23 @@ class UsageStore:
                     """,
                     (principal, cutoff),
                 ).fetchall()
+                daily = connection.execute(
+                    """
+                    SELECT COALESCE(SUM(prompt_tokens), 0),
+                           COALESCE(SUM(completion_tokens), 0),
+                           MIN(CASE
+                               WHEN COALESCE(prompt_tokens, 0)
+                                    + COALESCE(completion_tokens, 0) > 0
+                               THEN created_at
+                           END)
+                    FROM model_usage
+                    WHERE principal = ? AND created_at > ?
+                    """,
+                    (
+                        principal,
+                        current - MODEL_DAILY_WINDOW_SECONDS,
+                    ),
+                ).fetchone()
         except sqlite3.Error as exc:
             raise UsageStoreError(f"无法读取调用额度：{exc}") from exc
         used = len(rows)
@@ -275,11 +294,39 @@ class UsageStore:
                 0,
                 int(test_times[-1] + cooldown_seconds - current + 0.999),
             )
+        prompt_tokens = int(daily[0] or 0)
+        completion_tokens = int(daily[1] or 0)
+        token_used = prompt_tokens + completion_tokens
+        token_remaining = (
+            -1
+            if daily_token_limit <= 0
+            else max(0, daily_token_limit - token_used)
+        )
+        token_retry = 0
+        if (
+            daily_token_limit > 0
+            and token_used >= daily_token_limit
+            and daily[2] is not None
+        ):
+            token_retry = max(
+                1,
+                int(
+                    float(daily[2])
+                    + MODEL_DAILY_WINDOW_SECONDS
+                    - current
+                    + 0.999
+                ),
+            )
         return {
             "used": used,
             "remaining": remaining,
             "quota_retry_after": quota_retry,
             "test_retry_after": test_retry,
+            "daily_prompt_tokens": prompt_tokens,
+            "daily_completion_tokens": completion_tokens,
+            "daily_tokens_used": token_used,
+            "daily_token_remaining": token_remaining,
+            "daily_token_retry_after": token_retry,
         }
 
     def reserve_model_call(
@@ -289,6 +336,7 @@ class UsageStore:
         kind: str,
         *,
         cooldown_seconds: int = 0,
+        daily_token_limit: int = 0,
         now: float | None = None,
     ) -> UsageReservation:
         """在调用供应商前原子检查并预占一次逻辑调用。"""
@@ -297,16 +345,13 @@ class UsageStore:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
-            connection.execute(
-                "DELETE FROM model_usage WHERE principal = ? AND created_at <= ?",
-                (principal, cutoff),
-            )
             rows = connection.execute(
                 """
                 SELECT kind, created_at FROM model_usage
-                WHERE principal = ? ORDER BY created_at
+                WHERE principal = ? AND created_at > ?
+                ORDER BY created_at
                 """,
-                (principal,),
+                (principal, cutoff),
             ).fetchall()
             if kind == "test" and cooldown_seconds > 0:
                 test_times = [stamp for event_kind, stamp in rows if event_kind == "test"]
@@ -336,6 +381,50 @@ class UsageStore:
                     0,
                     retry_after,
                 )
+            if daily_token_limit > 0:
+                daily = connection.execute(
+                    """
+                    SELECT COALESCE(
+                               SUM(COALESCE(prompt_tokens, 0)
+                                   + COALESCE(completion_tokens, 0)),
+                               0
+                           ),
+                           MIN(CASE
+                               WHEN COALESCE(prompt_tokens, 0)
+                                    + COALESCE(completion_tokens, 0) > 0
+                               THEN created_at
+                           END)
+                    FROM model_usage
+                    WHERE principal = ? AND created_at > ?
+                    """,
+                    (
+                        principal,
+                        current - MODEL_DAILY_WINDOW_SECONDS,
+                    ),
+                ).fetchone()
+                token_used = int(daily[0] or 0)
+                if token_used >= daily_token_limit:
+                    retry_after = (
+                        max(
+                            1,
+                            int(
+                                float(daily[1])
+                                + MODEL_DAILY_WINDOW_SECONDS
+                                - current
+                                + 0.999
+                            ),
+                        )
+                        if daily[1] is not None
+                        else int(MODEL_DAILY_WINDOW_SECONDS)
+                    )
+                    connection.execute("ROLLBACK")
+                    return UsageReservation(
+                        False,
+                        "token_budget_exhausted",
+                        len(rows),
+                        max(0, limit - len(rows)) if limit > 0 else -1,
+                        retry_after,
+                    )
             cursor = connection.execute(
                 "INSERT INTO model_usage(principal, kind, created_at) VALUES (?, ?, ?)",
                 (principal, kind, current),
@@ -1423,6 +1512,7 @@ class UsageStore:
         audit_days: int = 365,
         feedback_days: int = 365,
         keep_unpublished_versions: int = 50,
+        model_usage_days: int = 90,
         now: float | None = None,
     ) -> dict[str, int]:
         """清理过期运行数据和多余未发布快照，已发布版本永不自动删除。"""
@@ -1432,7 +1522,10 @@ class UsageStore:
             connection.execute("BEGIN IMMEDIATE")
             usage = connection.execute(
                 "DELETE FROM model_usage WHERE created_at < ?",
-                (current - 7_200,),
+                (
+                    current
+                    - max(1, int(model_usage_days)) * 86_400,
+                ),
             ).rowcount
             api_requests = connection.execute(
                 "DELETE FROM api_request_log WHERE created_at <= ?",
