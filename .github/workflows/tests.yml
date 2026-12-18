@@ -104,7 +104,7 @@ jobs:
           python scripts/test_browser.py
 
       - name: 上传页面截图
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: console-browser-screenshots
           path: artifacts/*.png
