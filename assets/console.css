@@ -387,23 +387,38 @@ button:disabled {
     border: 1px dashed var(--border-strong);
     border-radius: var(--radius-md);
 }
-[data-testid="stFileUploaderDropzone"] button p {
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] button p,
+.st-key-assistant_image_upload [data-testid="stFileUploaderDropzone"] button p {
     margin: 0;
     font-size: 0 !important;
 }
-[data-testid="stFileUploaderDropzone"] button p::after {
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] button p::after {
     content: "选择文件";
     font-size: 0.82rem;
     font-weight: 580;
 }
-[data-testid="stFileUploaderDropzoneInstructions"] {
+.st-key-assistant_image_upload [data-testid="stFileUploaderDropzone"] button p::after {
+    content: "选择图片";
+    font-size: 0.82rem;
+    font-weight: 580;
+}
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"],
+.st-key-assistant_image_upload [data-testid="stFileUploaderDropzoneInstructions"] {
     font-size: 0 !important;
 }
-[data-testid="stFileUploaderDropzoneInstructions"] span {
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] span,
+.st-key-assistant_image_upload [data-testid="stFileUploaderDropzoneInstructions"] span {
     font-size: 0 !important;
 }
-[data-testid="stFileUploaderDropzoneInstructions"]::after {
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"]::after {
     content: "拖放或选择 JSON · 最大 2 MB";
+    display: block;
+    color: var(--text-tertiary);
+    font-size: 0.76rem;
+    line-height: 1.5;
+}
+.st-key-assistant_image_upload [data-testid="stFileUploaderDropzoneInstructions"]::after {
+    content: "PNG / JPEG / WebP · 单张最大 6 MB";
     display: block;
     color: var(--text-tertiary);
     font-size: 0.76rem;

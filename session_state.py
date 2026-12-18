@@ -11,6 +11,7 @@ def clear_assistant_conversation(state: MutableMapping[str, Any]) -> None:
     """清除只属于当前模型服务的对话与失败重试状态。"""
     state["assistant_messages"] = []
     state["assistant_pending"] = ""
+    state["assistant_pending_images"] = []
     state["assistant_error"] = ""
 
 

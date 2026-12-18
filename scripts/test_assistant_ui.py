@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import json
+import io
 import sys
 import tempfile
 import threading
@@ -16,6 +17,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from streamlit.testing.v1 import AppTest  # noqa: E402
+from PIL import Image  # noqa: E402
 
 from assistant_ui import _validated_web_config  # noqa: E402
 from model_api import ModelConfig, ModelConfigurationError  # noqa: E402
@@ -130,6 +132,12 @@ class AssistantUITests(unittest.TestCase):
         self.assertTrue(field.disabled)
         submit = next(button for button in self.at.button if button.label == "发送问题")
         self.assertTrue(submit.disabled)
+        image_uploader = next(
+            item
+            for item in self.at.get("file_uploader")
+            if item.label == "添加故障截图（可选）"
+        )
+        self.assertTrue(image_uploader.disabled)
         warnings = "\n".join(element.value for element in self.at.warning)
         self.assertIn("LLM_API_URL", warnings)
         self.assertIn("LLM_MODEL", warnings)
@@ -248,6 +256,73 @@ class AssistantUITests(unittest.TestCase):
         self.at.button(key="model_settings_reset").click()
         self.at.run()
         self.assertTrue(self.at.text_area(key="assistant_question").disabled)
+
+    def test_image_only_question_sends_multimodal_payload_and_keeps_preview(self):
+        image_buffer = io.BytesIO()
+        Image.new("RGBA", (800, 600), (255, 255, 255, 255)).save(
+            image_buffer, format="PNG"
+        )
+        self.server.response_payload = {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "截图显示接口状态为 down，请先核对端口与 VLAN。",
+                    }
+                }
+            ]
+        }
+        os.environ.update(
+            {
+                "LLM_API_URL": (
+                    f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+                ),
+                "LLM_MODEL": "vision-ui-model",
+                "LLM_MAX_REQUESTS_PER_HOUR": "5",
+            }
+        )
+        self.at.run()
+        uploader = next(
+            item
+            for item in self.at.get("file_uploader")
+            if item.label == "添加故障截图（可选）"
+        )
+        self.assertFalse(uploader.disabled)
+        uploader.upload(
+            "fault-screen.png",
+            image_buffer.getvalue(),
+            "image/png",
+        )
+        submit = next(
+            button for button in self.at.button if button.label == "发送问题"
+        )
+        submit.click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        page_text = "\n".join(item.value for item in self.at.markdown)
+        self.assertIn("截图显示接口状态为 down", page_text)
+        self.assertEqual(len(self.server.requests), 1)
+        content = self.server.requests[0]["body"]["messages"][-1]["content"]
+        self.assertEqual(content[0]["type"], "text")
+        self.assertIn("请识别图片中的故障内容", content[0]["text"])
+        self.assertEqual(content[1]["type"], "image_url")
+        self.assertTrue(
+            content[1]["image_url"]["url"].startswith(
+                "data:image/png;base64,"
+            )
+        )
+        history = self.at.session_state["assistant_messages"]
+        user_message = history[-2]
+        self.assertEqual(user_message["role"], "user")
+        self.assertEqual(
+            user_message["attachments"][0]["filename"], "fault-screen.png"
+        )
+        self.assertIn("preview", user_message["attachments"][0])
+        self.assertNotIn("content", user_message["attachments"][0])
+        self.assertEqual(
+            self.at.session_state["assistant_pending_images"], []
+        )
 
 
 if __name__ == "__main__":

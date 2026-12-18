@@ -28,6 +28,13 @@ MAX_ERROR_BYTES = 16_384
 MAX_HISTORY_MESSAGES = 8
 MAX_HISTORY_CHARS = 6_000
 MAX_CASE_CHARS = 2_400
+MAX_MULTIMODAL_IMAGES = 3
+MAX_IMAGE_DATA_URL_CHARS = 6_000_000
+IMAGE_DATA_URL_PREFIXES = (
+    "data:image/png;base64,",
+    "data:image/jpeg;base64,",
+    "data:image/webp;base64,",
+)
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -323,6 +330,79 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _image_data_url_valid(value: object) -> bool:
+    url = str(value)
+    if len(url) > MAX_IMAGE_DATA_URL_CHARS:
+        return False
+    prefix = next(
+        (item for item in IMAGE_DATA_URL_PREFIXES if url.startswith(item)),
+        "",
+    )
+    if not prefix:
+        return False
+    payload = url[len(prefix) :]
+    return bool(payload) and all(
+        char.isalnum() or char in "+/=" for char in payload
+    )
+
+
+def _content_chars(content: object) -> int:
+    if isinstance(content, str):
+        return len(content)
+    if isinstance(content, list):
+        return sum(
+            len(str(part.get("text", "")))
+            for part in content
+            if isinstance(part, Mapping) and part.get("type") == "text"
+        )
+    return 0
+
+
+def _normalize_message_content(
+    content: object, role: str
+) -> str | list[dict[str, Any]]:
+    if isinstance(content, str):
+        clean = content.strip()
+        if not clean:
+            raise ValueError("模型消息必须包含非空内容。")
+        return clean
+    if role != "user" or not isinstance(content, list):
+        raise ValueError("只有用户消息可以包含多模态内容。")
+    normalized: list[dict[str, Any]] = []
+    image_count = 0
+    for part in content:
+        if not isinstance(part, Mapping):
+            raise ValueError("多模态消息片段格式无效。")
+        part_type = str(part.get("type", "")).strip()
+        if part_type == "text":
+            text = str(part.get("text", "")).strip()
+            if not text:
+                raise ValueError("多模态文本片段不能为空。")
+            normalized.append({"type": "text", "text": text})
+        elif part_type == "image_url":
+            image = part.get("image_url")
+            url = (
+                image.get("url", "")
+                if isinstance(image, Mapping)
+                else ""
+            )
+            if not _image_data_url_valid(url):
+                raise ValueError("图片消息必须是受支持的 Base64 Data URL。")
+            image_count += 1
+            if image_count > MAX_MULTIMODAL_IMAGES:
+                raise ValueError(
+                    f"单条消息最多包含 {MAX_MULTIMODAL_IMAGES} 张图片。"
+                )
+            normalized.append(
+                {"type": "image_url", "image_url": {"url": str(url)}}
+            )
+        else:
+            raise ValueError("不支持的多模态消息片段类型。")
+    if not normalized:
+        raise ValueError("多模态消息不能为空。")
+    return normalized
+
+
 class ModelClient:
     """调用兼容 Chat Completions 协议的模型服务。"""
 
@@ -349,19 +429,21 @@ class ModelClient:
 
     def _build_request(
         self,
-        messages: Sequence[Mapping[str, str]],
+        messages: Sequence[Mapping[str, Any]],
         *,
         stream: bool,
         idempotency_key: str | None = None,
     ) -> urllib.request.Request:
         if not messages:
             raise ValueError("模型消息不能为空。")
-        normalized_messages: list[dict[str, str]] = []
+        normalized_messages: list[dict[str, Any]] = []
         for message in messages:
             role = str(message.get("role", "")).strip()
-            content = str(message.get("content", "")).strip()
-            if role not in {"system", "user", "assistant"} or not content:
+            if role not in {"system", "user", "assistant"}:
                 raise ValueError("模型消息必须包含有效的 role 与 content。")
+            content = _normalize_message_content(
+                message.get("content"), role
+            )
             normalized_messages.append({"role": role, "content": content})
 
         payload = {
@@ -389,11 +471,11 @@ class ModelClient:
         )
         return request
 
-    def complete(self, messages: Sequence[Mapping[str, str]]) -> str:
+    def complete(self, messages: Sequence[Mapping[str, Any]]) -> str:
         """发送对话并用流式传输组装完整助手文本。"""
         return "".join(self.stream(messages)).strip()
 
-    def stream(self, messages: Sequence[Mapping[str, str]]) -> Iterator[str]:
+    def stream(self, messages: Sequence[Mapping[str, Any]]) -> Iterator[str]:
         """在首个片段到达前，对限流、临时服务故障和连接错误做有限重试。"""
         emitted_any = False
         idempotency_key = uuid.uuid4().hex
@@ -441,7 +523,7 @@ class ModelClient:
 
     def _stream_once(
         self,
-        messages: Sequence[Mapping[str, str]],
+        messages: Sequence[Mapping[str, Any]],
         idempotency_key: str,
     ) -> Iterator[str]:
         """逐段返回助手文本；兼容服务器忽略流式参数而直接返回 JSON。"""
@@ -457,7 +539,9 @@ class ModelClient:
         status = "error"
         error_type = ""
         output_chars = 0
-        input_chars = sum(len(str(item.get("content", ""))) for item in messages)
+        input_chars = sum(
+            _content_chars(item.get("content")) for item in messages
+        )
 
         try:
             with self._open(request) as response:
@@ -703,7 +787,7 @@ class ModelRouter:
         self.duration_ms = 0.0
         self.usage: dict[str, int] = {}
 
-    def stream(self, messages: Sequence[Mapping[str, str]]) -> Iterator[str]:
+    def stream(self, messages: Sequence[Mapping[str, Any]]) -> Iterator[str]:
         started = time.perf_counter()
         models = (self.config.model, *self.config.fallback_models)
         last_error: ModelAPIError | None = None
@@ -737,7 +821,7 @@ class ModelRouter:
         if last_error is not None:
             raise last_error
 
-    def complete(self, messages: Sequence[Mapping[str, str]]) -> str:
+    def complete(self, messages: Sequence[Mapping[str, Any]]) -> str:
         return "".join(self.stream(messages)).strip()
 
     @staticmethod
@@ -859,13 +943,22 @@ def build_assistant_messages(
     hits: Sequence[Any],
     history: Sequence[Mapping[str, str]] | None = None,
     max_input_chars: int = 12_000,
-) -> list[dict[str, str]]:
+    *,
+    image_data_urls: Sequence[str] = (),
+) -> list[dict[str, Any]]:
     """组装带知识库依据和有限历史的大模型消息。
 
     ``hits`` 为诊断命中对象；只取前三条，防止上下文随知识库规模无界增长。
     """
     if max_input_chars < 3_000:
         raise ValueError("模型输入预算不能小于 3000 个字符。")
+    images = list(image_data_urls)
+    if len(images) > MAX_MULTIMODAL_IMAGES:
+        raise ValueError(
+            f"单次提问最多包含 {MAX_MULTIMODAL_IMAGES} 张图片。"
+        )
+    if any(not _image_data_url_valid(item) for item in images):
+        raise ValueError("图片数据必须是受支持的 Base64 Data URL。")
     question = _clip(question, max_input_chars - len(SYSTEM_PROMPT) - 120)
     if not question:
         raise ValueError("问题不能为空。")
@@ -920,12 +1013,24 @@ def build_assistant_messages(
     while clean_history and clean_history[0]["role"] != "user":
         clean_history.pop(0)
 
-    messages = [
+    user_content: str | list[dict[str, Any]] = question
+    if images:
+        user_content = [
+            {"type": "text", "text": question},
+            *(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": image_url},
+                }
+                for image_url in images
+            ),
+        ]
+    messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_content},
         *clean_history,
-        {"role": "user", "content": question},
+        {"role": "user", "content": user_content},
     ]
-    if sum(len(item["content"]) for item in messages) > max_input_chars:
+    if sum(_content_chars(item["content"]) for item in messages) > max_input_chars:
         raise ValueError("模型上下文超过配置的输入预算。")
     return messages
 

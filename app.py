@@ -145,6 +145,7 @@ def init_state() -> None:
         "console_sync_done": False,
         "assistant_messages": [],
         "assistant_pending": "",
+        "assistant_pending_images": [],
         "assistant_error": "",
         "custom_kb_digest": "",
         "custom_kb_bundle": None,
@@ -1012,7 +1013,9 @@ def main() -> None:
 
             每次提问发送当前问题、最近 8 条成功对话和最多 3 条相关案例；追问会沿用上一轮
             检索主题，全部输入受总字符预算约束，回复以流式方式显示。更换模型接口或知识库
-            会清除旧上下文。请勿输入密码、访问凭据或不便交给外部模型服务的生产信息。
+            会清除旧上下文。也可上传最多 3 张 PNG、JPEG 或 WebP 故障截图，图片会先移除
+            EXIF、GPS 等元数据并压缩后发送，完整图片只随当前问题发送；所选模型需要支持
+            图片理解。请勿输入密码、访问凭据或不便交给外部模型服务的生产信息。
             """
         )
 

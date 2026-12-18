@@ -28,6 +28,7 @@ class SessionStateTests(unittest.TestCase):
             "console_query_text": "旧控制台查询",
             "assistant_messages": [{"role": "assistant", "content": "旧回答"}],
             "assistant_pending": "待重试",
+            "assistant_pending_images": [{"filename": "screen.png"}],
             "assistant_error": "旧错误",
             "wizard_key": "旧查询|OLD-01",
             "wizard_path": ["check-1", "check-1::finding"],
@@ -41,6 +42,7 @@ class SessionStateTests(unittest.TestCase):
         clear_assistant_conversation(state)
         self.assertEqual(state["assistant_messages"], [])
         self.assertEqual(state["assistant_pending"], "")
+        self.assertEqual(state["assistant_pending_images"], [])
         self.assertEqual(state["assistant_error"], "")
         self.assertEqual(state["diagnosis_results"], ["旧案例"])
         self.assertEqual(state["assistant_request_times"], [1.0, 2.0])
@@ -56,6 +58,7 @@ class SessionStateTests(unittest.TestCase):
             "console_results",
             "assistant_messages",
             "assistant_pending",
+            "assistant_pending_images",
             "assistant_error",
             "wizard_key",
             "wizard_path",

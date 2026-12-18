@@ -11,6 +11,12 @@ from pathlib import Path
 import streamlit as st
 
 from diagnosis import DiagnosisEngine
+from image_input import (
+    MAX_IMAGE_COUNT,
+    ImageInputError,
+    PreparedImage,
+    prepare_images,
+)
 from knowledge_base import KnowledgeBase
 from model_api import (
     ModelAPIError,
@@ -31,6 +37,7 @@ from usage_store import UsageReservation, UsageStore, UsageStoreError
 MAX_ASSISTANT_QUESTION_CHARS = 2_000
 MAX_STORED_ASSISTANT_MESSAGES = 16
 MODEL_TEST_COOLDOWN_SECONDS = 60
+DEFAULT_IMAGE_QUESTION = "请识别图片中的故障内容，说明故障现象、可能原因和下一步验证方法。"
 
 
 def load_model_settings(secrets_path: Path) -> tuple[ModelConfig, str]:
@@ -102,6 +109,40 @@ def _capture_and_clear_web_key() -> None:
         "model_settings_key", ""
     )
     st.session_state["model_settings_key"] = ""
+
+
+def _prepare_chat_images(uploaded_files) -> list[PreparedImage]:
+    """读取 Streamlit 上传对象并转换为清理元数据后的模型图片。"""
+    items: list[tuple[str, bytes]] = []
+    for item in uploaded_files or []:
+        name = str(getattr(item, "name", "fault-screenshot"))
+        content = item.getvalue()
+        items.append((name, content))
+    return prepare_images(items)
+
+
+def _render_image_previews(images) -> None:
+    """显示小型会话预览，不展示原始 Base64 或完整图片数据。"""
+    for image in images:
+        if isinstance(image, PreparedImage):
+            preview = image.preview
+            caption = (
+                f"{image.filename} · {image.width}×{image.height}"
+            )
+        elif isinstance(image, dict) and image.get("preview"):
+            preview = image["preview"]
+            caption = (
+                f"{image.get('filename', '故障截图')} · "
+                f"{image.get('width', '?')}×{image.get('height', '?')}"
+            )
+        else:
+            continue
+        if isinstance(preview, (bytes, bytearray)):
+            st.image(
+                bytes(preview),
+                caption=caption,
+                width=240,
+            )
 
 
 def _record_assistant_feedback(
@@ -384,8 +425,9 @@ def render_assistant(
     st.caption("智能问答")
     st.markdown("### 大模型运维助手")
     st.caption(
-        "结合内置或当前会话上传的知识库回答追问。问题、最近 8 条对话和最多 3 条相关案例"
-        "会发送到所配置的模型服务，请勿输入密码、密钥等敏感信息。"
+        "结合知识库回答文字问题，也可上传故障截图进行识别。问题、最近 8 条对话、"
+        "最多 3 条相关案例和本轮图片会发送到所配置的模型服务；图片会移除 EXIF 等元数据。"
+        "请勿输入密码、密钥等敏感信息。"
     )
 
     header_col, clear_col = st.columns([5, 1])
@@ -396,20 +438,27 @@ def render_assistant(
         disabled=not (
             st.session_state["assistant_messages"]
             or st.session_state["assistant_pending"]
+            or st.session_state.get("assistant_pending_images")
         ),
         width="stretch",
     )
     if clear_clicked:
         st.session_state["assistant_messages"] = []
         st.session_state["assistant_pending"] = ""
+        st.session_state["assistant_pending_images"] = []
         st.session_state["assistant_error"] = ""
 
     messages = list(st.session_state["assistant_messages"])
-    if not messages and not st.session_state["assistant_pending"]:
+    if (
+        not messages
+        and not st.session_state["assistant_pending"]
+        and not st.session_state.get("assistant_pending_images")
+    ):
         st.info("还没有对话。配置模型后，可提问“请根据案例说明应如何逐步定位这个问题”。")
     for message_index, message in enumerate(messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+            _render_image_previews(message.get("attachments", []))
             references = message.get("references", [])
             metadata: list[str] = []
             if references:
@@ -559,6 +608,17 @@ def render_assistant(
             label_visibility="collapsed",
             disabled=not config.is_ready or bool(config_error) or quota_blocked,
         )
+        uploaded_images = st.file_uploader(
+            "添加故障截图（可选）",
+            type=["png", "jpg", "jpeg", "webp"],
+            accept_multiple_files=True,
+            key="assistant_image_upload",
+            help=(
+                f"最多 {MAX_IMAGE_COUNT} 张；单张不超过 6 MB，最长边会压缩到 2048 像素，"
+                "并自动移除 EXIF、GPS 等原始元数据。所选模型需要支持图片理解。"
+            ),
+            disabled=not config.is_ready or bool(config_error) or quota_blocked,
+        )
         submitted = st.form_submit_button(
             "发送问题",
             type="primary",
@@ -568,18 +628,38 @@ def render_assistant(
 
     if submitted:
         cleaned_question = (question or "").strip()
-        if cleaned_question:
-            st.session_state["assistant_pending"] = cleaned_question
+        prepared_images: list[PreparedImage] = []
+        image_error = ""
+        try:
+            prepared_images = _prepare_chat_images(uploaded_images)
+        except ImageInputError as exc:
+            image_error = str(exc)
+        if image_error:
+            st.error(f"图片无法使用：{image_error}")
+        elif cleaned_question or prepared_images:
+            st.session_state["assistant_pending"] = (
+                cleaned_question
+                or (
+                    DEFAULT_IMAGE_QUESTION
+                    if prepared_images
+                    else ""
+                )
+            )
+            st.session_state["assistant_pending_images"] = prepared_images
             st.session_state["assistant_error"] = ""
         else:
-            st.warning("请输入要询问的问题。")
+            st.warning("请输入问题，或上传一张故障截图。")
 
     pending = st.session_state["assistant_pending"]
-    if not pending:
+    pending_images = list(
+        st.session_state.get("assistant_pending_images", [])
+    )
+    if not pending and not pending_images:
         return
 
     with st.chat_message("user"):
         st.markdown(pending)
+        _render_image_previews(pending_images)
 
     if (
         config.is_ready
@@ -618,6 +698,9 @@ def render_assistant(
                     hits,
                     st.session_state["assistant_messages"],
                     max_input_chars=config.max_input_chars,
+                    image_data_urls=[
+                        image.data_url for image in pending_images
+                    ],
                 )
                 for delta in client.stream(request_messages):
                     reply_parts.append(delta)
@@ -646,7 +729,14 @@ def render_assistant(
                 references = [hit.case["id"] for hit in hits]
                 new_messages = [
                     *st.session_state["assistant_messages"],
-                    {"role": "user", "content": pending},
+                    {
+                        "role": "user",
+                        "content": pending,
+                        "attachments": [
+                            image.history_record()
+                            for image in pending_images
+                        ],
+                    },
                     {
                         "role": "assistant",
                         "content": reply,
@@ -666,6 +756,7 @@ def render_assistant(
                     -MAX_STORED_ASSISTANT_MESSAGES:
                 ]
                 st.session_state["assistant_pending"] = ""
+                st.session_state["assistant_pending_images"] = []
                 st.session_state["assistant_error"] = ""
                 st.rerun()
 

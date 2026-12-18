@@ -31,6 +31,7 @@ def main() -> int:
             f"说明文字对比度颜色不符：{caption_color}"
         )
         page.get_by_role("button", name="选择文件").wait_for()
+        page.get_by_role("button", name="选择图片").wait_for()
         background_image = page.locator(".stApp").evaluate(
             "element => getComputedStyle(element).backgroundImage"
         )

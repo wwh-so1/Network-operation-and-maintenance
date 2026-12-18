@@ -216,6 +216,46 @@ class ModelClientTests(unittest.TestCase):
         self.assertTrue(request["body"]["stream"])
         self.assertEqual(request["body"]["messages"][0]["role"], "user")
 
+    def test_multimodal_image_payload_is_sent_without_logging_image_data(self):
+        image_url = "data:image/png;base64,QUJDRA=="
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "识别图片中的故障"},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": image_url},
+                    },
+                ],
+            }
+        ]
+        client = ModelClient(self.config)
+        with self.assertLogs("model_api", level="INFO") as logs:
+            reply = client.complete(messages)
+        self.assertEqual(reply, "先核对网关地址。")
+        content = self.server.requests[0]["body"]["messages"][0]["content"]
+        self.assertEqual(content[0]["type"], "text")
+        self.assertEqual(content[1]["image_url"]["url"], image_url)
+        self.assertNotIn("QUJDRA", "\n".join(logs.output))
+
+        with self.assertRaises(ValueError):
+            client.complete(
+                [
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": "https://remote.example/a.png"
+                                },
+                            }
+                        ],
+                    }
+                ]
+            )
+
     def test_http_error_is_concise_and_does_not_echo_key(self) -> None:
         self.server.response_status = 401
         self.server.response_payload = {
@@ -407,6 +447,32 @@ class AssistantMessagesTests(unittest.TestCase):
         self.assertNotIn("[T-04]", context)
         self.assertEqual(messages[-1], {"role": "user", "content": "怎么排查？"})
         self.assertLess(len(context), 10_000)
+
+    def test_current_image_is_only_attached_to_latest_user_message(self) -> None:
+        image_url = "data:image/png;base64,QUJDRA=="
+        history = [
+            {"role": "user", "content": "上一轮问题"},
+            {"role": "assistant", "content": "上一轮回答"},
+        ]
+        messages = build_assistant_messages(
+            "请识别这张故障截图",
+            [],
+            history,
+            max_input_chars=4_000,
+            image_data_urls=[image_url],
+        )
+        self.assertEqual(messages[1]["content"], "上一轮问题")
+        self.assertEqual(messages[2]["content"], "上一轮回答")
+        latest = messages[-1]["content"]
+        self.assertEqual(latest[0], {"type": "text", "text": "请识别这张故障截图"})
+        self.assertEqual(latest[1]["image_url"]["url"], image_url)
+        self.assertNotIn(image_url, messages[0]["content"])
+        with self.assertRaises(ValueError):
+            build_assistant_messages(
+                "故障",
+                [],
+                image_data_urls=["data:text/plain;base64,QUJD"],
+            )
 
     def test_history_is_bounded_and_starts_with_user(self) -> None:
         history = []

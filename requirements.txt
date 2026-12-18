@@ -5,3 +5,4 @@ numpy>=2.5.0
 altair>=6.4.0
 starlette>=1.10.0
 uvicorn>=0.56.0
+pillow>=13.0.0
