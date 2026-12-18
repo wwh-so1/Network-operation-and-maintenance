@@ -1,17 +1,17 @@
 :root {
-    --ink: #171717;
-    --steel: #3f3f46;
+    --ink: #181818;
+    --steel: #45454b;
     --muted: #66665f;
-    --line: #c9c9c2;
-    --line-strong: #777770;
+    --line: #cfcec7;
+    --line-strong: #77766f;
     --paper: #ffffff;
-    --shop: #f3f3ef;
+    --shop: #f1f1ed;
     --canvas: #f8f8f5;
     --yellow: #f2c200;
-    --yellow-deep: #b48a00;
+    --yellow-deep: #a57e00;
     --green: #15803d;
     --red: #b42318;
-    --shadow: #dfded7;
+    --shadow: #deddd7;
 }
 
 html {scroll-behavior: smooth;}
@@ -21,260 +21,270 @@ html {scroll-behavior: smooth;}
     color: var(--ink);
     background-color: var(--canvas);
     background-image:
-        linear-gradient(rgba(23, 23, 23, 0.035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(23, 23, 23, 0.035) 1px, transparent 1px);
-    background-size: 32px 32px;
+        linear-gradient(rgba(24, 24, 24, 0.028) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(24, 24, 24, 0.028) 1px, transparent 1px);
+    background-size: 40px 40px;
     font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
 }
-[data-testid="stHeader"] {background: rgba(248, 248, 245, 0.94); border-bottom: 1px solid rgba(23, 23, 23, 0.1);}
+[data-testid="stHeader"] {background: rgba(248, 248, 245, 0.94); border-bottom: 1px solid rgba(24, 24, 24, 0.09);}
 [data-testid="stAppDeployButton"] {display: none;}
-.block-container {max-width: 1480px !important; padding: 1.1rem 2.4rem 3rem !important;}
+.block-container {max-width: 1480px !important; padding: 1.65rem 2.4rem 3rem !important;}
 
-[data-testid="stSidebar"] {
-    background: var(--shop);
-    border-right: 2px solid var(--ink);
-}
+/* 侧栏：技术服务手册索引 */
+[data-testid="stSidebar"] {background: var(--shop); border-right: 1px solid var(--ink);}
 [data-testid="stSidebarUserContent"] {padding: 1rem 1.1rem 2rem;}
 [data-testid="stSidebar"] h1 {
     color: var(--ink);
     font-family: Bahnschrift, "DIN Alternate", "Microsoft YaHei UI", sans-serif;
-    font-size: 1.3rem;
+    font-size: 1.26rem;
     font-weight: 800;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
 }
 [data-testid="stSidebar"] h1::after {
     content: "";
     display: block;
-    width: 46px;
-    height: 4px;
-    margin-top: 0.45rem;
+    width: 36px;
+    height: 3px;
+    margin-top: 0.42rem;
     background: var(--yellow);
-    border: 1px solid var(--ink);
 }
-[data-testid="stSidebar"] hr {margin: 1.05rem 0; border-color: #aeaea6;}
+[data-testid="stSidebar"] hr {margin: 1rem 0; border-color: #aaa9a1;}
 
-/* 顶部运维铭牌：白色钢板、安全警示线和黑色仪表盘 */
+/* 横向系统铭牌 */
 .hero-shell {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 235px;
-    gap: 1.3rem;
-    overflow: hidden;
-    margin: 0 0 0.9rem;
-    padding: 1.3rem 1.35rem 1.2rem;
+    grid-template-columns: 58px minmax(0, 1fr) 280px;
+    gap: 1rem;
+    align-items: stretch;
+    margin: 0 0 0.8rem;
+    padding: 1rem 1.15rem 0.95rem;
     color: var(--ink);
     background: var(--paper);
     border: 1px solid var(--ink);
-    border-top: 5px solid var(--ink);
-    border-radius: 2px;
-    box-shadow: 7px 7px 0 var(--shadow);
+    border-top: 3px solid var(--ink);
+    border-bottom: 1px solid var(--line-strong);
+    border-radius: 0;
+    box-shadow: 4px 4px 0 var(--shadow);
 }
-.hero-shell::before {
+.hero-shell::after {
     content: "";
     position: absolute;
-    top: 0;
     left: 0;
-    width: 180px;
-    height: 7px;
-    background: repeating-linear-gradient(135deg, var(--yellow) 0 8px, var(--ink) 8px 16px);
-}
-.hero-kicker {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    margin-bottom: 0.55rem;
-    padding: 0.22rem 0.5rem;
-    color: var(--ink);
+    bottom: -1px;
+    width: 82px;
+    height: 3px;
     background: var(--yellow);
-    border: 1px solid var(--ink);
+}
+.hero-mark {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    align-self: start;
+    min-height: 62px;
+    color: #fff;
+    background: var(--ink);
+    border-bottom: 4px solid var(--yellow);
     font-family: "Cascadia Mono", Consolas, monospace;
-    font-size: 0.72rem;
-    font-weight: 800;
+    line-height: 1;
+}
+.hero-mark span {font-size: 0.62rem; letter-spacing: 0.12em; color: var(--yellow);}
+.hero-mark strong {font-size: 1.35rem; letter-spacing: -0.04em;}
+.hero-copy {min-width: 0;}
+.hero-kicker {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.3rem;
+    color: var(--muted);
+    font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 0.7rem;
+    font-weight: 750;
     letter-spacing: 0.08em;
 }
-.hero-kicker::before {content: "//"; font-weight: 900;}
+.hero-kicker::before {content: ""; width: 8px; height: 8px; background: var(--yellow); border: 1px solid var(--ink);}
 .hero-shell h1 {
-    position: relative;
-    z-index: 1;
     margin: 0;
     color: var(--ink);
     font-family: Bahnschrift, "DIN Alternate", "Microsoft YaHei UI", sans-serif;
-    font-size: clamp(1.65rem, 2.9vw, 2.4rem);
-    font-weight: 850;
-    line-height: 1.12;
+    font-size: clamp(1.6rem, 2.75vw, 2.25rem);
+    font-weight: 830;
+    line-height: 1.13;
     letter-spacing: -0.025em;
 }
 .hero-copy > p {
-    position: relative;
-    z-index: 1;
-    max-width: 48rem;
-    margin: 0.6rem 0 0.85rem;
+    max-width: 46rem;
+    margin: 0.45rem 0 0.7rem;
     color: var(--steel);
-    font-size: 0.91rem;
-    line-height: 1.7;
+    font-size: 0.88rem;
+    line-height: 1.65;
 }
-.hero-badges {position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.4rem;}
+.hero-badges {display: flex; flex-wrap: wrap; gap: 0.35rem;}
 .hero-badges span {
     display: inline-flex;
     align-items: center;
-    gap: 0.36rem;
-    padding: 0.28rem 0.55rem;
+    gap: 0.35rem;
+    padding: 0.24rem 0.48rem;
     color: var(--steel);
-    background: var(--shop);
-    border: 1px solid var(--line-strong);
+    background: #f8f8f5;
+    border: 1px solid var(--line);
     border-radius: 0;
     font-family: "Cascadia Mono", "Microsoft YaHei UI", monospace;
-    font-size: 0.73rem;
+    font-size: 0.7rem;
     font-weight: 650;
 }
 .hero-badges .ready::before,
-.hero-badges .waiting::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border: 1px solid var(--ink);
-}
+.hero-badges .waiting::before {content: ""; width: 7px; height: 7px; border: 1px solid var(--ink);}
 .hero-badges .ready::before {background: var(--green);}
 .hero-badges .waiting::before {background: var(--yellow);}
 .hero-meter {
     align-self: stretch;
-    padding: 0.75rem 0.8rem;
-    color: #fafaf8;
-    background: var(--ink);
-    border-left: 5px solid var(--yellow);
+    padding-left: 1rem;
+    border-left: 1px solid var(--line);
     font-family: "Cascadia Mono", Consolas, monospace;
 }
 .meter-head {
     display: flex;
     justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.45rem;
-    padding-bottom: 0.45rem;
-    color: #cfcfca;
-    border-bottom: 1px solid #4a4a4a;
-    font-size: 0.69rem;
+    align-items: center;
+    margin-bottom: 0.55rem;
+    padding-bottom: 0.4rem;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.67rem;
     font-weight: 700;
     letter-spacing: 0.08em;
 }
-.meter-head strong {color: var(--yellow);}
+.meter-head strong {color: var(--ink); background: var(--yellow); padding: 0.12rem 0.3rem; font-size: 0.65rem;}
+.meter-stats {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;}
 .meter-row {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.6rem;
-    padding: 0.34rem 0;
-    color: #e4e4df;
-    border-bottom: 1px dotted #555;
-    font-size: 0.75rem;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.15rem 0.5rem 0.1rem;
+    border-left: 1px solid var(--line);
+    font-size: 0.65rem;
+    color: var(--muted);
 }
-.meter-row:last-child {border-bottom: 0;}
-.meter-row strong {color: var(--yellow); font-size: 1rem;}
-.meter-row .meter-state {color: #fff; font-size: 0.72rem;}
+.meter-row:first-child {padding-left: 0; border-left: 0;}
+.meter-row:last-child {padding-right: 0;}
+.meter-row strong {color: var(--ink); font-size: 1.2rem; line-height: 1.15;}
+.meter-row .meter-state {font-size: 0.75rem; line-height: 1.85; white-space: nowrap;}
 
-/* 导航：四段式控制轨 */
+/* 工程页签导航 */
 div[data-testid="stRadio"] {
     width: 100%;
-    margin: 0 0 1.2rem;
-    padding: 4px;
+    margin: 0 0 1.05rem;
+    padding: 0;
     border: 1px solid var(--ink);
-    border-radius: 2px;
+    border-radius: 0;
     background: var(--paper);
-    box-shadow: 4px 4px 0 var(--shadow);
+    box-shadow: 3px 3px 0 var(--shadow);
 }
 div[data-testid="stRadio"] > label {display: none;}
-div[data-testid="stRadioGroup"] {
-    display: grid !important;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    width: 100%;
-    gap: 3px !important;
-}
+div[data-testid="stRadioGroup"] {display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 0 !important;}
 [data-testid="stRadioOption"] {
-    min-height: 2.35rem;
-    padding: 0.48rem 0.8rem !important;
+    min-height: 2.3rem;
+    padding: 0.45rem 0.8rem !important;
     color: var(--steel);
-    background: var(--shop);
-    border: 1px solid transparent;
+    background: var(--paper);
+    border-right: 1px solid var(--line);
     border-radius: 0;
     font-weight: 700;
     transition: background 0.12s ease, color 0.12s ease;
 }
-[data-testid="stRadioOption"]:hover {color: var(--ink); background: #fff8d6; border-color: var(--ink);}
+[data-testid="stRadioOption"]:hover {color: var(--ink); background: #fff8d6;}
 [data-testid="stRadioOption"] > div > div:first-child {display: none;}
-[data-testid="stRadioOption"] p {color: inherit !important; font-size: 0.88rem;}
+[data-testid="stRadioOption"] p {color: inherit !important; font-size: 0.86rem;}
 div[data-selected="true"] > [data-testid="stRadioOption"] {
-    color: #fff;
-    background: var(--ink);
-    border-color: var(--ink);
+    color: var(--ink);
+    background: #fffdf2;
     box-shadow: inset 0 -4px 0 var(--yellow);
 }
-div[data-selected="true"] > [data-testid="stRadioOption"]:hover {color: #fff; background: var(--ink);}
+div[data-selected="true"] > [data-testid="stRadioOption"]:hover {color: var(--ink); background: #fffdf2;}
 
-/* 标题与工程卡片 */
+/* 标题体系 */
 .stMain h3,
 .stMain h4 {
     color: var(--ink);
     font-family: Bahnschrift, "DIN Alternate", "Microsoft YaHei UI", sans-serif;
     font-weight: 780;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.012em;
 }
-.stMain h3 {margin-top: 0.3rem; padding-left: 0.62rem; border-left: 5px solid var(--yellow);}
-.stMain h4 {color: var(--steel); text-transform: uppercase;}
+.stMain h3 {margin-top: 0.25rem; padding-left: 0.6rem; border-left: 4px solid var(--yellow);}
+.stMain h4 {color: var(--steel);}
 [data-testid="stCaptionContainer"] p {color: var(--muted); font-size: 0.82rem;}
-.st-key-kpi_cases, .st-key-kpi_categories, .st-key-kpi_severity, .st-key-kpi_frequency,
+
+/* 连续指标带 */
+.st-key-kpi_strip {
+    gap: 0 !important;
+    padding: 0 !important;
+    margin-bottom: 0.2rem;
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: 4px 4px 0 var(--shadow);
+}
+.st-key-kpi_strip > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] {gap: 0 !important;}
+.st-key-kpi_strip .stColumn {padding: 0 !important; border-right: 1px solid var(--line);}
+.st-key-kpi_strip .stColumn:last-child {border-right: 0;}
+.st-key-kpi_cases, .st-key-kpi_categories, .st-key-kpi_severity, .st-key-kpi_frequency {
+    min-height: 124px;
+    padding: 0.9rem 1rem 0.82rem !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--paper) !important;
+    box-shadow: inset 5px 0 0 var(--ink);
+}
+.st-key-kpi_categories {box-shadow: inset 5px 0 0 var(--yellow-deep);}
+.st-key-kpi_severity {box-shadow: inset 5px 0 0 var(--red);}
+.st-key-kpi_frequency {box-shadow: inset 5px 0 0 #7c5c00;}
+
+/* 图表面板与双栏工作区 */
 .st-key-chart_category, .st-key-chart_severity, .st-key-chart_frequency,
 .st-key-browse_chart, .st-key-browse_metrics, .st-key-browse_filters,
 .st-key-quick_panel, .st-key-assistant_panel {
     border: 1px solid var(--line-strong) !important;
-    border-radius: 2px !important;
+    border-radius: 0 !important;
     background: var(--paper) !important;
-    box-shadow: 4px 4px 0 var(--shadow);
+    box-shadow: 3px 3px 0 var(--shadow);
 }
-.st-key-kpi_cases {border-top: 4px solid var(--ink) !important;}
-.st-key-kpi_categories {border-top: 4px solid var(--yellow-deep) !important;}
-.st-key-kpi_severity {border-top: 4px solid var(--red) !important;}
-.st-key-kpi_frequency {border-top: 4px solid #7c5c00 !important;}
-.st-key-browse_chart {border-top: 4px solid var(--ink) !important;}
-.st-key-browse_metrics {border-top: 4px solid var(--red) !important;}
-.st-key-browse_filters {margin-top: 0.25rem; border-top: 4px solid var(--yellow-deep) !important;}
+.st-key-chart_category {border-top: 3px solid var(--ink) !important;}
+.st-key-chart_severity {border-top: 3px solid var(--red) !important;}
+.st-key-chart_frequency {border-top: 3px solid var(--yellow-deep) !important;}
+.st-key-browse_chart {border-top: 3px solid var(--ink) !important;}
+.st-key-browse_metrics {border-top: 3px solid var(--red) !important;}
+.st-key-browse_filters {margin-top: 0.25rem; border-top: 3px solid var(--yellow-deep) !important;}
 .st-key-chart_category, .st-key-chart_severity, .st-key-chart_frequency {min-height: 390px;}
-.st-key-quick_panel, .st-key-assistant_panel {
-    height: 100%;
-    padding: 1rem 1.1rem 1.15rem !important;
-}
-.st-key-quick_panel {min-height: 38rem; border-top: 4px solid var(--ink) !important;}
-.st-key-assistant_panel {border-top: 4px solid var(--yellow-deep) !important;}
-div[data-testid="stMetric"] {padding: 0.05rem 0.08rem;}
+.st-key-quick_panel, .st-key-assistant_panel {height: 100%; padding: 1rem 1.1rem 1.15rem !important;}
+.st-key-quick_panel {min-height: 38rem; border-top: 3px solid var(--ink) !important;}
+.st-key-assistant_panel {border-top: 3px solid var(--yellow-deep) !important;}
+div[data-testid="stMetric"] {padding: 0.02rem 0;}
 div[data-testid="stMetricValue"] {
     color: var(--ink);
     font-family: Bahnschrift, "DIN Alternate", Consolas, sans-serif;
-    font-size: 2rem;
+    font-size: 1.95rem;
     font-weight: 820;
     letter-spacing: -0.03em;
 }
 div[data-testid="stMetricLabel"] p {color: var(--steel); font-weight: 700;}
 
-/* 表单、按钮与状态：方形机械开关 */
-.stMain [data-testid="stForm"] {
-    padding: 0.8rem;
-    border: 1px solid var(--line-strong);
-    border-radius: 2px;
-    background: #f7f7f3;
-}
+/* 方形控件与工程纸表单 */
+.stMain [data-testid="stForm"] {padding: 0.8rem; border: 1px solid var(--line-strong); border-radius: 0; background: #f7f7f3;}
 .stTextInput input, .stTextArea textarea, [data-baseweb="select"] > div {
     border-color: #a6a69f !important;
     border-radius: 2px !important;
     background: var(--paper) !important;
 }
-.stTextInput input:focus, .stTextArea textarea:focus {
-    border-color: var(--ink) !important;
-    box-shadow: 0 0 0 3px rgba(242, 194, 0, 0.35) !important;
-}
+.stTextInput input:focus, .stTextArea textarea:focus {border-color: var(--ink) !important; box-shadow: 0 0 0 3px rgba(242, 194, 0, 0.34) !important;}
 .stButton > button, .stDownloadButton > button, .stLinkButton > a, .stFormSubmitButton > button {
-    min-height: 2.45rem;
+    min-height: 2.4rem;
     color: var(--ink);
     background: var(--paper);
     border: 1px solid var(--ink);
-    border-radius: 2px;
+    border-radius: 1px;
     font-weight: 750;
     box-shadow: 2px 2px 0 var(--ink);
     transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
@@ -300,7 +310,7 @@ button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover {
 [data-testid="stAlertContainer"] {
     border: 1px solid var(--line-strong);
     border-left: 5px solid var(--ink);
-    border-radius: 2px !important;
+    border-radius: 1px !important;
     box-shadow: 2px 2px 0 var(--shadow);
 }
 [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {background: var(--shop);}
@@ -313,7 +323,7 @@ button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover {
 [data-testid="stProgress"] > div > div {background: var(--ink);}
 .stFileUploader section {border-radius: 2px; border-color: #8a8a82; background: var(--paper);}
 
-/* 固定回顶阀 */
+/* 固定回顶按钮 */
 .back-to-top {
     position: fixed;
     right: 1.25rem;
@@ -330,7 +340,7 @@ button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover {
     background: var(--ink);
     border: 1px solid var(--ink);
     border-bottom: 4px solid var(--yellow);
-    border-radius: 2px;
+    border-radius: 1px;
     box-shadow: 3px 3px 0 #a9a9a2;
     font-family: "Cascadia Mono", "Microsoft YaHei UI", monospace;
     font-size: 0.82rem;
@@ -350,18 +360,25 @@ button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover {
 @media (max-width: 900px) {
     .block-container {padding: 3.25rem 1rem 2.2rem !important;}
     #page-top {scroll-margin-top: 3.25rem;}
-    .hero-shell {grid-template-columns: 1fr; padding: 1.15rem 1rem 1rem; box-shadow: 4px 4px 0 var(--shadow);}
+    .hero-shell {grid-template-columns: 48px minmax(0, 1fr); padding: 0.95rem 0.9rem 0.9rem; gap: 0.75rem; box-shadow: 3px 3px 0 var(--shadow);}
+    .hero-mark {min-height: 54px;}
     .hero-meter {display: none;}
     [data-testid="stSidebarUserContent"] {padding: 0.8rem 0.9rem 2rem;}
     .st-key-chart_category, .st-key-chart_severity, .st-key-chart_frequency, .st-key-quick_panel {min-height: auto;}
+    .st-key-kpi_strip {box-shadow: 3px 3px 0 var(--shadow);}
 }
 @media (max-width: 640px) {
     .back-to-top {right: 0.75rem; bottom: 0.75rem; padding: 0.55rem;}
     .back-to-top span {position: absolute; width: 1px; height: 1px; overflow: hidden;}
-    div[data-testid="stRadio"] {padding: 3px;}
     div[data-testid="stRadioGroup"] {grid-template-columns: repeat(2, minmax(0, 1fr));}
-    [data-testid="stRadioOption"] {padding: 0.45rem 0.55rem !important;}
+    [data-testid="stRadioOption"] {border-bottom: 1px solid var(--line);}
     [data-testid="stRadioOption"] p {font-size: 0.81rem;}
-    .hero-badges {gap: 0.3rem;}
-    .hero-badges span {font-size: 0.7rem;}
+    .hero-shell {grid-template-columns: 1fr;}
+    .hero-mark {display: none;}
+    .hero-shell h1 {font-size: 1.45rem; letter-spacing: -0.03em;}
+    .hero-badges {gap: 0.28rem;}
+    .hero-badges span {font-size: 0.68rem;}
+    .st-key-kpi_cases, .st-key-kpi_categories, .st-key-kpi_severity, .st-key-kpi_frequency {min-height: 112px;}
+    .st-key-kpi_strip .stColumn {border-right: 0; border-bottom: 1px solid var(--line);}
+    .st-key-kpi_strip .stColumn:last-child {border-bottom: 0;}
 }

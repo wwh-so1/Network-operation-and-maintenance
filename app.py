@@ -383,7 +383,6 @@ def render_console(
     st.markdown("### 知识库态势")
     st.caption("掌握知识库覆盖范围与风险分布，快速确定排查方向。")
 
-    kpi_cols = st.columns(4)
     kpis = [
         ("案例总数", str(total), "结构化案例持续沉淀"),
         ("故障分类", str(kb.category_count), "覆盖企业组网全链路"),
@@ -391,11 +390,13 @@ def render_console(
         ("高频故障案例", str(high_frequency), f"占比 {high_frequency / total:.0%}，值班先查"),
     ]
     kpi_keys = ("kpi_cases", "kpi_categories", "kpi_severity", "kpi_frequency")
-    for col, key, (label, value, note) in zip(kpi_cols, kpi_keys, kpis):
-        with col:
-            with st.container(border=True, key=key):
-                st.metric(label, value)
-                st.caption(note)
+    with st.container(key="kpi_strip"):
+        kpi_cols = st.columns(4, gap="small")
+        for col, key, (label, value, note) in zip(kpi_cols, kpi_keys, kpis):
+            with col:
+                with st.container(border=True, key=key):
+                    st.metric(label, value)
+                    st.caption(note)
 
     st.markdown("#### 分布图表")
     chart_col1, chart_col2, chart_col3 = st.columns([1.7, 1, 1])
@@ -468,8 +469,9 @@ def render_hero(
     st.markdown(
         f"""
         <section class="hero-shell">
+            <div class="hero-mark" aria-hidden="true"><span>NO</span><strong>01</strong></div>
             <div class="hero-copy">
-                <div class="hero-kicker">企业网络运维工作台 · OPS–01</div>
+                <div class="hero-kicker">企业网络运维工作台 / OPS–01</div>
                 <h1>智能网络故障诊断系统</h1>
                 <p>从故障现象出发，快速定位可能原因、验证路径与处置方案，让每一次排障都有据可循。</p>
                 <div class="hero-badges">
@@ -480,9 +482,11 @@ def render_hero(
             </div>
             <div class="hero-meter" aria-hidden="true">
                 <div class="meter-head"><span>运行面板</span><strong>OPS–01</strong></div>
-                <div class="meter-row"><span>知识条目</span><strong>{kb.case_count}</strong></div>
-                <div class="meter-row"><span>故障分类</span><strong>{kb.category_count}</strong></div>
-                <div class="meter-row"><span>模型链路</span><span class="meter-state">{model_state}</span></div>
+                <div class="meter-stats">
+                    <div class="meter-row"><span>知识条目</span><strong>{kb.case_count}</strong></div>
+                    <div class="meter-row"><span>故障分类</span><strong>{kb.category_count}</strong></div>
+                    <div class="meter-row"><span>模型链路</span><strong class="meter-state">{model_state}</strong></div>
+                </div>
             </div>
         </section>
         """,

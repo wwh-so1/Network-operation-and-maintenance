@@ -11,7 +11,7 @@ baseRadius = "none"
 buttonRadius = "none"
 showWidgetBorder = true
 showSidebarBorder = true
-paddingTop = "1rem"
+paddingTop = "1.65rem"
 paddingBottom = "2rem"
 chartCategoricalColors = ["#171717", "#e0a800", "#52525b", "#15803d", "#b91c1c", "#71717a", "#a16207"]
 
