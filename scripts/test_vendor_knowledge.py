@@ -80,6 +80,20 @@ class VendorCatalogTests(unittest.TestCase):
             ("huawei", "cisco"),
         )
 
+    def test_device_model_hints_identify_unambiguous_vendor_series(self) -> None:
+        cases = (
+            ("S5735S-L48T4X VLAN 不通", ("huawei",)),
+            ("S5560X OSPF 邻居异常", ("h3c",)),
+            ("RG-S5750-48GT Trunk 不通", ("ruijie",)),
+            ("C9300X-48T 交换机端口异常", ("cisco",)),
+            ("AF-2000-FH2130 VPN 不通", ("sangfor",)),
+        )
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertEqual(detect_vendor_ids(text), expected)
+        # 用户明确写出的厂商优先，型号提示不能覆盖明示品牌。
+        self.assertEqual(detect_vendor_ids("H3C S5735 对比测试"), ("h3c",))
+
     def test_category_mapping_and_vendor_selection(self) -> None:
         self.assertEqual(profile_key_for_category("vlan"), "switching")
         self.assertEqual(profile_key_for_category("stp"), "spanning_tree")
@@ -138,6 +152,14 @@ class VendorCatalogTests(unittest.TestCase):
         self.assertIn("[华为] VLAN、Trunk 与接入端口", assistant_context)
         self.assertIn("display port vlan", assistant_context)
         self.assertIn("port trunk allow-pass vlan", assistant_context)
+        self.assertEqual(
+            assistant_context.count("<vendor_configuration_context>"),
+            1,
+        )
+        self.assertEqual(
+            assistant_context.count("厂商配置资料：[华为] VLAN、Trunk 与接入端口"),
+            1,
+        )
 
         diagnosis = build_diagnosis_messages(
             "华为交换机 VLAN 不通，Trunk 可能有问题",
@@ -146,6 +168,12 @@ class VendorCatalogTests(unittest.TestCase):
         )
         self.assertIn("display vlan", diagnosis[0]["content"])
         self.assertIn("配置核对点", diagnosis[0]["content"])
+        self.assertEqual(
+            diagnosis[0]["content"].count(
+                "厂商配置资料：[华为] VLAN、Trunk 与接入端口"
+            ),
+            1,
+        )
 
         unspecified = build_assistant_messages(
             "交换机 VLAN 不通",
@@ -191,7 +219,7 @@ class VendorCatalogTests(unittest.TestCase):
         captions = "\n".join(element.value for element in app.caption)
         code = "\n".join(element.value for element in app.code)
         self.assertIn("厂商设备配置建议", text)
-        self.assertIn("已按问题中的设备厂商匹配：华为", captions)
+        self.assertIn("已按问题中的厂商名称或设备型号匹配：华为", captions)
         self.assertIn("display vlan", code)
         self.assertIn("port trunk allow-pass vlan", text)
 

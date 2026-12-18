@@ -648,6 +648,25 @@ class ModelClientTests(unittest.TestCase):
         self.assertIn("status=ok", "\n".join(logs.output))
         self.assertNotIn("怎么查", "\n".join(logs.output))
 
+    def test_multiline_sse_event_and_comment_are_handled_as_one_frame(self):
+        self.server.response_content_type = (
+            "text/event-stream; charset=utf-8"
+        )
+        self.server.response_raw = (
+            ": keepalive\r\n"
+            "event: message\r\n"
+            'data: {"choices":[{"delta":\r\n'
+            'data: {"content":"多行事件回复"}}]}\r\n'
+            "\r\n"
+            "data:[DONE]\r\n\r\n"
+        ).encode("utf-8")
+        client = ModelClient(self.config)
+        chunks = list(
+            client.stream([{"role": "user", "content": "测试事件帧"}])
+        )
+        self.assertEqual(chunks, ["多行事件回复"])
+        self.assertGreater(client.last_usage["completion_tokens"], 0)
+
     def test_retries_transient_http_error_before_first_chunk(self) -> None:
         sse = (
             'data: {"choices":[{"delta":{"content":"重试后成功"}}]}\n\n'

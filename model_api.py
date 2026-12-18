@@ -26,7 +26,11 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from model_providers import provider_preset
-from vendor_knowledge import format_vendor_context
+from vendor_knowledge import (
+    detect_vendor_ids,
+    format_vendor_context,
+    profile_key_for_category,
+)
 
 MAX_RESPONSE_BYTES = 2_000_000
 MAX_ERROR_BYTES = 16_384
@@ -792,6 +796,43 @@ class ModelClient:
         """发送对话并用流式传输组装完整助手文本。"""
         return "".join(self.stream(messages)).strip()
 
+    def _iter_sse_data(self, response) -> Iterator[str]:
+        """按 SSE 事件帧合并多行 data 字段，并限制读取总量与截止时间。"""
+        data_lines: list[str] = []
+        total_bytes = 0
+        for raw_line in response:
+            if time.monotonic() > self._deadline:
+                raise ModelAPIError(
+                    "模型流式响应超过总截止时间，已停止处理。"
+                )
+            total_bytes += len(raw_line)
+            if total_bytes > MAX_RESPONSE_BYTES:
+                raise ModelAPIError("模型流式响应过大，已停止处理。")
+            try:
+                line = raw_line.decode("utf-8").rstrip("\r\n")
+            except UnicodeDecodeError:
+                raise ModelAPIError(
+                    "模型流式响应不是有效的 UTF-8。"
+                ) from None
+            if not line:
+                if data_lines:
+                    payload = "\n".join(data_lines)
+                    data_lines = []
+                    if payload:
+                        yield payload
+                continue
+            if line.startswith(":"):
+                continue
+            if line.startswith("data:"):
+                value = line[5:]
+                if value.startswith(" "):
+                    value = value[1:]
+                data_lines.append(value)
+        if data_lines:
+            payload = "\n".join(data_lines)
+            if payload:
+                yield payload
+
     def stream(self, messages: Sequence[Mapping[str, Any]]) -> Iterator[str]:
         """在首个片段到达前，对限流、临时服务故障和连接错误做有限重试。"""
         emitted_any = False
@@ -873,22 +914,8 @@ class ModelClient:
                     else "application/json"
                 )
                 if content_type == "text/event-stream":
-                    total_bytes = 0
-                    for raw_line in response:
-                        if time.monotonic() > self._deadline:
-                            raise ModelAPIError(
-                                "模型流式响应超过总截止时间，已停止处理。"
-                            )
-                        total_bytes += len(raw_line)
-                        if total_bytes > MAX_RESPONSE_BYTES:
-                            raise ModelAPIError("模型流式响应过大，已停止处理。")
-                        try:
-                            line = raw_line.decode("utf-8").strip()
-                        except UnicodeDecodeError:
-                            raise ModelAPIError("模型流式响应不是有效的 UTF-8。") from None
-                        if not line.startswith("data:"):
-                            continue
-                        data_text = line[5:].strip()
+                    for data_text in self._iter_sse_data(response):
+                        data_text = data_text.strip()
                         if data_text == "[DONE]":
                             break
                         try:
@@ -1451,6 +1478,44 @@ def diagnosis_confidence(hits: Sequence[Any]) -> dict[str, object]:
     }
 
 
+def _shared_vendor_context(
+    text: str,
+    hits: Sequence[Any],
+    *,
+    max_chars: int = 3_200,
+) -> str:
+    """按配置档合并厂商资料，避免同一内容在每条候选里重复计费。"""
+    categories: list[str] = []
+    seen_profiles: set[str] = set()
+    for hit in hits:
+        case = getattr(hit, "case", {})
+        category = str(case.get("category", ""))
+        profile_key = profile_key_for_category(category)
+        if profile_key is None or profile_key in seen_profiles:
+            continue
+        seen_profiles.add(profile_key)
+        categories.append(category)
+    if not categories:
+        return ""
+    if not detect_vendor_ids(text):
+        # 未识别厂商时只需提醒一次，不因多个故障分类重复同一约束。
+        return format_vendor_context(
+            text,
+            categories[0],
+            max_chars=max_chars,
+        )
+    per_profile = max(700, max_chars // len(categories))
+    blocks = [
+        format_vendor_context(
+            text,
+            category,
+            max_chars=per_profile,
+        )
+        for category in categories
+    ]
+    return _clip("\n\n".join(filter(None, blocks)), max_chars)
+
+
 def build_assistant_messages(
     question: str,
     hits: Sequence[Any],
@@ -1490,19 +1555,50 @@ def build_assistant_messages(
     if not question:
         raise ValueError("问题不能为空。")
 
-    wrapper = f"{system_prompt}\n\n<knowledge_context>\n\n</knowledge_context>"
-    available = max_input_chars - len(wrapper) - len(question)
-    vendor_query = "\n".join(
-        [
-            question,
-            *(
-                str(item.get("content", "")).strip()
-                for item in list(history or [])[-MAX_HISTORY_MESSAGES:]
-                if item.get("role") == "user"
-                and str(item.get("content", "")).strip()
-            ),
-        ]
+    vendor_query = _clip(
+        "\n".join(
+            [
+                question,
+                *(
+                    str(item.get("content", "")).strip()
+                    for item in list(history or [])[-MAX_HISTORY_MESSAGES:]
+                    if item.get("role") == "user"
+                    and str(item.get("content", "")).strip()
+                ),
+            ]
+        ),
+        4_000,
     )
+    reserved_case_chars = min(
+        1_200,
+        max(600, max_input_chars // 3),
+    )
+    vendor_budget = min(
+        3_200,
+        max(
+            0,
+            max_input_chars
+            - len(system_prompt)
+            - 180
+            - reserved_case_chars,
+        ),
+    )
+    vendor_context = (
+        _shared_vendor_context(
+            vendor_query,
+            ranked_hits,
+            max_chars=vendor_budget,
+        )
+        if vendor_budget >= 120
+        else ""
+    )
+    wrapper = f"{system_prompt}\n\n<knowledge_context>\n\n</knowledge_context>"
+    if vendor_context:
+        wrapper += (
+            "\n\n<vendor_configuration_context>\n"
+            f"{vendor_context}\n</vendor_configuration_context>"
+        )
+    available = max_input_chars - len(wrapper) - len(question)
     case_parts: list[str] = []
     used_context_chars = 0
     for rank, hit in enumerate(ranked_hits, start=1):
@@ -1510,20 +1606,13 @@ def build_assistant_messages(
         room = available - used_context_chars - separator_chars
         if room < 20:
             break
-        case_context = format_case_context(hit.case)
-        vendor_context = format_vendor_context(
-            vendor_query,
-            str(hit.case.get("category", "")),
-            max_chars=1_600,
+        candidate_text = (
+            f"{_hit_metadata(hit, rank)}\n"
+            f"{format_case_context(hit.case)}"
         )
-        candidate_text = f"{_hit_metadata(hit, rank)}\n"
-        if vendor_context:
-            # 输入预算较小时优先保留厂商约束，避免被截断后诱发模型猜测命令。
-            candidate_text += f"{vendor_context}\n\n"
-        candidate_text += case_context
         case_text = _clip(
             candidate_text,
-            min(MAX_CASE_CHARS + 1_780, room),
+            min(MAX_CASE_CHARS + 180, room),
         )
         if case_text:
             case_parts.append(case_text)
@@ -1539,6 +1628,11 @@ def build_assistant_messages(
         f"{system_prompt}\n\n<knowledge_context>\n"
         f"{context}\n</knowledge_context>"
     )
+    if vendor_context:
+        system_content += (
+            "\n\n<vendor_configuration_context>\n"
+            f"{vendor_context}\n</vendor_configuration_context>"
+        )
     history_budget = min(
         MAX_HISTORY_CHARS,
         max_input_chars - len(system_content) - len(question),
@@ -1615,6 +1709,29 @@ def build_diagnosis_messages(
     )
     if not query:
         raise ValueError("故障描述不能为空。")
+    reserved_case_chars = min(
+        1_200,
+        max(600, max_input_chars // 3),
+    )
+    vendor_budget = min(
+        3_200,
+        max(
+            0,
+            max_input_chars
+            - len(DIAGNOSIS_SYSTEM_PROMPT)
+            - len(query)
+            - 260
+            - reserved_case_chars,
+        ),
+    )
+    vendor_context = (
+        _shared_vendor_context(query, hits[:3], max_chars=vendor_budget)
+        if vendor_budget >= 120
+        else ""
+    )
+    wrapper_overhead += (
+        len(vendor_context) + 70 if vendor_context else 0
+    )
     available = (
         max_input_chars - wrapper_overhead - len(query)
     )
@@ -1626,16 +1743,11 @@ def build_diagnosis_messages(
         if room < 40:
             break
         case = getattr(hit, "case", {})
-        vendor_context = format_vendor_context(
-            query,
-            str(case.get("category", "")),
-            max_chars=1_600,
+        candidate = (
+            f"{_hit_metadata(hit, rank)}\n"
+            f"{format_case_context(case)}"
         )
-        candidate = f"{_hit_metadata(hit, rank)}\n"
-        if vendor_context:
-            candidate += f"{vendor_context}\n\n"
-        candidate += format_case_context(case)
-        candidate = _clip(candidate, min(MAX_CASE_CHARS + 1_760, room))
+        candidate = _clip(candidate, min(MAX_CASE_CHARS + 160, room))
         if candidate:
             case_parts.append(candidate)
             used_chars += separator + len(candidate)
@@ -1650,6 +1762,11 @@ def build_diagnosis_messages(
         f"{DIAGNOSIS_SYSTEM_PROMPT}\n\n"
         f"<diagnosis_context>\n{context}\n</diagnosis_context>"
     )
+    if vendor_context:
+        system_content += (
+            "\n\n<vendor_configuration_context>\n"
+            f"{vendor_context}\n</vendor_configuration_context>"
+        )
     user_content = (
         f"<fault_description>\n{query}\n</fault_description>\n"
         "请基于以上候选案例完成综合研判，并严格使用规定的五个 Markdown 标题。"

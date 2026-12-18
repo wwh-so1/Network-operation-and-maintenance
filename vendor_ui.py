@@ -61,12 +61,12 @@ def render_vendor_guidance(
         )
         if not detected:
             st.caption(
-                "问题中未识别到设备厂商，以下展示五个常用厂商的核对要点。"
+                "问题中未识别到厂商名称或明确的设备型号，以下展示五个常用厂商的核对要点。"
                 "实际执行前请确认厂商、型号和软件版本。"
             )
         else:
             st.caption(
-                "已按问题中的设备厂商匹配："
+                "已按问题中的厂商名称或设备型号匹配："
                 + "、".join(item.vendor_name for item in guidance)
                 + "。资料仅用于只读定位和变更前核对，不自动下发配置。"
             )

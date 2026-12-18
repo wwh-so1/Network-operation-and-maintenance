@@ -116,6 +116,7 @@ REQUIRED_VENDOR_FIELDS = (
     "id",
     "name",
     "aliases",
+    "model_hints",
     "platforms",
     "command_system",
     "backup",
@@ -174,6 +175,7 @@ def validate_vendor_catalog(payload: object) -> dict[str, Any]:
         raise VendorKnowledgeError("厂商数量必须在 1 到 30 之间。")
     seen_ids: set[str] = set()
     seen_aliases: set[str] = set()
+    seen_model_hints: set[str] = set()
     required_profiles = set(PROFILE_DEFINITIONS)
     for index, vendor in enumerate(vendors, start=1):
         label = f"第 {index} 个厂商"
@@ -200,6 +202,21 @@ def validate_vendor_catalog(payload: object) -> dict[str, Any]:
                 f"{label}的别名与其他厂商重复：{', '.join(sorted(overlap))}"
             )
         seen_aliases.update(normalized_aliases)
+        model_hints = _text_list(
+            vendor["model_hints"],
+            f"{label}的 model_hints",
+        )
+        normalized_hints = {
+            unicodedata.normalize("NFKC", hint).casefold()
+            for hint in model_hints
+        }
+        hint_overlap = seen_model_hints & normalized_hints
+        if hint_overlap:
+            raise VendorKnowledgeError(
+                f"{label}的型号特征与其他厂商重复："
+                f"{', '.join(sorted(hint_overlap))}"
+            )
+        seen_model_hints.update(normalized_hints)
         _text_list(vendor["platforms"], f"{label}的 platforms")
         _text_list(
             vendor["change_boundaries"],
@@ -292,11 +309,11 @@ def _alias_position(text: str, alias: str) -> int:
 
 
 def detect_vendor_ids(text: str) -> tuple[str, ...]:
-    """从自然语言中识别厂商；别名按完整词匹配，避免误伤普通单词。"""
+    """识别明确厂商名或可区分的设备型号，不凭模糊型号猜测品牌。"""
     normalized = unicodedata.normalize("NFKC", str(text or "")).casefold()
     if not normalized:
         return ()
-    found: list[tuple[int, str]] = []
+    explicit_found: list[tuple[int, str]] = []
     for vendor in list_vendors():
         positions = [
             position
@@ -304,9 +321,38 @@ def detect_vendor_ids(text: str) -> tuple[str, ...]:
             if (position := _alias_position(normalized, alias)) >= 0
         ]
         if positions:
-            found.append((min(positions), str(vendor["id"])))
-    found.sort()
-    return tuple(dict.fromkeys(vendor_id for _, vendor_id in found))
+            explicit_found.append((min(positions), str(vendor["id"])))
+    if explicit_found:
+        explicit_found.sort()
+        return tuple(
+            dict.fromkeys(vendor_id for _, vendor_id in explicit_found)
+        )
+
+    # 只有未出现明确厂商标识时才用型号系列推断，避免用户明确写出的品牌
+    # 被型号中的通用字母数字覆盖。特征允许紧跟后缀，例如 C9300X、S5735S。
+    hint_found: list[tuple[int, str]] = []
+    for vendor in list_vendors():
+        positions = [
+            position
+            for hint in vendor["model_hints"]
+            if (position := _hint_position(normalized, hint)) >= 0
+        ]
+        if positions:
+            hint_found.append((min(positions), str(vendor["id"])))
+    hint_found.sort()
+    return tuple(dict.fromkeys(vendor_id for _, vendor_id in hint_found))
+
+
+def _hint_position(text: str, hint: str) -> int:
+    """按型号系列前缀匹配，保留 C9300X 这类后缀扩展。"""
+    normalized = unicodedata.normalize("NFKC", hint).casefold()
+    if normalized.isascii() and re.fullmatch(r"[a-z0-9_-]+", normalized):
+        match = re.search(
+            rf"(?<![a-z0-9]){re.escape(normalized)}",
+            text,
+        )
+        return match.start() if match else -1
+    return text.find(normalized)
 
 
 def profile_key_for_category(category_id: str) -> str | None:
