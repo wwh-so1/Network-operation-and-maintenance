@@ -1,0 +1,54 @@
+name: network-ops-console-auth
+
+services:
+  console:
+    build: .
+    restart: unless-stopped
+    environment:
+      CONSOLE_ACCESS_PASSWORD: ""
+      CONSOLE_ADMIN_PASSWORD: ""
+      CONSOLE_AUTH_MODE: proxy
+      CONSOLE_PROXY_TRUST_NETWORK: "true"
+      CONSOLE_STATE_DB: /app/.state/console.sqlite3
+      LLM_API_URL: "${LLM_API_URL:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_MAX_REQUESTS_PER_HOUR: "${LLM_MAX_REQUESTS_PER_HOUR:-20}"
+      LLM_MAX_INPUT_CHARS: "${LLM_MAX_INPUT_CHARS:-12000}"
+      LLM_MAX_RETRIES: "${LLM_MAX_RETRIES:-2}"
+      LLM_TOTAL_TIMEOUT_SECONDS: "${LLM_TOTAL_TIMEOUT_SECONDS:-120}"
+    expose:
+      - "8501"
+    volumes:
+      - auth_console_state:/app/.state
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.12.0
+    restart: unless-stopped
+    command:
+      - --provider=oidc
+      - --oidc-issuer-url=${OIDC_ISSUER_URL:?请设置企业身份提供商的 OIDC Issuer}
+      - --email-domain=${OAUTH2_EMAIL_DOMAIN:-*}
+      - --client-id=${OIDC_CLIENT_ID:?请设置 OIDC Client ID}
+      - --client-secret=${OIDC_CLIENT_SECRET:?请设置 OIDC Client Secret}
+      - --cookie-secret=${OAUTH2_COOKIE_SECRET:?请设置至少 32 字节的 Cookie Secret}
+      - --cookie-secure=false
+      - --http-address=0.0.0.0:4180
+      - --reverse-proxy=true
+      - --set-xauthrequest=true
+      - --skip-provider-button=false
+      - --upstream=static://200
+
+  gateway:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      - console
+      - oauth2-proxy
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./deploy/nginx-auth.conf:/etc/nginx/nginx.conf:ro
+
+volumes:
+  auth_console_state:

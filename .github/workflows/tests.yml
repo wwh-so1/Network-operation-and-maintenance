@@ -42,3 +42,33 @@ jobs:
 
       - name: 验证容器镜像构建
         run: docker build --tag network-ops-console:ci .
+
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+
+      - name: 配置 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: 检查启动脚本语法
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\start_console.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
+
+      - name: 安装锁定依赖
+        run: python -m pip install -r requirements.lock
+
+      - name: Windows 功能测试
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/test_all.py

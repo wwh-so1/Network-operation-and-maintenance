@@ -37,11 +37,11 @@ git clone https://github.com/wwh-so1/Network-operation-and-maintenance.git
 
 ## 快速开始
 
-环境要求：Python 3.10 及以上。Windows 用户推荐直接双击项目根目录的 `启动控制台.bat`，依赖安装与启动全自动完成，详见下一节「一键启动（Windows）」。
+环境要求：Python 3.12 及以上。Windows 用户推荐直接双击项目根目录的 `启动控制台.bat`，依赖安装与启动全自动完成，详见下一节「一键启动（Windows）」。
 
 ```bash
 cd D:\项目\运维手册项目\运维手册
-pip install -r requirements.txt
+pip install -r requirements.lock
 streamlit run app.py
 ```
 
@@ -139,15 +139,15 @@ api_key = "服务端密钥"
 
 Windows 10/11 用户可直接双击项目根目录的 `启动控制台.bat`，无需手动安装依赖：
 
-1. 首次运行：自动检测 Python（要求 3.10 及以上；未安装或版本过低时给出中文安装指引并暂停窗口），在项目目录创建 `.venv` 虚拟环境、安装 `requirements.txt` 依赖，然后启动控制台并自动打开浏览器；
-2. 后续运行：检测到依赖完整且 `requirements.txt` 未变化时跳过安装，直接启动；
+1. 首次运行：自动检测 Python（要求 3.12 及以上；未安装或版本过低时给出中文安装指引并暂停窗口），在项目目录创建 `.venv` 虚拟环境、安装 `requirements.lock` 锁定依赖，然后启动控制台并自动打开浏览器；
+2. 后续运行：检测到依赖完整且 `requirements.lock` 未变化时跳过安装，直接启动；
 3. 自定义端口：在命令行执行 `启动控制台.bat 8602`（默认使用 8501）；
 4. 停止服务：关闭控制台窗口或按 `Ctrl+C`；
 5. 异常处理：启动失败或异常退出时窗口自动暂停，保留错误信息便于排查；依赖安装失败时按提示设置国内镜像后重试。
 
 实现说明：`.bat` 仅作为 ASCII 启动壳调用 PowerShell（cmd 无法可靠解析含中文的 UTF-8 批处理文件），全部中文提示与启动逻辑位于 `scripts/start_console.ps1`，由启动壳先执行 `chcp 65001` 统一控制台编码，脚本文件以 UTF-8（带 BOM）保存。启动壳依赖 Windows 自带的 PowerShell 5.1（Windows 10/11 默认包含），无需额外安装。
 
-需要强制重装依赖时，删除 `.venv` 目录后重新双击即可；只修改 `requirements.txt` 时，脚本会通过哈希比对自动补装。
+需要强制重装依赖时，删除 `.venv` 目录后重新双击即可；只修改 `requirements.lock` 时，脚本会通过哈希比对自动补装。
 
 ## 容器部署
 
@@ -163,6 +163,25 @@ docker compose up --build -d
 模型地址、名称和密钥可按需设置同名 `LLM_*` 环境变量；未设置时可启动后在网页中配置。
 关闭命令为 `docker compose down`，默认保留状态卷。需要多人集中认证时，应让受信反向代理
 负责单点登录，并按上一节设置 `CONSOLE_AUTH_MODE=proxy`；不要把容器端口直接暴露到公网。
+
+`compose.auth.yaml` 提供独立的企业身份接入示例：控制台只在内部网络监听，Nginx 网关通过
+OAuth2 Proxy 向 OIDC 身份提供商验证用户，并将用户名和角色组作为受信头传入应用。配置
+`OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 和至少 32 字节的
+`OAUTH2_COOKIE_SECRET` 后，用 `docker compose -f compose.auth.yaml config` 检查配置。
+示例只监听宿主机回环地址；正式开放前必须在前面配置 HTTPS，并将 OAuth2 Proxy 的
+`--cookie-secure` 调整为安全 Cookie。
+
+管理员可以在“使用说明”页生成状态数据库一致性备份、查看版本和记录占用，以及查看最近
+30 天模型调用的成功率、平均耗时、平均尝试次数和令牌统计。命令行工具支持：
+
+```powershell
+python scripts/manage_state.py backup --output console-backup.sqlite3
+python scripts/manage_state.py stats
+python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --keep-unpublished 50
+```
+
+清理命令不会删除已发布知识库版本；备份包含额度、反馈、审计和私有知识库版本，应按敏感
+文件保管。恢复时将备份复制为 `.state/console.sqlite3` 并停止应用后再启动。
 
 ## 页面说明
 
@@ -198,6 +217,8 @@ docker compose up --build -d
 ├── requirements.lock               # 已验证的完整精确版本
 ├── Dockerfile                      # Python 3.12 容器镜像与健康检查
 ├── compose.yaml                    # 本机端口、口令和持久化状态卷
+├── compose.auth.yaml               # 受信代理、OAuth2 Proxy 与内部控制台
+├── deploy/nginx-auth.conf          # 认证请求、身份头覆盖和 WebSocket 代理
 ├── 启动控制台.bat                  # Windows 一键启动壳（双击运行，调用 PowerShell 主体）
 ├── README.md                       # 项目说明（本文件）
 ├── .venv/                          # 首次一键启动时自动创建（本机虚拟环境，可删除重建）
@@ -215,6 +236,7 @@ docker compose up --build -d
 │   ├── kb_part3.py                 # 案例：链路、出口、设备、服务器、办公、安全（31 个）
 │   ├── build_kb.py                 # 校验数据并生成 JSON / CSV
 │   ├── build_manual.py             # 生成《企业组网案例故障排除手册》
+│   ├── manage_state.py             # 状态数据库备份、统计和保留策略清理
 │   ├── test_diagnosis.py           # 诊断引擎回归测试
 │   ├── test_knowledge_base.py      # 异常类型、大小、枚举与数量边界测试
 │   ├── test_access_control.py      # 远程监听判定与口令优先级测试
@@ -397,7 +419,7 @@ python scripts/test_app.py
 
 **中文乱码？** Windows 命令行窗口执行 `set PYTHONUTF8=1`；Git Bash 使用 `PYTHONUTF8=1 PYTHONIOENCODING=utf-8 python ...`。一键启动脚本已自动设置 UTF-8，通常无需手动处理。
 
-**依赖安装慢？** 手动安装可使用国内镜像：`pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple`；一键启动时，可先在命令行窗口执行 `set PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple`，再从同一窗口运行 `启动控制台.bat`。
+**依赖安装慢？** 手动安装可使用国内镜像：`pip install -r requirements.lock -i https://pypi.tuna.tsinghua.edu.cn/simple`；一键启动时，可先在命令行窗口执行 `set PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple`，再从同一窗口运行 `启动控制台.bat`。
 
 **自定义知识库报错？** 按提示检查缺失字段、重复编号、分类引用与严重程度/频率取值；手册附录 B 与构建脚本 `build_kb.py` 中有一致的校验规则。
 

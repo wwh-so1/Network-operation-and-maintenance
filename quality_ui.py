@@ -166,3 +166,91 @@ def render_audit_dashboard(administrator: bool) -> None:
         hide_index=True,
         width="stretch",
     )
+
+
+def render_state_maintenance(administrator: bool) -> None:
+    """管理员查看状态库占用并按需生成一致性备份。"""
+    st.markdown("### 状态数据库维护")
+    if not administrator:
+        st.info("状态数据库维护仅对管理员开放。")
+        return
+    try:
+        store = UsageStore()
+        stats = store.state_stats()
+    except UsageStoreError as exc:
+        st.error(str(exc))
+        return
+    columns = st.columns(4)
+    columns[0].metric("知识库版本", stats["knowledge_versions"])
+    columns[1].metric("版本占用", f"{stats['knowledge_version_bytes'] / 1024:.0f} KB")
+    columns[2].metric("反馈记录", stats["feedback"])
+    columns[3].metric("审计记录", stats["audit_events"])
+    st.caption("备份包含额度、反馈、审计、私有知识库版本和发布状态，请按敏感文件保管。")
+    if st.button("生成状态数据库备份", key="state_backup_generate"):
+        try:
+            st.session_state["state_backup_bytes"] = store.backup_database()
+            st.session_state["state_backup_name"] = (
+                "console-state-"
+                + datetime.now().strftime("%Y%m%d-%H%M%S")
+                + ".sqlite3"
+            )
+        except UsageStoreError as exc:
+            st.error(str(exc))
+    if st.session_state.get("state_backup_bytes"):
+        st.download_button(
+            "下载状态数据库备份",
+            data=st.session_state["state_backup_bytes"],
+            file_name=st.session_state.get("state_backup_name", "console-state.sqlite3"),
+            mime="application/vnd.sqlite3",
+            width="stretch",
+            key="state_backup_download",
+        )
+    st.code(
+        "python scripts/manage_state.py backup --output console-backup.sqlite3\n"
+        "python scripts/manage_state.py stats\n"
+        "python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --keep-unpublished 50",
+        language="powershell",
+    )
+
+
+def render_model_metrics(administrator: bool) -> None:
+    """显示最近 30 天模型逻辑调用的成功率、延迟和重试指标。"""
+    st.markdown("### 模型调用运行指标")
+    if not administrator:
+        st.info("模型调用指标仅对管理员显示。")
+        return
+    try:
+        records = UsageStore().model_call_metrics(30)
+    except UsageStoreError as exc:
+        st.error(str(exc))
+        return
+    if not records:
+        st.caption("还没有已完成的新版模型调用记录。")
+        return
+    calls = sum(int(item["calls"]) for item in records)
+    successful = sum(int(item["success"]) for item in records)
+    total_duration = sum(
+        float(item["avg_duration_ms"]) * int(item["calls"]) for item in records
+    )
+    cols = st.columns(4)
+    cols[0].metric("逻辑调用", calls)
+    cols[1].metric("成功率", f"{successful / calls:.1%}" if calls else "—")
+    cols[2].metric("平均耗时", f"{total_duration / calls / 1000:.2f} 秒" if calls else "—")
+    cols[3].metric("平均尝试", f"{sum(float(item['avg_attempts']) * int(item['calls']) for item in records) / calls:.2f}" if calls else "—")
+    st.dataframe(
+        [
+            {
+                "模型": item["model"],
+                "调用数": item["calls"],
+                "成功": item["success"],
+                "平均耗时（毫秒）": round(float(item["avg_duration_ms"]), 1),
+                "平均尝试": round(float(item["avg_attempts"]), 2),
+                "输入令牌": item["prompt_tokens"],
+                "输出令牌": item["completion_tokens"],
+            }
+            for item in records
+        ],
+        hide_index=True,
+        width="stretch",
+        alt="最近三十天各模型的调用量、成功率、延迟、重试次数和令牌统计",
+    )

@@ -282,9 +282,10 @@ def render_model_settings(
                         temperature=0,
                         max_requests_per_hour=0,
                     )
+                    probe_client = ModelClient(probe_config)
                     try:
                         with st.spinner("正在测试模型接口…"):
-                            reply = ModelClient(probe_config).complete(
+                            reply = probe_client.complete(
                                 [
                                     {
                                         "role": "user",
@@ -297,10 +298,26 @@ def render_model_settings(
                             f"接口测试成功，模型返回：{reply[:80]}"
                             + ("；已清空旧模型对话。" if context_changed else ""),
                         )
+                        usage_store.finish_model_call(
+                            reservation.event_id,
+                            model=candidate.model,
+                            duration_ms=probe_client.last_duration_ms,
+                            attempts=probe_client.last_attempts,
+                            success=True,
+                            usage=probe_client.last_usage,
+                        )
                     except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
                         st.session_state["model_settings_notice"] = (
                             "error",
                             f"配置已保存，但接口测试失败：{exc}",
+                        )
+                        usage_store.finish_model_call(
+                            reservation.event_id,
+                            model=candidate.model,
+                            duration_ms=probe_client.last_duration_ms,
+                            attempts=probe_client.last_attempts,
+                            success=False,
+                            usage=probe_client.last_usage,
                         )
                 else:
                     st.session_state["model_settings_notice"] = (
@@ -551,7 +568,23 @@ def render_assistant(
                 reply = "".join(reply_parts).strip()
             except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
                 st.session_state["assistant_error"] = str(exc)
+                usage_store.finish_model_call(
+                    reservation.event_id,
+                    model=config.model,
+                    duration_ms=client.last_duration_ms,
+                    attempts=client.last_attempts,
+                    success=False,
+                    usage=client.last_usage,
+                )
             else:
+                usage_store.finish_model_call(
+                    reservation.event_id,
+                    model=config.model,
+                    duration_ms=client.last_duration_ms,
+                    attempts=client.last_attempts,
+                    success=True,
+                    usage=client.last_usage,
+                )
                 reply_placeholder.markdown(reply)
                 references = [hit.case["id"] for hit in hits]
                 new_messages = [

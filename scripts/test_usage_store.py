@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -190,6 +191,64 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(
             records[0]["details"], {"model": "demo", "tested": True}
         )
+
+    def test_retention_keeps_published_version_and_backup_is_consistent(self) -> None:
+        current = 10_000_000.0
+        published = self.store.save_knowledge_version(
+            b'{"version":0}', "published.json", "admin", 1, 1, now=1
+        )
+        self.store.publish_knowledge_version(
+            str(published["digest"]), "admin", now=2
+        )
+        for index in range(1, 4):
+            self.store.save_knowledge_version(
+                json.dumps({"version": index}).encode(),
+                f"old-{index}.json",
+                "admin",
+                1,
+                1,
+                now=100 + index,
+            )
+        self.store.record_audit("admin", "old", {}, now=1)
+        self.store.record_audit("admin", "new", {}, now=current)
+        removed = self.store.prune_inactive_data(
+            audit_days=30,
+            feedback_days=30,
+            keep_unpublished_versions=1,
+            now=current,
+        )
+        self.assertEqual(removed["audit_events"], 1)
+        self.assertEqual(removed["knowledge_versions"], 2)
+        metadata = self.store.published_knowledge_version_metadata()
+        assert metadata is not None
+        self.assertEqual(metadata["digest"], published["digest"])
+        self.assertEqual(len(self.store.list_knowledge_versions()), 2)
+
+        backup_path = Path(self.temp_dir.name) / "backup.sqlite3"
+        backup_path.write_bytes(self.store.backup_database())
+        backup_store = UsageStore(backup_path)
+        restored = backup_store.published_knowledge_version_metadata()
+        assert restored is not None
+        self.assertEqual(restored["digest"], published["digest"])
+        self.assertEqual(backup_store.state_stats()["knowledge_versions"], 2)
+
+    def test_model_call_metrics_record_outcome_and_tokens(self) -> None:
+        event = self.store.reserve_model_call("user-a", 10, "chat", now=1000)
+        self.store.finish_model_call(
+            event.event_id,
+            model="demo-model",
+            duration_ms=1250,
+            attempts=2,
+            success=True,
+            usage={"prompt_tokens": 12, "completion_tokens": 5},
+            now=1001,
+        )
+        metrics = self.store.model_call_metrics(30, now=1002)
+        self.assertEqual(len(metrics), 1)
+        self.assertEqual(metrics[0]["calls"], 1)
+        self.assertEqual(metrics[0]["success"], 1)
+        self.assertEqual(metrics[0]["avg_attempts"], 2)
+        self.assertEqual(metrics[0]["completion_tokens"], 5)
 
 
 if __name__ == "__main__":

@@ -38,7 +38,12 @@ from knowledge_base import (
 from knowledge_ui import render_knowledge_versions
 from model_api import ModelConfig
 from project_links import ARCHIVE_URL, CLONE_URL, REPOSITORY_URL
-from quality_ui import render_audit_dashboard, render_feedback_dashboard
+from quality_ui import (
+    render_audit_dashboard,
+    render_feedback_dashboard,
+    render_model_metrics,
+    render_state_maintenance,
+)
 from session_state import clear_knowledge_dependent_state
 from ui_theme import apply_console_theme
 from usage_store import UsageStore, UsageStoreError
@@ -137,6 +142,9 @@ def init_state() -> None:
         "custom_kb_filename": "",
         "loaded_kb_version": "",
         "kb_version_notice": "",
+        "published_kb_cache_digest": "",
+        "published_kb_cache_bytes": None,
+        "published_kb_cache_filename": "",
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -550,6 +558,7 @@ def main() -> None:
         else:
             loaded_digest = str(st.session_state.get("loaded_kb_version", ""))
             version = None
+            published_cache_hit = False
             if loaded_digest and loaded_digest != "__builtin__":
                 try:
                     version = UsageStore().load_knowledge_version(loaded_digest)
@@ -559,14 +568,53 @@ def main() -> None:
                     st.session_state.pop("loaded_kb_version", None)
             elif not loaded_digest:
                 try:
-                    version = UsageStore().published_knowledge_version()
+                    store = UsageStore()
+                    metadata = store.published_knowledge_version_metadata()
+                    if metadata is None:
+                        st.session_state["published_kb_cache_digest"] = ""
+                        st.session_state["published_kb_cache_bytes"] = None
+                        st.session_state["published_kb_cache_filename"] = ""
+                    elif (
+                        metadata["digest"]
+                        == st.session_state["published_kb_cache_digest"]
+                        and isinstance(
+                            st.session_state["published_kb_cache_bytes"], bytes
+                        )
+                    ):
+                        published_cache_hit = True
+                        version = {
+                            "digest": metadata["digest"],
+                            "filename": metadata["filename"],
+                            "content": st.session_state["published_kb_cache_bytes"],
+                        }
+                    else:
+                        version = store.load_knowledge_version(
+                            str(metadata["digest"])
+                        )
+                        if version is not None:
+                            st.session_state["published_kb_cache_digest"] = metadata[
+                                "digest"
+                            ]
+                            st.session_state["published_kb_cache_bytes"] = version[
+                                "content"
+                            ]
+                            st.session_state["published_kb_cache_filename"] = version[
+                                "filename"
+                            ]
                 except UsageStoreError:
                     version = None
             if version is not None and isinstance(version.get("content"), bytes):
-                bundle = activate_custom_knowledge(
-                    version["content"],
-                    str(version["filename"]),
-                )
+                if (
+                    published_cache_hit
+                    and st.session_state["custom_kb_digest"] == version["digest"]
+                    and st.session_state["custom_kb_bundle"] is not None
+                ):
+                    bundle = st.session_state["custom_kb_bundle"]
+                else:
+                    bundle = activate_custom_knowledge(
+                        version["content"],
+                        str(version["filename"]),
+                    )
                 if bundle is not None:
                     kb, engine = bundle
                     active_kb_bytes = version["content"]
@@ -994,6 +1042,8 @@ def main() -> None:
         )
         render_feedback_dashboard(model_admin_access)
         render_audit_dashboard(model_admin_access)
+        render_model_metrics(model_admin_access)
+        render_state_maintenance(model_admin_access)
 
     if active_view == "运维控制台":
         render_console_page()

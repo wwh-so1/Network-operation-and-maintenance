@@ -8,8 +8,8 @@
 #     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start_console.ps1 8501
 #
 # 说明：
-#   - 首次运行自动创建 .venv 虚拟环境并安装 requirements.txt；
-#   - 后续运行跳过重复安装，requirements.txt 变化时自动补装；
+#   - 首次运行自动创建 .venv 虚拟环境并安装 requirements.lock；
+#   - 后续运行跳过重复安装，requirements.lock 变化时自动补装；
 #   - 启动后由 Streamlit 自动打开浏览器；
 #   - 本文件以 UTF-8（带 BOM）+ CRLF 保存，
 #     保证 Windows PowerShell 5.1 下中文注释与提示正常显示。
@@ -65,17 +65,17 @@ Write-Host "  Windows 一键启动"
 Write-Host "============================================================"
 Write-Host ""
 
-if (-not (Test-Path -LiteralPath "requirements.txt")) {
-    Show-Fail "未找到 requirements.txt，请确认脚本与项目文件位于同一目录。"
+if (-not (Test-Path -LiteralPath "requirements.lock")) {
+    Show-Fail "未找到 requirements.lock，请确认脚本与项目文件位于同一目录。"
 }
 
 # ---------- 1. 检测 Python ----------
 # 用候选解释器执行一行版本探测脚本：
-#   >= 3.10 输出 OK，< 3.10 输出 OLD，无法执行返回 $null
+#   >= 3.12 输出 OK，< 3.12 输出 OLD，无法执行返回 $null
 function Test-PythonCandidate([string]$Exe, [string[]]$PreArgs) {
     try {
         # & 调用外部命令，@PreArgs 展开前置参数（如 py 的 -3）
-        $output = & $Exe @PreArgs -c "import sys; print('OK' if sys.version_info >= (3, 10) else 'OLD')" 2>$null
+        $output = & $Exe @PreArgs -c "import sys; print('OK' if sys.version_info >= (3, 12) else 'OLD')" 2>$null
     } catch {
         return $null
     }
@@ -112,13 +112,13 @@ foreach ($candidate in $candidates) {
 
 if (-not $pythonExe) {
     if ($oldVersionFound) {
-        Write-Host "[错误] 检测到的 Python 版本低于 3.10，本项目需要 Python 3.10 及以上版本。" -ForegroundColor Red
+        Write-Host "[错误] 检测到的 Python 版本低于 3.12，本项目需要 Python 3.12 及以上版本。" -ForegroundColor Red
         Write-Host "       请前往 https://www.python.org/downloads/ 安装新版后重试。"
     } else {
         Write-Host "[错误] 未检测到可用的 Python。" -ForegroundColor Red
         Write-Host ""
         Write-Host "请按以下步骤安装："
-        Write-Host "  1. 打开 https://www.python.org/downloads/ 下载 Python 3.10 或更高版本；"
+        Write-Host "  1. 打开 https://www.python.org/downloads/ 下载 Python 3.12 或更高版本；"
         Write-Host "  2. 安装时务必勾选「Add python.exe to PATH」；"
         Write-Host "  3. 安装完成后重新双击本脚本。"
     }
@@ -132,7 +132,7 @@ Write-Host "[环境] 已检测到 $versionText"
 # ---------- 2. 创建或复用虚拟环境 ----------
 $VenvDir = Join-Path $ProjectDir ".venv"                    # 虚拟环境目录（已入 .gitignore）
 $VenvPython = Join-Path $VenvDir "Scripts\python.exe"       # 虚拟环境内的解释器
-$DepsFlag = Join-Path $VenvDir ".deps_ready"                # 依赖就绪标记文件，存 requirements.txt 的哈希
+$DepsFlag = Join-Path $VenvDir ".deps_ready"                # 依赖就绪标记文件，存 requirements.lock 的哈希
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     Write-Host "[环境] 首次运行，正在创建虚拟环境 .venv …"
@@ -146,8 +146,8 @@ if (-not (Test-Path -LiteralPath $VenvPython)) {
 }
 
 # ---------- 3. 安装依赖（首次或依赖变化时） ----------
-$RequirementsPath = Join-Path $ProjectDir "requirements.txt"
-# 计算 requirements.txt 的 MD5 指纹，与上次安装记录比对，决定是否重装
+$RequirementsPath = Join-Path $ProjectDir "requirements.lock"
+# 计算 requirements.lock 的 MD5 指纹，与上次安装记录比对，决定是否重装
 $RequirementsHash = (Get-FileHash -LiteralPath $RequirementsPath -Algorithm MD5).Hash
 $NeedInstall = $true
 
@@ -165,7 +165,7 @@ if (Test-Path -LiteralPath $DepsFlag) {
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[环境] 检测到依赖不完整，将重新安装。"
     } elseif ($savedHash -ne $RequirementsHash) {
-        Write-Host "[环境] requirements.txt 已更新，将重新安装依赖。"
+        Write-Host "[环境] requirements.lock 已更新，将重新安装依赖。"
     } else {
         $NeedInstall = $false   # 标记存在、导入正常、哈希一致：跳过安装
     }
@@ -177,7 +177,7 @@ if ($NeedInstall) {
     # 升级 pip（失败不阻断，后续安装会给出明确结果）
     & $VenvPython -m pip install --upgrade pip --disable-pip-version-check 2>$null | Out-Null
 
-    # pip install -r：按 requirements.txt 安装全部依赖到 .venv
+    # pip install -r：按 requirements.lock 安装全部依赖到 .venv
     & $VenvPython -m pip install -r $RequirementsPath --disable-pip-version-check
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
@@ -195,7 +195,7 @@ if ($NeedInstall) {
         exit 1
     }
 
-    # 记录本次 requirements.txt 的哈希，下次运行据此跳过安装
+    # 记录本次 requirements.lock 的哈希，下次运行据此跳过安装
     Set-Content -LiteralPath $DepsFlag -Value $RequirementsHash -Encoding ASCII -NoNewline
     Write-Host "[依赖] 依赖安装完成。"
 } else {

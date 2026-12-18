@@ -7,8 +7,10 @@ import os
 import json
 import hashlib
 import sqlite3
+import tempfile
 import time
 from contextlib import contextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +31,7 @@ class UsageReservation:
     used: int
     remaining: int
     retry_after: int = 0
+    event_id: int | None = None
 
 
 class UsageStore:
@@ -46,7 +49,14 @@ class UsageStore:
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         principal TEXT NOT NULL,
                         kind TEXT NOT NULL,
-                        created_at REAL NOT NULL
+                        created_at REAL NOT NULL,
+                        model TEXT NOT NULL DEFAULT '',
+                        duration_ms REAL,
+                        attempts INTEGER,
+                        success INTEGER,
+                        prompt_tokens INTEGER,
+                        completion_tokens INTEGER,
+                        finished_at REAL
                     );
                     CREATE INDEX IF NOT EXISTS idx_model_usage_principal_time
                         ON model_usage(principal, created_at);
@@ -105,6 +115,22 @@ class UsageStore:
                     connection.execute(
                         "ALTER TABLE knowledge_versions ADD COLUMN published_by TEXT NOT NULL DEFAULT ''"
                     )
+                usage_columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(model_usage)")
+                }
+                for column, definition in (
+                    ("model", "TEXT NOT NULL DEFAULT ''"),
+                    ("duration_ms", "REAL"),
+                    ("attempts", "INTEGER"),
+                    ("success", "INTEGER"),
+                    ("prompt_tokens", "INTEGER"),
+                    ("completion_tokens", "INTEGER"),
+                    ("finished_at", "REAL"),
+                ):
+                    if column not in usage_columns:
+                        connection.execute(
+                            f"ALTER TABLE model_usage ADD COLUMN {column} {definition}"
+                        )
         except (OSError, sqlite3.Error) as exc:
             raise UsageStoreError(f"无法初始化服务端状态数据库：{exc}") from exc
 
@@ -222,7 +248,7 @@ class UsageStore:
                     0,
                     retry_after,
                 )
-            connection.execute(
+            cursor = connection.execute(
                 "INSERT INTO model_usage(principal, kind, created_at) VALUES (?, ?, ?)",
                 (principal, kind, current),
             )
@@ -234,6 +260,7 @@ class UsageStore:
                 used,
                 max(0, limit - used) if limit > 0 else -1,
                 0,
+                int(cursor.lastrowid),
             )
         except sqlite3.Error as exc:
             connection.rollback()
@@ -254,6 +281,80 @@ class UsageStore:
         if not row:
             return 0
         return max(0, int(float(row[0]) - current + 0.999))
+
+    def finish_model_call(
+        self,
+        event_id: int | None,
+        *,
+        model: str,
+        duration_ms: float,
+        attempts: int,
+        success: bool,
+        usage: Mapping[str, int] | None = None,
+        now: float | None = None,
+    ) -> None:
+        """补充逻辑调用的耗时、尝试次数和可用令牌统计，不保存正文。"""
+        if event_id is None:
+            return
+        completed_at = time.time() if now is None else now
+        values = usage or {}
+        try:
+            with self._connection() as connection:
+                connection.execute(
+                    """
+                    UPDATE model_usage SET
+                        model = ?, duration_ms = ?, attempts = ?, success = ?,
+                        prompt_tokens = ?, completion_tokens = ?, finished_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        model[:200],
+                        max(0.0, float(duration_ms)),
+                        max(1, int(attempts)),
+                        int(success),
+                        values.get("prompt_tokens"),
+                        values.get("completion_tokens"),
+                        completed_at,
+                        event_id,
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法记录模型调用指标：{exc}") from exc
+
+    def model_call_metrics(self, days: int = 30, *, now: float | None = None) -> list[dict[str, object]]:
+        current = time.time() if now is None else now
+        cutoff = current - max(1, int(days)) * 86_400
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT COALESCE(NULLIF(model, ''), '未知模型'),
+                           COUNT(*),
+                           COALESCE(SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END), 0),
+                           AVG(duration_ms), AVG(attempts),
+                           COALESCE(SUM(prompt_tokens), 0),
+                           COALESCE(SUM(completion_tokens), 0)
+                    FROM model_usage
+                    WHERE created_at >= ? AND kind = 'chat' AND success IS NOT NULL
+                    GROUP BY COALESCE(NULLIF(model, ''), '未知模型')
+                    ORDER BY COUNT(*) DESC
+                    """,
+                    (cutoff,),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取模型调用指标：{exc}") from exc
+        return [
+            {
+                "model": row[0],
+                "calls": int(row[1]),
+                "success": int(row[2]),
+                "avg_duration_ms": float(row[3] or 0),
+                "avg_attempts": float(row[4] or 0),
+                "prompt_tokens": int(row[5]),
+                "completion_tokens": int(row[6]),
+            }
+            for row in rows
+        ]
 
     def record_login_failure(
         self,
@@ -595,16 +696,34 @@ class UsageStore:
             raise UsageStoreError(f"无法取消知识库版本发布：{exc}") from exc
 
     def published_knowledge_version(self) -> dict[str, object] | None:
+        metadata = self.published_knowledge_version_metadata()
+        if not metadata:
+            return None
+        return self.load_knowledge_version(str(metadata["digest"]))
+
+    def published_knowledge_version_metadata(self) -> dict[str, object] | None:
         try:
             with self._connection() as connection:
                 row = connection.execute(
-                    "SELECT digest FROM knowledge_versions WHERE is_published = 1 LIMIT 1"
+                    """
+                    SELECT digest, filename, size_bytes, case_count,
+                           category_count, published_at, published_by
+                    FROM knowledge_versions WHERE is_published = 1 LIMIT 1
+                    """
                 ).fetchone()
         except sqlite3.Error as exc:
             raise UsageStoreError(f"无法读取已发布知识库版本：{exc}") from exc
         if not row:
             return None
-        return self.load_knowledge_version(str(row[0]))
+        return {
+            "digest": row[0],
+            "filename": row[1],
+            "size_bytes": row[2],
+            "case_count": row[3],
+            "category_count": row[4],
+            "published_at": row[5],
+            "published_by": row[6],
+        }
 
     def record_audit(
         self,
@@ -660,3 +779,95 @@ class UsageStore:
                 }
             )
         return records
+
+    def backup_database(self) -> bytes:
+        """生成包含 WAL 中已提交内容的一致性 SQLite 快照。"""
+        descriptor, temp_name = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(descriptor)
+        temp_path = Path(temp_name)
+        source = None
+        destination = None
+        try:
+            source = self._connect()
+            destination = sqlite3.connect(temp_path)
+            source.backup(destination)
+            destination.commit()
+            return temp_path.read_bytes()
+        except (OSError, sqlite3.Error) as exc:
+            raise UsageStoreError(f"无法生成状态数据库备份：{exc}") from exc
+        finally:
+            if destination is not None:
+                destination.close()
+            if source is not None:
+                source.close()
+            temp_path.unlink(missing_ok=True)
+
+    def prune_inactive_data(
+        self,
+        *,
+        audit_days: int = 365,
+        feedback_days: int = 365,
+        keep_unpublished_versions: int = 50,
+        now: float | None = None,
+    ) -> dict[str, int]:
+        """清理过期运行数据和多余未发布快照，已发布版本永不自动删除。"""
+        current = time.time() if now is None else now
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            usage = connection.execute(
+                "DELETE FROM model_usage WHERE created_at < ?",
+                (current - 7_200,),
+            ).rowcount
+            audit = connection.execute(
+                "DELETE FROM audit_events WHERE created_at < ?",
+                (current - max(1, int(audit_days)) * 86_400,),
+            ).rowcount
+            feedback = connection.execute(
+                "DELETE FROM feedback WHERE created_at < ?",
+                (current - max(1, int(feedback_days)) * 86_400,),
+            ).rowcount
+            keep = max(1, min(int(keep_unpublished_versions), 500))
+            versions = connection.execute(
+                """
+                DELETE FROM knowledge_versions
+                WHERE is_published = 0
+                  AND digest NOT IN (
+                      SELECT digest FROM knowledge_versions
+                      WHERE is_published = 0
+                      ORDER BY created_at DESC LIMIT ?
+                  )
+                """,
+                (keep,),
+            ).rowcount
+            connection.execute("COMMIT")
+            return {
+                "model_usage": max(0, usage),
+                "audit_events": max(0, audit),
+                "feedback": max(0, feedback),
+                "knowledge_versions": max(0, versions),
+            }
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise UsageStoreError(f"无法清理状态数据库：{exc}") from exc
+        finally:
+            connection.close()
+
+    def state_stats(self) -> dict[str, int]:
+        try:
+            with self._connection() as connection:
+                versions, version_bytes = connection.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM knowledge_versions"
+                ).fetchone()
+                feedback = connection.execute("SELECT COUNT(*) FROM feedback").fetchone()[0]
+                audit = connection.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+                usage = connection.execute("SELECT COUNT(*) FROM model_usage").fetchone()[0]
+        except sqlite3.Error as exc:
+            raise UsageStoreError(f"无法读取状态数据库统计：{exc}") from exc
+        return {
+            "knowledge_versions": int(versions),
+            "knowledge_version_bytes": int(version_bytes),
+            "feedback": int(feedback),
+            "audit_events": int(audit),
+            "model_usage": int(usage),
+        }
