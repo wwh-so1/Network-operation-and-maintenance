@@ -28,6 +28,8 @@ from assistant_ui import (
     render_model_status,
 )
 from diagnosis import DEFAULT_MIN_SCORE, DiagnosisEngine, DiagnosisHit
+from embedding_api import load_embedding_config
+from hybrid_retrieval import HybridRetriever
 from knowledge_base import (
     KnowledgeBase,
     KnowledgeBaseError,
@@ -314,7 +316,7 @@ def render_console_hit(hit: DiagnosisHit, kb: KnowledgeBase, rank: int) -> None:
             render_case_content(case)
 
 
-def render_quick_console(kb: KnowledgeBase, engine: DiagnosisEngine) -> None:
+def render_quick_console(kb: KnowledgeBase, engine: DiagnosisEngine, retriever: HybridRetriever | None = None) -> None:
     """渲染控制台左侧的快速诊断工作区。"""
     st.caption("快速排障")
     st.markdown("### 快速诊断")
@@ -356,7 +358,7 @@ def render_quick_console(kb: KnowledgeBase, engine: DiagnosisEngine) -> None:
             st.warning("描述过短，请补充更多故障细节。")
         else:
             with st.spinner("正在匹配案例…"):
-                console_hits = engine.diagnose(query, top_k=3)
+                console_hits = retriever.search(query, top_k=3) if retriever else engine.diagnose(query, top_k=3)
             st.session_state["console_results"] = console_hits
             st.session_state["console_query_text"] = query
 
@@ -382,6 +384,7 @@ def render_console(
     model_config: ModelConfig,
     model_config_error: str = "",
     principal: str = "local",
+    retriever: HybridRetriever | None = None,
 ) -> None:
     """运维控制台：统计概览 + 快速诊断入口。"""
     total = kb.case_count
@@ -454,7 +457,7 @@ def render_console(
     workspace_left, workspace_right = st.columns([1.05, 1.15], gap="large")
     with workspace_left:
         with st.container(border=True, key="quick_panel"):
-            render_quick_console(kb, engine)
+            render_quick_console(kb, engine, retriever)
     with workspace_right:
         with st.container(border=True, key="assistant_panel"):
             render_assistant(
@@ -463,6 +466,7 @@ def render_console(
                 model_config,
                 model_config_error,
                 principal,
+                retriever,
             )
 
 
@@ -634,6 +638,14 @@ def main() -> None:
                 st.session_state["custom_kb_filename"] = ""
 
     effective_kb_bytes = active_kb_bytes or read_bytes(str(JSON_PATH))
+    retriever = None
+    try:
+        embedding_config = load_embedding_config()
+    except ValueError as exc:
+        embedding_config = None
+        st.sidebar.error(f"语义检索配置无效，已使用本地检索：{exc}")
+    if embedding_config is not None and embedding_config.is_ready:
+        retriever = HybridRetriever(engine, kb, embedding_config)
 
     with st.sidebar:
         st.markdown("---")
@@ -658,6 +670,10 @@ def main() -> None:
         st.caption(
             f"词表规模 {info['vocab_size']:,} ｜ 同义词组 {info['synonym_groups']} ｜ "
             f"领域术语 {info['domain_terms']}"
+        )
+        st.caption(
+            f"混合检索：已启用（{embedding_config.model}，权重 {embedding_config.weight:.0%}），Embeddings 失败时自动回退本地算法。"
+            if retriever else "混合检索：未配置，当前使用本地综合相似度算法。"
         )
         render_knowledge_versions(
             model_admin_access,
@@ -740,6 +756,7 @@ def main() -> None:
             model_config,
             model_config_error,
             console_principal,
+            retriever,
         )
 
     # ---------- 故障诊断 ----------
@@ -796,11 +813,10 @@ def main() -> None:
                 st.warning("描述过短，请补充更多故障细节。")
             else:
                 with st.spinner("正在计算综合相似度…"):
-                    hits = engine.diagnose(
-                        query,
-                        top_k=top_k,
-                        min_score=min_score,
-                        use_fuzzy=use_fuzzy,
+                    hits = (
+                        retriever.search(query, top_k=top_k, min_score=min_score, use_fuzzy=use_fuzzy)
+                        if retriever else
+                        engine.diagnose(query, top_k=top_k, min_score=min_score, use_fuzzy=use_fuzzy)
                     )
                 st.session_state["diagnosis_results"] = hits
                 st.session_state["diagnosis_query"] = query

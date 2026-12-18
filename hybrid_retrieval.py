@@ -1,0 +1,62 @@
+# -*- coding: utf-8 -*-
+"""可回退到本地算法语义混合检索。"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+
+from diagnosis import DiagnosisEngine, DiagnosisHit
+from embedding_api import EmbeddingClient, EmbeddingConfig, cosine_similarity
+from knowledge_base import KnowledgeBase
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+
+class HybridRetriever:
+    """融合本地综合相似度与可选 Embeddings 余弦相似度。"""
+
+    def __init__(self, engine: DiagnosisEngine, kb: KnowledgeBase, config: EmbeddingConfig) -> None:
+        self.engine = engine
+        self.kb = kb
+        self.config = config
+        self.client = EmbeddingClient(config)
+        self._vectors: list[list[float]] | None = None
+        self.last_error = ""
+
+    def _ensure_vectors(self) -> list[list[float]]:
+        if self._vectors is None:
+            texts = [self.kb.case_search_text(case) for case in self.engine.cases]
+            vectors: list[list[float]] = []
+            for start in range(0, len(texts), 64):
+                vectors.extend(self.client.embed(texts[start:start + 64]))
+            self._vectors = vectors
+        return self._vectors
+
+    def search(self, query: str, **kwargs) -> list[DiagnosisHit]:
+        base = self.engine.diagnose(query, **kwargs)
+        top_k = int(kwargs.get("top_k", 5))
+        min_score = float(kwargs.get("min_score", 0.12))
+        use_fuzzy = bool(kwargs.get("use_fuzzy", True))
+        try:
+            vectors = self._ensure_vectors()
+            query_vector = self.client.embed([query])[0]
+        except Exception as exc:
+            self.last_error = str(exc)
+            logger.warning("semantic_retrieval status=fallback error_type=%s", type(exc).__name__)
+            return base
+        self.last_error = ""
+        all_base = self.engine.diagnose(
+            query, top_k=len(self.engine.cases), min_score=0.0, use_fuzzy=use_fuzzy
+        )
+        weight = self.config.weight
+        combined = []
+        for hit in all_base:
+            index = self.engine.cases.index(hit.case)
+            semantic = max(0.0, cosine_similarity(query_vector, vectors[index]))
+            score = hit.score * (1 - weight) + semantic * weight
+            if score >= min_score:
+                combined.append(replace(hit, score=score))
+        combined.sort(key=lambda hit: hit.score, reverse=True)
+        return combined[:top_k] or base[:top_k]

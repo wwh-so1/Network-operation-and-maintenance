@@ -376,6 +376,7 @@ def render_assistant(
     config: ModelConfig,
     config_error: str,
     principal: str = "local",
+    retriever=None,
 ) -> None:
     """在控制台展示带知识库检索的大模型对话。"""
     st.caption("智能问答")
@@ -602,7 +603,7 @@ def render_assistant(
             pending, st.session_state["assistant_messages"]
         )
         with st.spinner("正在检索相关案例并生成回答…"):
-            hits = engine.diagnose(retrieval_query, top_k=3)
+            hits = retriever.search(retrieval_query, top_k=3) if retriever else engine.diagnose(retrieval_query, top_k=3)
         with st.chat_message("assistant"):
             reply_placeholder = st.empty()
             reply_parts: list[str] = []
