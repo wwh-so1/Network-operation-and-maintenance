@@ -218,6 +218,26 @@ python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --keep
 清理命令不会删除已发布知识库版本；备份包含额度、反馈、审计和私有知识库版本，应按敏感
 文件保管。恢复时将备份复制为 `.state/console.sqlite3` 并停止应用后再启动。
 
+## 独立诊断 API
+
+诊断能力可脱离 Streamlit 以 HTTP 服务运行，默认绑定 `127.0.0.1:8088`：
+
+```powershell
+$env:OPS_API_KEY = "内部调用密钥"
+python scripts/run_api.py
+```
+
+接口包括公开的 `GET /healthz`、需要 `Authorization: Bearer <密钥>` 的
+`GET /v1/knowledge/stats` 和 `POST /v1/diagnose`。诊断请求示例：
+
+```json
+{"query":"能上内网不能上网，NAT有问题","top_k":3,"min_score":0.12,"use_fuzzy":true}
+```
+
+服务复用内置知识库、本地综合诊断及可选混合检索；请求体最大 16 KB、问题最长 2000 字符、
+返回数量限制为 1～10。可通过 `OPS_API_HOST`、`OPS_API_PORT` 调整监听地址和端口。服务不暴露
+浏览器会话、模型密钥和人工对话正文；远程开放时应放在带 TLS、认证和限流的受信网关后。
+
 ## 页面说明
 
 应用顶部提供四个功能页面，默认进入「运维控制台」。页面内容按选择加载，不执行隐藏页面：
