@@ -205,11 +205,12 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     border-radius: var(--radius-lg) !important;
     box-shadow: none;
 }
-.st-key-quick_panel,
-.st-key-assistant_panel {
+.st-key-assistant_panel,
+.st-key-unified_diagnosis_panel {
     padding: 1.05rem 1.15rem 1.2rem !important;
 }
-.st-key-assistant_panel {background: #fbfbfa !important;}
+.st-key-assistant_panel,
+.st-key-unified_diagnosis_panel {background: #fbfbfa !important;}
 
 /* KPI 指标带：外层无框，内部为独立轻卡片 */
 .st-key-kpi_strip {
@@ -286,14 +287,6 @@ div[data-testid="stMetricValue"] {
 .stTextArea textarea:focus {
     border-color: #9a9a96 !important;
     box-shadow: 0 0 0 3px rgba(13, 13, 13, 0.07) !important;
-}
-.st-key-console_query input {
-    min-height: 3rem;
-    padding: 0 0.95rem;
-    background: var(--surface-soft) !important;
-    border-color: var(--border) !important;
-    border-radius: 14px !important;
-    font-size: 0.95rem;
 }
 .stButton > button,
 .stDownloadButton > button,
@@ -483,7 +476,7 @@ button:disabled {
     .st-key-chart_category,
     .st-key-chart_severity,
     .st-key-chart_frequency,
-    .st-key-quick_panel {min-height: auto;}
+    .st-key-unified_diagnosis_panel {min-height: auto;}
 }
 @media (max-width: 640px) {
     .block-container {padding: 3.15rem 0.9rem 2.5rem !important;}
@@ -497,12 +490,10 @@ button:disabled {
     div[data-testid="stRadioGroup"] {display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%;}
     [data-testid="stRadioOption"] {justify-content: center; padding: 0.42rem 0.55rem !important;}
     [data-testid="stRadioOption"] p {font-size: 0.8rem;}
-    .stMain [data-testid="stHorizontalBlock"]:has(.st-key-console_example_0),
     .stMain [data-testid="stHorizontalBlock"]:has(.st-key-example_0) {
         flex-direction: column !important;
         align-items: stretch !important;
     }
-    .stMain [data-testid="stHorizontalBlock"]:has(.st-key-console_example_0) > [data-testid="stColumn"],
     .stMain [data-testid="stHorizontalBlock"]:has(.st-key-example_0) > [data-testid="stColumn"] {
         width: 100% !important;
         min-width: 100% !important;

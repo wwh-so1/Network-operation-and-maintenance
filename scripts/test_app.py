@@ -6,8 +6,8 @@
 
 覆盖内容：
 1. 应用首屏渲染：4 个页签、控制台 KPI 卡片与 3 张分布图表；
-2. 控制台快速诊断：输入故障现象、示例按钮触发、前 3 条匹配摘要展示；
-3. 引导联动：同步查询到「故障诊断」页并自动完成诊断；
+2. 融合诊断：模型缺失时仍返回前 3 条本地证据、原因和处置；
+3. 引导联动：从融合对话进入「故障诊断」页并自动完成诊断；
 4. 原有页面回归：故障诊断页仍可正常出结果，知识库浏览筛选控件存在；
 5. 未匹配输入的提示行为。
 """
@@ -48,7 +48,7 @@ from usage_store import UsageStore  # noqa: E402
 
 # 期望的页签结构与顺序（与 app.py 中 st.tabs 定义一致）
 EXPECTED_VIEWS = ["运维控制台", "故障诊断", "知识库浏览", "使用说明"]
-# 控制台快速诊断的测试查询：刻意不加空格，模拟真实口语输入，应命中 INET-01
+# 融合诊断测试查询：刻意不加空格，模拟真实口语输入，应命中 INET-01
 CONSOLE_QUERY = "能上内网不能上网，NAT可能有问题"
 
 # 收集所有失败项，跑完统一汇总（而非首个失败即中止）
@@ -99,7 +99,7 @@ def main() -> int:
         check((label, value) in metric_pairs, f"控制台 KPI 卡片：{label} = {value}")
 
     header_text = markdown_text(at)
-    for header in ["知识库态势", "分类分布", "严重程度分布", "发生频率分布", "快速诊断"]:
+    for header in ["知识库态势", "分类分布", "严重程度分布", "发生频率分布", "智能故障诊断"]:
         check(header in header_text, f"控制台区块渲染：{header}")
     theme_markup = next(
         value
@@ -112,62 +112,60 @@ def main() -> int:
     )
     check('class="back-to-top"' in theme_markup, "控制台提供固定定位的回到顶部入口")
     check('href="#page-top"' in theme_markup, "回到顶部入口指向页面顶端锚点")
-    check("大模型运维助手" in header_text, "控制台渲染大模型对话区")
+    check("智能故障诊断" in header_text, "控制台渲染融合诊断与对话工作区")
 
-    # ---------- 2. 控制台快速诊断（手动输入） ----------
-    # 模拟用户在控制台输入框填入查询并点击“快速诊断”按钮
-    at.text_input(key="console_query").set_value(CONSOLE_QUERY)
-    diagnose_button = find_button(at, "快速诊断")
-    check(diagnose_button is not None, "控制台存在“快速诊断”按钮")
+    # ---------- 2. 融合诊断：模型不可用时仍返回本地结果 ----------
+    at.text_area(key="assistant_question").set_value(CONSOLE_QUERY)
+    diagnose_button = at.button(key="assistant_submit")
+    check(not diagnose_button.disabled, "未配置模型时仍可开始本地诊断")
     diagnose_button.click()
     at.run()
 
-    check(not at.exception, "控制台快速诊断执行无异常")
+    check(not at.exception, "融合诊断本地降级执行无异常")
     result_text = markdown_text(at)
-    check("INET-01" in result_text, "快速诊断 Top 结果命中 INET-01")
-    check("首要原因" in result_text and "首要解决方案" in result_text, "摘要包含首要原因与解决方案")
-    check(expected_case["causes"][0] in result_text, "摘要展示 INET-01 的首要原因内容")
-    check(expected_case["solutions"][0] in result_text, "摘要展示 INET-01 的首要解决方案内容")
-    check("相似度" in result_text, "摘要展示相似度")
-    check("查看完整排查与处置建议" in "\n".join(e.label for e in at.expander), "结果卡片提供完整案例展开入口")
+    assistant_messages = at.session_state["assistant_messages"]
+    check(assistant_messages[-1]["local_only"], "模型不可用时自动降级为本地诊断")
+    check("INET-01" in result_text, "融合诊断 Top 结果命中 INET-01")
+    check("首要原因" in result_text and "首要处置" in result_text, "本地结果包含原因与处置")
+    check(expected_case["causes"][0] in result_text, "本地结果展示 INET-01 首要原因")
+    check(expected_case["solutions"][0] in result_text, "本地结果展示 INET-01 首要处置")
+    check("综合相似度" in result_text, "本地结果展示相似度")
+    check(
+        "本地诊断依据（前 3 条）" in "\n".join(e.label for e in at.expander),
+        "大模型回复同屏保留本地诊断证据",
+    )
+    check(
+        len(assistant_messages[-1].get("matches", [])) == 3,
+        "融合诊断保存前三名本地证据",
+    )
 
     # ---------- 3. 引导到完整诊断页 ----------
-    # 点击“转到「故障诊断」页查看更多结果”：查询应带入诊断页并自动执行
-    sync_button = at.button(key="console_sync")
-    sync_button.click()
+    message_id = assistant_messages[-1]["message_id"]
+    at.button(key=f"assistant_open_full_{message_id}").click()
     at.run()
 
-    check(not at.exception, "同步到故障诊断页执行无异常")
+    check(not at.exception, "从融合对话进入完整诊断页执行无异常")
     success_text = "\n".join(element.value for element in at.success)
-    check("已同步本次查询" in success_text, "控制台显示同步成功提示")
+    check("已同步本次查询" in success_text, "融合对话显示同步成功提示")
     check(
         f"针对“{CONSOLE_QUERY}”匹配到" in success_text,
         "故障诊断页已自动执行同一查询",
     )
     check("第 1 名" in markdown_text(at), "故障诊断页展示完整排序结果")
 
-    # ---------- 4. 控制台示例按钮 ----------
-    # 示例按钮应把预置查询填入输入框并自动触发诊断
+    # ---------- 4. 未匹配输入仍保留融合对话 ----------
     at.radio(key="active_view").set_value("运维控制台")
     at.run()
-    at.button(key="console_example_0").click()
-    at.run()
-
-    check(not at.exception, "控制台示例按钮执行无异常")
-    check(
-        "DHCP-01" in markdown_text(at),
-        "示例“电脑获取不到 IP”触发诊断并命中 DHCP-01",
-    )
-
-    # ---------- 5. 未匹配输入提示 ----------
-    # 与网络运维无关的输入应显示 warning 提示而非报错或空结果
-    at.text_input(key="console_query").set_value("今天午饭吃什么")
-    find_button(at, "快速诊断").click()
+    at.text_area(key="assistant_question").set_value("今天午饭吃什么")
+    at.button(key="assistant_submit").click()
     at.run()
 
     check(not at.exception, "未匹配输入执行无异常")
-    warning_text = "\n".join(element.value for element in at.warning)
-    check("未匹配到相似案例" in warning_text, "未匹配输入给出明确提示")
+    check(
+        "本地知识库暂未匹配到足够相似的案例"
+        in at.session_state["assistant_messages"][-1]["content"],
+        "未匹配输入给出明确本地诊断提示",
+    )
 
     # ---------- 6. 原有页面回归 ----------
     # 故障诊断页：text_area 输入 + “开始诊断”按钮仍按原逻辑工作

@@ -24,8 +24,6 @@ class SessionStateTests(unittest.TestCase):
             "diagnosis_ai_signature": "旧签名",
             "diagnosis_ai_result": {"answer": "旧研判"},
             "diagnosis_ai_error": "旧错误",
-            "console_results": ["旧结果"],
-            "console_query_text": "旧控制台查询",
             "assistant_messages": [{"role": "assistant", "content": "旧回答"}],
             "assistant_pending": "待重试",
             "assistant_pending_images": [{"filename": "screen.png"}],
@@ -34,7 +32,6 @@ class SessionStateTests(unittest.TestCase):
             "wizard_key": "旧查询|OLD-01",
             "wizard_path": ["check-1", "check-1::finding"],
             "wizard_log": [{"action": "abnormal"}],
-            "console_query": "保留用户输入",
             "assistant_request_times": [1.0, 2.0],
         }
 
@@ -57,7 +54,6 @@ class SessionStateTests(unittest.TestCase):
             "diagnosis_ai_signature",
             "diagnosis_ai_result",
             "diagnosis_ai_error",
-            "console_results",
             "assistant_messages",
             "assistant_pending",
             "assistant_pending_images",
@@ -68,7 +64,6 @@ class SessionStateTests(unittest.TestCase):
         ):
             self.assertFalse(state[key], key)
         self.assertEqual(state["assistant_pending_mode"], "standard")
-        self.assertEqual(state["console_query"], "保留用户输入")
         self.assertEqual(state["assistant_request_times"], [1.0, 2.0])
 
 

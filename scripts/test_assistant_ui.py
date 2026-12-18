@@ -123,27 +123,42 @@ class AssistantUITests(unittest.TestCase):
         for suffix in ("", "-wal", "-shm"):
             Path(os.environ["CONSOLE_STATE_DB"] + suffix).unlink(missing_ok=True)
         self.server.requests.clear()
+        self.server.response_status = 200
+        self.server.response_payload = {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "请先确认 NAT 策略与出口地址，再逐段验证连通性。",
+                    }
+                }
+            ]
+        }
         self.server.response_raw = None
         self.server.response_content_type = "application/json"
         self.server.response_sequence = []
         self.at = AppTest.from_file(str(PROJECT_DIR / "app.py"), default_timeout=120)
 
-    def test_missing_configuration_disables_input(self) -> None:
+    def test_missing_configuration_keeps_local_diagnosis_available(self) -> None:
         self.at.run()
         self.assertFalse(self.at.exception)
         field = self.at.text_area(key="assistant_question")
-        self.assertTrue(field.disabled)
-        submit = next(button for button in self.at.button if button.label == "发送问题")
-        self.assertTrue(submit.disabled)
+        self.assertFalse(field.disabled)
+        submit = self.at.button(key="assistant_submit")
+        self.assertFalse(submit.disabled)
         image_uploader = next(
             item
             for item in self.at.get("file_uploader")
             if item.label == "添加故障截图（可选）"
         )
         self.assertTrue(image_uploader.disabled)
-        warnings = "\n".join(element.value for element in self.at.warning)
-        self.assertIn("LLM_API_URL", warnings)
-        self.assertIn("LLM_MODEL", warnings)
+        notices = "\n".join(
+            element.value
+            for element in [*self.at.info, *self.at.warning]
+        )
+        self.assertIn("LLM_API_URL", notices)
+        self.assertIn("LLM_MODEL", notices)
+        self.assertIn("本地知识库诊断仍可使用", notices)
 
     def test_question_retrieves_case_and_renders_model_reply(self) -> None:
         self.at.run()
@@ -182,7 +197,7 @@ class AssistantUITests(unittest.TestCase):
         self.at.text_area(key="assistant_question").set_value(
             "能上内网不能上网，NAT可能有问题，请帮我排查"
         )
-        submit = next(button for button in self.at.button if button.label == "发送问题")
+        submit = self.at.button(key="assistant_submit")
         submit.click()
         self.at.run()
 
@@ -200,7 +215,7 @@ class AssistantUITests(unittest.TestCase):
             self.server.requests[0]["headers"]["Authorization"],
             "Bearer ui-secret-not-for-browser",
         )
-        self.assertTrue(self.at.text_area(key="assistant_question").disabled)
+        self.assertFalse(self.at.text_area(key="assistant_question").disabled)
         warnings = "\n".join(element.value for element in self.at.warning)
         self.assertIn("模型调用额度已用完", warnings)
 
@@ -265,7 +280,7 @@ class AssistantUITests(unittest.TestCase):
 
         self.at.button(key="model_settings_reset").click()
         self.at.run()
-        self.assertTrue(self.at.text_area(key="assistant_question").disabled)
+        self.assertFalse(self.at.text_area(key="assistant_question").disabled)
 
     def test_image_only_question_sends_multimodal_payload_and_keeps_preview(self):
         image_buffer = io.BytesIO()
@@ -304,9 +319,7 @@ class AssistantUITests(unittest.TestCase):
             image_buffer.getvalue(),
             "image/png",
         )
-        submit = next(
-            button for button in self.at.button if button.label == "发送问题"
-        )
+        submit = self.at.button(key="assistant_submit")
         submit.click()
         self.at.run()
 
@@ -371,9 +384,7 @@ class AssistantUITests(unittest.TestCase):
         self.at.text_area(key="assistant_question").set_value(
             "内网正常但无法上网，怎么排查？"
         )
-        submit = next(
-            button for button in self.at.button if button.label == "发送问题"
-        )
+        submit = self.at.button(key="assistant_submit")
         submit.click()
         self.at.run()
         assistant = self.at.session_state["assistant_messages"][-1]
@@ -390,6 +401,36 @@ class AssistantUITests(unittest.TestCase):
         messages = self.at.session_state["assistant_messages"]
         self.assertEqual(len(messages), 4)
         self.assertEqual(messages[-1]["answer_mode"], "deep")
+
+    def test_model_failure_falls_back_to_local_diagnosis_in_same_thread(self):
+        self.server.response_status = 503
+        self.server.response_payload = {
+            "error": {"message": "模拟模型服务不可用"}
+        }
+        os.environ.update(
+            {
+                "LLM_API_URL": (
+                    f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+                ),
+                "LLM_MODEL": "unstable-model",
+                "LLM_MAX_REQUESTS_PER_HOUR": "5",
+                "LLM_MAX_RETRIES": "0",
+            }
+        )
+        self.at.run()
+        self.at.text_area(key="assistant_question").set_value(
+            "能上内网不能上网，NAT可能有问题"
+        )
+        self.at.button(key="assistant_submit").click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        assistant = self.at.session_state["assistant_messages"][-1]
+        self.assertTrue(assistant["local_only"])
+        self.assertEqual(assistant["model"], "本地知识库")
+        self.assertIn("INET-01", [match["id"] for match in assistant["matches"]])
+        self.assertIn("大模型调用失败", assistant["content"])
+        self.assertIn("本地诊断结果", assistant["content"])
 
 
 if __name__ == "__main__":

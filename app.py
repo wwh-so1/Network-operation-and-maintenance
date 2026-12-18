@@ -5,7 +5,7 @@
     streamlit run app.py
 
 界面结构：
-- 运维控制台：知识库态势统计卡片与分布图表，并提供快速诊断入口；
+- 运维控制台：本地故障检索与大模型对话融合的智能诊断工作区；
 - 故障诊断：输入故障现象，按综合相似度返回匹配案例，可生成大模型综合研判；
 - 知识库浏览：按分类、严重程度、关键词筛选查看全部案例；
 - 使用说明：系统介绍、算法原理、知识库扩展与常见问题。
@@ -70,7 +70,6 @@ QUICK_EXAMPLES = [
     "交换机登录不上，密码忘记了",
 ]
 
-CONSOLE_EXAMPLES = [QUICK_EXAMPLES[0], QUICK_EXAMPLES[2], QUICK_EXAMPLES[4]]
 BROWSE_PAGE_SIZE = 20
 
 SEVERITY_ORDER = ("高", "中", "低")
@@ -138,10 +137,6 @@ def init_state() -> None:
         "diagnosis_ai_result": None,
         "diagnosis_ai_error": "",
         "run_requested": False,
-        "console_query": "",
-        "console_query_text": "",
-        "console_results": None,
-        "console_run_requested": False,
         "console_sync_done": False,
         "assistant_messages": [],
         "assistant_pending": "",
@@ -166,26 +161,6 @@ def init_state() -> None:
 def use_example(text: str) -> None:
     st.session_state["query_input"] = text
     st.session_state["run_requested"] = True
-
-
-def use_console_example(text: str) -> None:
-    st.session_state["console_query"] = text
-    st.session_state["console_run_requested"] = True
-
-
-def sync_console_to_diagnosis() -> None:
-    """把控制台的诊断查询同步到完整诊断页，并触发一次诊断。"""
-    query = (
-        st.session_state.get("console_query_text")
-        or st.session_state.get("console_query")
-        or ""
-    )
-    if not query:
-        return
-    st.session_state["query_input"] = query
-    st.session_state["run_requested"] = True
-    st.session_state["console_sync_done"] = True
-    st.session_state["active_view"] = "故障诊断"
 
 
 # ---------- 通用渲染 ----------
@@ -301,91 +276,6 @@ def category_chart(kb: KnowledgeBase) -> alt.Chart:
     return (bars + labels).properties(height=340)
 
 
-def render_console_hit(hit: DiagnosisHit, kb: KnowledgeBase, rank: int) -> None:
-    """控制台内的匹配摘要卡片。"""
-    case = hit.case
-    with st.container(border=True):
-        title_col, score_col = st.columns([4, 1])
-        title_col.markdown(f"**第 {rank} 名　{case['id']}　{case['title']}**")
-        score_col.markdown(f"**综合相似度 {hit.score:.1%}**")
-        st.caption(
-            f"分类：{kb.category_name(case['category'])}　｜　严重程度：{case['severity']}"
-            f"　｜　发生频率：{case['frequency']}"
-        )
-        st.progress(min(1.0, max(0.0, hit.score)))
-        cause = case["causes"][0] if case.get("causes") else "暂无"
-        solution = case["solutions"][0] if case.get("solutions") else "暂无"
-        col1, col2 = st.columns(2)
-        col1.markdown("**首要原因**")
-        col1.markdown(cause)
-        col2.markdown("**首要解决方案**")
-        col2.markdown(solution)
-        with st.expander("查看完整排查与处置建议", expanded=(rank == 1)):
-            render_case_content(case)
-
-
-def render_quick_console(kb: KnowledgeBase, engine: DiagnosisEngine, retriever: HybridRetriever | None = None) -> None:
-    """渲染控制台左侧的快速诊断工作区。"""
-    st.caption("快速排障")
-    st.markdown("### 快速诊断")
-    st.caption("描述故障现象，系统会匹配最接近的案例并给出首要原因与处置建议。")
-
-    input_col, button_col = st.columns([3.2, 1])
-    with input_col:
-        st.text_input(
-            "故障现象",
-            key="console_query",
-            placeholder="例如：电脑获取不到 IP，显示 169.254 开头的地址",
-            label_visibility="collapsed",
-        )
-    with button_col:
-        console_run = st.button("快速诊断", type="primary", width="stretch")
-    if st.session_state.pop("console_run_requested", False):
-        console_run = True
-
-    st.caption("试试这些常见场景")
-    example_labels = ("IP 地址异常", "内网通、外网不通", "Wi-Fi 无法上网")
-    console_example_cols = st.columns(3)
-    for index, (example, label) in enumerate(
-        zip(CONSOLE_EXAMPLES, example_labels)
-    ):
-        console_example_cols[index].button(
-            label,
-            key=f"console_example_{index}",
-            on_click=use_console_example,
-            args=(example,),
-            width="stretch",
-            help=example,
-        )
-
-    if console_run:
-        query = st.session_state["console_query"].strip()
-        if not query:
-            st.warning("请先输入故障现象。")
-        elif len(query) < 2:
-            st.warning("描述过短，请补充更多故障细节。")
-        else:
-            with st.spinner("正在匹配案例…"):
-                console_hits = retriever.search(query, top_k=3) if retriever else engine.diagnose(query, top_k=3)
-            st.session_state["console_results"] = console_hits
-            st.session_state["console_query_text"] = query
-
-    console_results = st.session_state.get("console_results")
-    if console_results is None:
-        st.info("输入故障现象后点击“快速诊断”，这里会展示最多 3 个匹配案例。")
-    elif not console_results:
-        st.warning("未匹配到相似案例。可补充设备类型、报错信息或影响范围后再试。")
-    else:
-        st.markdown(f"**“{st.session_state['console_query_text']}”的匹配结果**")
-        for rank, hit in enumerate(console_results, start=1):
-            render_console_hit(hit, kb, rank)
-
-        st.button(
-            "转到「故障诊断」页查看更多结果",
-            key="console_sync",
-            on_click=sync_console_to_diagnosis,
-            width="stretch",
-        )
 def render_console(
     kb: KnowledgeBase,
     engine: DiagnosisEngine,
@@ -394,29 +284,22 @@ def render_console(
     principal: str = "local",
     retriever: HybridRetriever | None = None,
 ) -> None:
-    """运维控制台：统计概览 + 快速诊断入口。"""
+    """运维控制台：融合诊断对话与知识库概览。"""
     total = kb.case_count
     severity_df = distribution_frame(kb, "severity")
     frequency_df = distribution_frame(kb, "frequency")
     high_severity = int(severity_df.loc[severity_df["等级"] == "高", "案例数"].iloc[0])
     high_frequency = int(frequency_df.loc[frequency_df["等级"] == "高", "案例数"].iloc[0])
 
-    st.markdown("### 开始排障")
-    st.caption("输入故障现象快速匹配案例，或直接向大模型描述问题；两个入口共享当前知识库。")
-    workspace_left, workspace_right = st.columns([1.05, 1.15], gap="large")
-    with workspace_left:
-        with st.container(border=True, key="quick_panel"):
-            render_quick_console(kb, engine, retriever)
-    with workspace_right:
-        with st.container(border=True, key="assistant_panel"):
-            render_assistant(
-                kb,
-                engine,
-                model_config,
-                model_config_error,
-                principal,
-                retriever,
-            )
+    with st.container(border=True, key="unified_diagnosis_panel"):
+        render_assistant(
+            kb,
+            engine,
+            model_config,
+            model_config_error,
+            principal,
+            retriever,
+        )
 
     st.markdown("### 知识库态势")
     st.caption("掌握知识库覆盖范围与风险分布，快速确定排查方向。")
@@ -983,7 +866,7 @@ def main() -> None:
 
             **使用步骤**
 
-            1. 在「运维控制台」查看知识库态势与分布图表，并可直接输入故障现象发起快速诊断；
+            1. 在「运维控制台」输入故障现象或上传截图，开始融合本地检索与大模型研判的智能诊断；
             2. 需要完整参数与更多结果时，切换到「故障诊断」页输入故障现象；
             3. 按需调整返回数量、综合相似度阈值与模糊匹配开关；
             4. 在“大模型综合研判”中按需生成初步判断、案例证据、待补信息、
@@ -1000,7 +883,7 @@ def main() -> None:
         st.markdown("### 大模型助手配置")
         st.markdown(
             """
-            故障综合研判和控制台助手共用兼容 Chat Completions 协议的模型接口。在启动服务的终端设置
+            融合诊断、故障综合研判和控制台对话共用兼容 Chat Completions 协议的模型接口。在启动服务的终端设置
             `LLM_API_URL`（完整对话接口地址）、`LLM_MODEL`，按服务要求设置
             `LLM_API_KEY`，然后重启控制台；也可写入本机的 `.streamlit/secrets.toml`。
             如文本和视觉模型名称不同，可另外设置 `LLM_VISION_MODEL`；图片问题优先使用

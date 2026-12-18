@@ -22,7 +22,7 @@ def main() -> int:
         page.goto(URL, wait_until="networkidle")
         page.get_by_role("heading", name="智能网络故障诊断系统").wait_for()
         page.locator(".workspace-hero").wait_for()
-        page.locator(".st-key-quick_panel").wait_for()
+        page.locator(".st-key-unified_diagnosis_panel").wait_for()
         assert page.locator("main code").count() == 0, "主题 HTML 被渲染成代码块"
         caption_color = page.locator(
             '[data-testid="stCaptionContainer"] p'
@@ -58,10 +58,12 @@ def main() -> int:
         if collapse_sidebar.count() and collapse_sidebar.first.is_visible():
             collapse_sidebar.first.click()
         mobile.wait_for_timeout(500)
+        mobile.get_by_text("故障诊断", exact=True).click()
+        mobile.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
         example_labels = (
-            "IP 地址异常",
-            "内网通、外网不通",
-            "Wi-Fi 无法上网",
+            "电脑获取不到 IP，显示 169.254 开头的地址",
+            "整个部门 VLAN 都上不了网，网关 ping 不通",
+            "能上内网不能上网，NAT 可能有问题",
         )
         example_boxes = [
             mobile.get_by_role("button", name=label).bounding_box()

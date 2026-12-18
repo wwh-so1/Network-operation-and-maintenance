@@ -174,6 +174,75 @@ def _queue_assistant_followup(question: str, mode: str) -> None:
     st.session_state["assistant_error"] = ""
 
 
+def _open_full_diagnosis(query: str) -> None:
+    """从融合对话跳转到完整诊断页并自动执行同一问题。"""
+    clean = str(query or "").strip()
+    if not clean:
+        return
+    st.session_state["query_input"] = clean
+    st.session_state["run_requested"] = True
+    st.session_state["console_sync_done"] = True
+    st.session_state["active_view"] = "故障诊断"
+
+
+def _match_records(hits) -> list[dict[str, object]]:
+    """保存可安全放入会话的本地诊断摘要，不复制完整案例正文。"""
+    return [
+        {
+            "id": str(hit.case.get("id", "")),
+            "title": str(hit.case.get("title", "")),
+            "score": round(float(hit.score), 6),
+            "category": str(hit.case.get("category", "")),
+            "severity": str(hit.case.get("severity", "")),
+        }
+        for hit in list(hits)[:3]
+    ]
+
+
+def _local_diagnosis_reply(
+    hits,
+    kb: KnowledgeBase,
+    *,
+    image_skipped: bool = False,
+    notice: str = "",
+) -> str:
+    """在模型不可用时生成完整的本地诊断降级结果。"""
+    if not hits:
+        base = "本地知识库暂未匹配到足够相似的案例。"
+        if image_skipped:
+            base = "当前未调用视觉模型，图片内容尚未分析；" + base
+        if notice:
+            base = notice + base
+        return (
+            base
+            + "请补充设备类型、报错信息、影响范围，或配置可用的大模型后继续。"
+        )
+    lines = []
+    if notice:
+        lines.append(notice)
+    elif image_skipped:
+        lines.append("当前未调用视觉模型，图片内容尚未分析；以下是依据文字描述得到的本地匹配结果。")
+    else:
+        lines.append("当前未调用大模型，以下是基于本地知识库得到的诊断结果。")
+    lines.append("")
+    for rank, hit in enumerate(list(hits)[:3], start=1):
+        case = hit.case
+        cause = case["causes"][0] if case.get("causes") else "暂无"
+        solution = case["solutions"][0] if case.get("solutions") else "暂无"
+        lines.extend(
+            [
+                f"### {rank}. [{case['id']}] {case['title']}",
+                f"- 综合相似度：{hit.score:.1%}",
+                f"- 分类：{kb.category_name(case['category'])}；严重程度：{case['severity']}",
+                f"- 首要原因：{cause}",
+                f"- 首要处置：{solution}",
+                "",
+            ]
+        )
+    lines.append("可在下方展开本地证据并进入完整诊断页，查看动态排障向导和执行参数。")
+    return "\n".join(lines).strip()
+
+
 def _record_assistant_feedback(
     message_id: str,
     principal: str,
@@ -462,19 +531,18 @@ def render_assistant(
     principal: str = "local",
     retriever=None,
 ) -> None:
-    """在控制台展示带知识库检索的大模型对话。"""
-    st.caption("智能问答")
-    st.markdown("### 大模型运维助手")
+    """在控制台融合本地故障诊断与大模型对话。"""
+    st.caption("本地检索 + 大模型研判")
+    st.markdown("### 智能故障诊断")
     st.caption(
-        "结合知识库回答文字问题，也可上传故障截图进行识别。问题、最近 8 条对话、"
-        "最多 3 条相关案例和本轮图片会发送到所配置的模型服务；图片会移除 EXIF 等元数据。"
-        "请勿输入密码、密钥等敏感信息。"
+        "每次先匹配本地知识库前 3 条案例，再由大模型综合研判；可继续追问或点击快捷操作。"
+        "模型未配置、额度用尽或调用失败时，仍保留本地诊断结果。"
     )
 
     header_col, clear_col = st.columns([5, 1])
     header_col.markdown("**对话记录**")
     clear_clicked = clear_col.button(
-        "清空对话",
+        "新建诊断",
         key="assistant_clear",
         disabled=not (
             st.session_state["assistant_messages"]
@@ -496,11 +564,37 @@ def render_assistant(
         and not st.session_state["assistant_pending"]
         and not st.session_state.get("assistant_pending_images")
     ):
-        st.info("还没有对话。配置模型后，可提问“请根据案例说明应如何逐步定位这个问题”。")
+        st.info("描述故障现象或上传截图开始诊断；模型不可用时仍会返回本地匹配结果。")
     for message_index, message in enumerate(messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
             _render_image_previews(message.get("attachments", []))
+            matches = message.get("matches", [])
+            if matches:
+                with st.expander(
+                    f"本地诊断依据（前 {len(matches)} 条）",
+                    expanded=False,
+                ):
+                    for rank, match in enumerate(matches, start=1):
+                        st.markdown(
+                            f"**{rank}. [{match['id']}] {match['title']}**"
+                            f"　综合相似度 {float(match['score']):.1%}"
+                        )
+                        st.caption(
+                            f"分类：{kb.category_name(str(match.get('category', '')))}"
+                            f"　｜　严重程度：{match.get('severity', '')}"
+                        )
+                    if message_id := message.get("message_id"):
+                        st.button(
+                            "进入完整故障诊断",
+                            key=f"assistant_open_full_{message_id}",
+                            on_click=_open_full_diagnosis,
+                            args=(
+                                message.get("diagnosis_query")
+                                or message.get("retrieval_query", ""),
+                            ),
+                            width="stretch",
+                        )
             references = message.get("references", [])
             metadata: list[str] = []
             if references:
@@ -643,10 +737,12 @@ def render_assistant(
         st.error(st.session_state["assistant_feedback_error"])
 
     if config_error:
-        st.error(f"模型配置无效，助手暂不可用：{config_error}")
+        st.error(f"模型配置无效：{config_error}。当前仍可使用本地故障诊断。")
     elif not config.is_ready:
         missing = "、".join(config.missing_fields)
-        st.warning(f"请先配置 {missing}，再重启控制台。")
+        st.info(
+            f"尚未配置 {missing}；本地知识库诊断仍可使用，配置后会自动增加大模型研判。"
+        )
     now = time.time()
     usage_error = ""
     try:
@@ -682,7 +778,17 @@ def render_assistant(
             st.warning(
                 f"当前账号最近一小时的模型调用额度已用完，约 {retry_minutes} 分钟后恢复。"
             )
+    model_available = bool(
+        config.is_ready
+        and not config_error
+        and not usage_error
+        and not quota_blocked
+    )
 
+    st.caption(
+        "文字诊断可离线使用；使用模型时，当前问题、候选案例、最近对话和本轮图片"
+        "会发送到所配置的模型服务。"
+    )
     with st.form("assistant_form", clear_on_submit=True, border=False):
         selected_mode_label = st.segmented_control(
             "回答方式",
@@ -690,16 +796,15 @@ def render_assistant(
             default=ASSISTANT_MODE_LABELS[DEFAULT_ASSISTANT_MODE],
             selection_mode="single",
             key="assistant_mode_selector",
-            disabled=not config.is_ready or bool(config_error) or quota_blocked,
+            disabled=not model_available,
         )
         question = st.text_area(
-            "向大模型提问",
+            "描述故障现象或继续追问",
             key="assistant_question",
             height=90,
             max_chars=MAX_ASSISTANT_QUESTION_CHARS,
-            placeholder="例如：这个故障还需要核对哪些信息？按什么顺序排查更安全？",
+            placeholder="例如：内网正常但无法上网，NAT可能有问题；也可以继续追问上一轮结果。",
             label_visibility="collapsed",
-            disabled=not config.is_ready or bool(config_error) or quota_blocked,
         )
         uploaded_images = st.file_uploader(
             "添加故障截图（可选）",
@@ -710,12 +815,12 @@ def render_assistant(
                 f"最多 {MAX_IMAGE_COUNT} 张；单张不超过 6 MB，最长边会压缩到 2048 像素，"
                 "并自动移除 EXIF、GPS 等原始元数据。所选模型需要支持图片理解。"
             ),
-            disabled=not config.is_ready or bool(config_error) or quota_blocked,
+            disabled=not model_available,
         )
         submitted = st.form_submit_button(
-            "发送问题",
+            "开始智能诊断",
             type="primary",
-            disabled=not config.is_ready or bool(config_error) or quota_blocked,
+            key="assistant_submit",
             width="stretch",
         )
 
@@ -745,7 +850,7 @@ def render_assistant(
             )
             st.session_state["assistant_error"] = ""
         else:
-            st.warning("请输入问题，或上传一张故障截图。")
+            st.warning("请输入故障现象、追问内容，或上传一张故障截图。")
 
     pending = st.session_state["assistant_pending"]
     pending_images = list(
@@ -765,12 +870,84 @@ def render_assistant(
         st.markdown(pending)
         _render_image_previews(pending_images)
 
-    if (
-        config.is_ready
-        and not config_error
-        and not st.session_state["assistant_error"]
-        and not quota_blocked
-    ):
+    if not st.session_state["assistant_error"]:
+        retrieval_query = build_retrieval_query(
+            pending, st.session_state["assistant_messages"]
+        )
+        with st.spinner("正在匹配本地知识库案例…"):
+            hits = retriever.search(retrieval_query, top_k=3) if retriever else engine.diagnose(retrieval_query, top_k=3)
+        matches = _match_records(hits)
+        references = [hit.case["id"] for hit in hits]
+
+        def save_answer(
+            reply: str,
+            *,
+            model: str,
+            citation_check: dict[str, list[str]],
+            duration_ms: int | None = None,
+            attempts: int = 1,
+            fallback_used: bool = False,
+            local_only: bool = False,
+            answer_mode: str | None = None,
+        ) -> None:
+            new_messages = [
+                *st.session_state["assistant_messages"],
+                {
+                    "role": "user",
+                    "content": pending,
+                    "attachments": [
+                        image.history_record()
+                        for image in pending_images
+                    ],
+                },
+                {
+                    "role": "assistant",
+                    "content": reply,
+                    "references": references,
+                    "citation_check": citation_check,
+                    "message_id": uuid.uuid4().hex,
+                    "model": model,
+                    "retrieval_query": retrieval_query,
+                    "diagnosis_query": retrieval_query,
+                    "matches": matches,
+                    "duration_ms": duration_ms,
+                    "attempts": attempts,
+                    "fallback_used": fallback_used,
+                    "local_only": local_only,
+                    "answer_mode": answer_mode,
+                },
+            ]
+            st.session_state["assistant_messages"] = new_messages[
+                -MAX_STORED_ASSISTANT_MESSAGES:
+            ]
+            st.session_state["assistant_pending"] = ""
+            st.session_state["assistant_pending_images"] = []
+            st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
+            st.session_state["assistant_error"] = ""
+            st.rerun()
+
+        if not model_available:
+            notice = ""
+            if pending_images:
+                notice = (
+                    "当前未启用可用的视觉模型，图片内容尚未分析；"
+                    "以下是基于文字描述得到的本地诊断。"
+                )
+            elif quota_blocked:
+                notice = "当前模型额度暂不可用，本次先返回本地诊断结果。"
+            reply = _local_diagnosis_reply(
+                hits,
+                kb,
+                image_skipped=bool(pending_images),
+                notice=notice,
+            )
+            save_answer(
+                reply,
+                model="本地知识库",
+                citation_check=validate_case_citations(reply, references),
+                local_only=True,
+            )
+
         try:
             reservation = usage_store.reserve_model_call(
                 principal,
@@ -778,20 +955,30 @@ def render_assistant(
                 "chat",
                 now=now,
             )
-        except UsageStoreError as exc:
-            reservation = UsageReservation(False, str(exc), 0, 0, 1)
-        if not reservation.allowed:
-            st.session_state["assistant_error"] = (
-                f"模型调用额度已用完，约 {max(1, (reservation.retry_after + 59) // 60)} 分钟后恢复。"
-                if reservation.reason == "quota_exhausted"
-                else reservation.reason
+        except UsageStoreError:
+            reply = _local_diagnosis_reply(
+                hits,
+                kb,
+                notice="模型调用状态库暂不可用，本次已返回本地诊断结果。",
             )
-            st.rerun()
-        retrieval_query = build_retrieval_query(
-            pending, st.session_state["assistant_messages"]
-        )
-        with st.spinner("正在检索相关案例并生成回答…"):
-            hits = retriever.search(retrieval_query, top_k=3) if retriever else engine.diagnose(retrieval_query, top_k=3)
+            save_answer(
+                reply,
+                model="本地知识库",
+                citation_check=validate_case_citations(reply, references),
+                local_only=True,
+            )
+        if not reservation.allowed:
+            reply = _local_diagnosis_reply(
+                hits,
+                kb,
+                notice="模型调用额度刚刚耗尽，本次先返回本地诊断结果，稍后可重试模型研判。",
+            )
+            save_answer(
+                reply,
+                model="本地知识库",
+                citation_check=validate_case_citations(reply, references),
+                local_only=True,
+            )
         with st.chat_message("assistant"):
             reply_placeholder = st.empty()
             reply_parts: list[str] = []
@@ -814,14 +1001,32 @@ def render_assistant(
                     reply_placeholder.markdown("".join(reply_parts) + "▌")
                 reply = "".join(reply_parts).strip()
             except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
-                st.session_state["assistant_error"] = str(exc)
-                usage_store.finish_model_call(
-                    reservation.event_id,
-                    model=client.model_used,
-                    duration_ms=client.duration_ms,
-                    attempts=client.total_attempts,
-                    success=False,
-                    usage=client.usage,
+                try:
+                    usage_store.finish_model_call(
+                        reservation.event_id,
+                        model=client.model_used,
+                        duration_ms=client.duration_ms,
+                        attempts=client.total_attempts,
+                        success=False,
+                        usage=client.usage,
+                    )
+                except UsageStoreError:
+                    pass
+                reply = _local_diagnosis_reply(
+                    hits,
+                    kb,
+                    notice=(
+                        "大模型调用失败，已自动降级为本地诊断结果："
+                        f"{exc} "
+                    ),
+                )
+                save_answer(
+                    reply,
+                    model="本地知识库",
+                    citation_check=validate_case_citations(
+                        reply, references
+                    ),
+                    local_only=True,
                 )
             else:
                 usage_store.finish_model_call(
@@ -833,41 +1038,17 @@ def render_assistant(
                     usage=client.usage,
                 )
                 reply_placeholder.markdown(reply)
-                references = [hit.case["id"] for hit in hits]
-                new_messages = [
-                    *st.session_state["assistant_messages"],
-                    {
-                        "role": "user",
-                        "content": pending,
-                        "attachments": [
-                            image.history_record()
-                            for image in pending_images
-                        ],
-                    },
-                    {
-                        "role": "assistant",
-                        "content": reply,
-                        "references": references,
-                        "citation_check": validate_case_citations(
-                            reply, references
-                        ),
-                        "message_id": uuid.uuid4().hex,
-                        "model": client.model_used,
-                        "retrieval_query": retrieval_query,
-                        "duration_ms": round(client.duration_ms),
-                        "attempts": client.total_attempts,
-                        "fallback_used": client.fallback_used,
-                        "answer_mode": pending_mode,
-                    },
-                ]
-                st.session_state["assistant_messages"] = new_messages[
-                    -MAX_STORED_ASSISTANT_MESSAGES:
-                ]
-                st.session_state["assistant_pending"] = ""
-                st.session_state["assistant_pending_images"] = []
-                st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
-                st.session_state["assistant_error"] = ""
-                st.rerun()
+                save_answer(
+                    reply,
+                    model=client.model_used,
+                    citation_check=validate_case_citations(
+                        reply, references
+                    ),
+                    duration_ms=round(client.duration_ms),
+                    attempts=client.total_attempts,
+                    fallback_used=client.fallback_used,
+                    answer_mode=pending_mode,
+                )
 
     if st.session_state["assistant_error"]:
         with st.chat_message("assistant"):
