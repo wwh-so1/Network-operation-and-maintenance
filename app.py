@@ -54,6 +54,8 @@ from troubleshooting_wizard import render_wizard
 from session_state import clear_knowledge_dependent_state
 from ui_theme import apply_console_theme
 from usage_store import UsageStore, UsageStoreError
+from vendor_knowledge import catalog_summary
+from vendor_ui import render_vendor_guidance
 
 PROJECT_DIR = Path(__file__).resolve().parent
 JSON_PATH = PROJECT_DIR / "data" / "fault_knowledge_base.json"
@@ -68,6 +70,7 @@ QUICK_EXAMPLES = [
     "网页打不开，提示找不到服务器",
     "Wi-Fi 连上了但上不了网",
     "交换机登录不上，密码忘记了",
+    "华为交换机跨 VLAN 不通，Trunk 可能有问题",
 ]
 
 BROWSE_PAGE_SIZE = 20
@@ -545,9 +548,14 @@ def main() -> None:
         col1.metric("案例总数", kb.case_count)
         col2.metric("故障分类", kb.category_count)
         info = engine.engine_info()
+        vendor_summary = catalog_summary()
         st.caption(
             f"词表规模 {info['vocab_size']:,} ｜ 同义词组 {info['synonym_groups']} ｜ "
             f"领域术语 {info['domain_terms']}"
+        )
+        st.caption(
+            f"厂商配置知识：{vendor_summary['vendor_count']} 家主流厂商 ｜ "
+            f"{vendor_summary['scenario_count']} 组分类场景"
         )
         st.caption(
             f"混合检索：已启用（{embedding_config.model}，权重 {embedding_config.weight:.0%}），Embeddings 失败时自动回退本地算法。"
@@ -718,6 +726,11 @@ def main() -> None:
             st.caption(
                 "综合相似度用于排序参考：得分越高代表文本与案例越接近，"
                 "仍需结合现场信息验证根因。"
+            )
+            render_vendor_guidance(
+                str(st.session_state["diagnosis_query"]),
+                results[0].case["category"],
+                key_prefix="full_diagnosis",
             )
             render_diagnosis_ai(
                 model_config,
@@ -911,6 +924,20 @@ def main() -> None:
             会清除旧上下文。也可上传最多 3 张 PNG、JPEG 或 WebP 故障截图，图片会先移除
             EXIF、GPS 等元数据并压缩后发送，完整图片只随当前问题发送；所选模型需要支持
             图片理解。请勿输入密码、访问凭据或不便交给外部模型服务的生产信息。
+            """
+        )
+
+        st.markdown("### 厂商设备配置建议")
+        st.markdown(
+            """
+            系统内置华为、H3C、锐捷、思科和深信服的结构化配置排障知识。诊断结果会根据
+            问题中提到的厂商和命中的故障分类，展示只读检查、配置核对点、正常判定证据、
+            配置备份方式与变更边界。未说明厂商时可查看五家厂商页签，系统不会自行猜测
+            设备厂商；服务器和办公终端问题不会附加无关的网络设备命令。
+
+            厂商资料也会随前三条本地候选进入大模型上下文，并要求模型只引用已匹配厂商
+            资料中的专用命令。资料仅用于辅助诊断和变更前核验，不会自动登录设备或下发
+            配置；不同型号与软件版本的命令和界面路径应以厂商正式文档为准。
             """
         )
 

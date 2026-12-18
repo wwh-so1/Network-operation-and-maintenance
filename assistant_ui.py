@@ -40,6 +40,8 @@ from model_api import (
 )
 from session_state import clear_assistant_conversation
 from usage_store import UsageReservation, UsageStore, UsageStoreError
+from vendor_knowledge import format_local_guidance
+from vendor_ui import render_vendor_guidance
 
 MAX_ASSISTANT_QUESTION_CHARS = 2_000
 MAX_STORED_ASSISTANT_MESSAGES = 16
@@ -399,6 +401,7 @@ def _local_diagnosis_reply(
     hits,
     kb: KnowledgeBase,
     *,
+    query: str = "",
     image_skipped: bool = False,
     notice: str = "",
 ) -> str:
@@ -439,6 +442,13 @@ def _local_diagnosis_reply(
                 f"- 首要处置：{solution}",
                 "",
             ]
+        )
+    if query:
+        lines.extend(
+            format_local_guidance(
+                query,
+                str(list(hits)[0].case.get("category", "")),
+            )
         )
     lines.append("可在下方展开本地证据并进入完整诊断页，查看动态排障向导和执行参数。")
     return "\n".join(lines).strip()
@@ -939,6 +949,15 @@ def render_assistant(
                             f"分类：{kb.category_name(str(match.get('category', '')))}"
                             f"　｜　严重程度：{match.get('severity', '')}"
                         )
+                    render_vendor_guidance(
+                        str(
+                            message.get("diagnosis_query")
+                            or message.get("retrieval_query")
+                            or ""
+                        ),
+                        str(matches[0].get("category", "")),
+                        key_prefix=f"assistant_{message_index}",
+                    )
                     if message_id := message.get("message_id"):
                         st.button(
                             "进入完整故障诊断",
@@ -1361,6 +1380,7 @@ def render_assistant(
             reply = _local_diagnosis_reply(
                 hits,
                 kb,
+                query=retrieval_query,
                 image_skipped=bool(pending_images),
                 notice=notice,
             )
@@ -1383,6 +1403,7 @@ def render_assistant(
             reply = _local_diagnosis_reply(
                 hits,
                 kb,
+                query=retrieval_query,
                 notice="模型调用状态库暂不可用，本次已返回本地诊断结果。",
             )
             save_answer(
@@ -1395,6 +1416,7 @@ def render_assistant(
             reply = _local_diagnosis_reply(
                 hits,
                 kb,
+                query=retrieval_query,
                 notice="模型调用额度刚刚耗尽，本次先返回本地诊断结果，稍后可重试模型研判。",
             )
             save_answer(
@@ -1447,6 +1469,7 @@ def render_assistant(
                 reply = _local_diagnosis_reply(
                     hits,
                     kb,
+                    query=retrieval_query,
                     notice=(
                         "大模型调用失败，已自动降级为本地诊断结果："
                         f"{exc} "

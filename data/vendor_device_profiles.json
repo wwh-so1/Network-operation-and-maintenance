@@ -1,0 +1,271 @@
+{
+  "metadata": {
+    "name": "主流厂商设备配置排障知识包",
+    "version": "1.0.0",
+    "updated": "2026-12-19",
+    "scope": "华为、H3C、锐捷、思科和深信服设备的结构化只读检查与配置核对点",
+    "usage": "只作为诊断和变更前核对资料，不在设备上自动执行；具体语法以设备型号和软件版本为准。"
+  },
+  "vendors": [
+    {
+      "id": "huawei",
+      "name": "华为",
+      "aliases": ["华为", "huawei", "vrp"],
+      "platforms": ["园区交换机 S 系列", "数据中心交换机 CloudEngine", "路由器 AR/NE", "无线 AC"],
+      "command_system": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "backup": "变更前执行 display current-configuration 留存脱敏配置，并与最近一次合规备份比较。",
+      "save_note": "save 会把当前配置写入启动配置；只能在验证通过且获得变更批准后执行。",
+      "change_boundaries": [
+        "先在用户视图执行只读 display 命令，不直接进入系统视图修改配置。",
+        "执行 undo、shutdown、reset 或清除表项前确认业务影响、冗余路径和回滚方式。",
+        "保存配置前记录变更前后差异；不得把包含口令、密钥或证书的完整配置上传到公开位置。"
+      ],
+      "profiles": {
+        "switching": {
+          "checks": ["display vlan", "display port vlan", "display interface brief", "display eth-trunk", "display current-configuration interface <接口名>"],
+          "configuration_review": ["Access 端口核对 port link-type access 与 port default vlan。", "Trunk 两端核对 port link-type trunk、port trunk allow-pass vlan 和 PVID。", "VLAN 网关核对 interface Vlanif 地址、状态与路由；聚合成员核对 Eth-Trunk 状态。"]
+        },
+        "spanning_tree": {
+          "checks": ["display stp brief", "display stp region-configuration", "display stp instance 0", "display stp abnormal-port"],
+          "configuration_review": ["核对 stp mode、实例映射和 stp instance 0 root primary/secondary 是否符合根桥规划。", "终端边缘端口核对 stp edged-port enable，并确认全局或端口 BPDU 防护。", "检查 Trunk 是否误过滤生成树报文，聚合链路成员是否完整参与生成树。"]
+        },
+        "address_security": {
+          "checks": ["display mac-address", "display mac-address flapping record", "display arp all", "display dhcp snooping configuration", "display current-configuration interface <接口名>"],
+          "configuration_review": ["核对异常 MAC 的学习端口和 VLAN；MAC 漂移记录用于定位环路或伪造源。", "网关核对 arp static 或动态学习是否正确，确认 Vlanif MAC 未异常变化。", "启用 DHCP Snooping 时核对 dhcp snooping trusted-port 与用户侧端口安全策略。"]
+        },
+        "dhcp": {
+          "checks": ["display ip pool name <地址池名>", "display ip pool name <地址池名> used", "display dhcp relay statistics", "display dhcp snooping user-bind all", "display ip interface brief"],
+          "configuration_review": ["核对 dhcp enable、地址池 network、gateway-list、dns-list 和 excluded-ip-address。", "跨 VLAN 获取地址时核对 Vlanif 下的 dhcp select relay 与 dhcp relay server-ip。", "Snooping 场景下核对上联信任口、Option 策略和服务器回程路由。"]
+        },
+        "routing": {
+          "checks": ["display ip routing-table", "display ip routing-table protocol static", "display ospf peer brief", "display ospf interface", "display bgp peer", "display current-configuration | include nat"],
+          "configuration_review": ["核对默认路由下一跳、优先级和 Vlanif/出接口状态，确认下一跳能够递归解析。", "OSPF 核对 process、area、network 宣告、认证和接口开销；BGP 核对 AS、邻居源地址与策略。", "出口同时核对安全策略、NAT 出接口与 no-pat/地址池，DNS 转发或代理应指向可达服务器。"]
+        },
+        "wireless": {
+          "checks": ["display ap all", "display ap-run-info", "display station all", "display vap all", "display radius-server configuration"],
+          "configuration_review": ["核对 CAPWAP 源接口、AP 授权、供电与版本，确认隧道和业务 VLAN 正常。", "核对 SSID/VAP 到 service-vlan、模板、转发方式和认证方式的映射。", "Portal 或 802.1X 场景核对 RADIUS 模板、共享密钥、域和授权结果。"]
+        },
+        "security_gateway": {
+          "checks": ["display current-configuration | include security-policy", "display firewall session table", "display ipsec sa", "display ike sa", "display current-configuration | include nat"],
+          "configuration_review": ["按源/目的区域、地址、服务、应用和时间核对安全策略顺序及命中计数。", "核对 NAT 前后地址、安全区域、回程路由和服务器非对称路由。", "IPsec 核对感兴趣流、IKE/IPsec 参数、预共享密钥或证书、NAT 豁免与隧道路由。"]
+        },
+        "link": {
+          "checks": ["display interface <接口名>", "display counters error interface", "display transceiver interface <接口名>", "display transceiver diagnosis interface <接口名>"],
+          "configuration_review": ["核对当前速率、双工、协商模式、MTU 与两端配置是否一致。", "观察 CRC、错包、丢弃和暂停帧是否随业务持续增加，不以瞬时计数单独判断。", "核对光模块类型、波长、速率与收发光功率是否在设备建议范围。"]
+        },
+        "device": {
+          "checks": ["display cpu-usage", "display memory-usage", "display alarm active", "display users", "display ntp status", "display logbuffer", "display current-configuration"],
+          "configuration_review": ["核对 AAA、管理源 ACL、SSH/Telnet 状态与账号权限，避免只开放无关管理面。", "核对 NTP、日志主机和本地时间，确保日志时间可用于关联分析。", "双机场景核对 VRRP/HSRP、优先级、抢占、心跳、Track 和上下行状态。"]
+        }
+      }
+    },
+    {
+      "id": "h3c",
+      "name": "H3C",
+      "aliases": ["h3c", "新华三", "comware"],
+      "platforms": ["园区交换机 S 系列", "数据中心交换机 S/CE 系列", "路由器 MSR 系列", "无线 AC"],
+      "command_system": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "backup": "变更前执行 display current-configuration 留存脱敏配置，并核对启动配置文件。",
+      "save_note": "save 会把当前配置写入启动配置；只能在验证通过并获得变更批准后执行。",
+      "change_boundaries": [
+        "先使用 display 只读命令定位问题，不直接进入系统视图修改。",
+        "undo、shutdown、reset 或清除会话/表项前确认业务影响和回滚配置。",
+        "保存前核对配置差异；带口令、密钥和证书的配置不得外传到非受控位置。"
+      ],
+      "profiles": {
+        "switching": {
+          "checks": ["display vlan", "display interface brief", "display link-aggregation summary", "display link-aggregation verbose", "display current-configuration interface <接口名>"],
+          "configuration_review": ["Access 端口核对 port link-type access 与 port access vlan。", "Trunk 两端核对 port link-type trunk、port trunk permit vlan 与 PVID。", "网关核对 interface Vlan-interface；聚合口核对 Bridge-Aggregation 成员 Selected 状态。"]
+        },
+        "spanning_tree": {
+          "checks": ["display stp brief", "display stp region-configuration", "display stp instance 0", "display stp abnormal-port"],
+          "configuration_review": ["核对 stp mode、MST 域名/修订级别/实例映射和根桥优先级。", "边缘终端端口核对 stp edged-port，并核对 BPDU 防护配置。", "检查聚合成员、Trunk 放行与生成树报文过滤是否一致。"]
+        },
+        "address_security": {
+          "checks": ["display mac-address", "display mac-address mac-move", "display arp", "display dhcp snooping binding", "display current-configuration interface <接口名>"],
+          "configuration_review": ["核对异常 MAC 所属 VLAN、学习端口和 MAC 迁移记录。", "确认网关 ARP 类型和真实网关 MAC，排查静态绑定冲突。", "DHCP Snooping 场景核对信任端口与用户接入口隔离。"]
+        },
+        "dhcp": {
+          "checks": ["display dhcp server pool", "display dhcp server ip-in-use", "display dhcp relay statistics", "display dhcp snooping binding", "display ip interface brief"],
+          "configuration_review": ["核对地址池 network、gateway、dns-list、排除地址和租约。", "中继场景核对 dhcp relay server-address 与 Vlan-interface 状态。", "Snooping 场景核对信任端口、绑定表与上联回程路由。"]
+        },
+        "routing": {
+          "checks": ["display ip routing-table", "display ip routing-table protocol static", "display ospf peer", "display ospf interface", "display bgp peer ipv4", "display nat session"],
+          "configuration_review": ["核对默认路由、下一跳递归、优先级与出接口状态。", "OSPF 核对区域、宣告网段和认证；BGP 核对 AS、Router ID、邻居与策略。", "出口核对 NAT 策略、安全域策略、回程路由和 DNS 服务可达性。"]
+        },
+        "wireless": {
+          "checks": ["display wlan ap all", "display wlan client", "display wlan service-template", "display wlan radius scheme", "display wlan ap statistics"],
+          "configuration_review": ["核对 AC 发现、AP 注册、版本、供电和 CAPWAP 状态。", "核对 service-template、SSID、VLAN、转发模式与认证配置。", "802.1X/Portal 核对 RADIUS scheme、域、共享密钥和授权下发。"]
+        },
+        "security_gateway": {
+          "checks": ["display security-policy ip", "display session table", "display ike sa", "display ipsec sa", "display nat session"],
+          "configuration_review": ["按安全域、源目的地址、服务和策略顺序核对命中与拒绝记录。", "核对源 NAT/目的 NAT、安全域间策略和双向路由。", "IPsec 核对感兴趣流、提议参数、认证、NAT 豁免和隧道路由。"]
+        },
+        "link": {
+          "checks": ["display interface <接口名>", "display counters inbound interface <接口名>", "display counters outbound interface <接口名>", "display transceiver interface <接口名>", "display transceiver diagnosis interface <接口名>"],
+          "configuration_review": ["核对速率、双工、协商、MTU 和聚合成员状态。", "观察输入输出错包、CRC 和丢弃是否持续增长。", "核对光模块波长、类型、温度和收发光功率。"]
+        },
+        "device": {
+          "checks": ["display cpu-usage", "display memory", "display alarm", "display users", "display ntp-service status", "display logbuffer", "display current-configuration"],
+          "configuration_review": ["核对本地用户/远程认证、服务启用状态和管理源 ACL。", "核对 NTP、时间与时区，保证日志能够跨设备关联。", "双机核对 VRRP、Track、心跳和主备状态，IRF 场景核对成员与分裂状态。"]
+        }
+      }
+    },
+    {
+      "id": "ruijie",
+      "name": "锐捷",
+      "aliases": ["锐捷", "ruijie", "rgos"],
+      "platforms": ["园区交换机 RG-S 系列", "路由器 RG-NBR/RG-R 系列", "无线 AC/AP", "云桌面与安全网关"],
+      "command_system": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "backup": "变更前执行 show running-config 留存脱敏配置，并确认已有可回滚配置。",
+      "save_note": "write memory 或等效保存命令会写入启动配置；仅在验证通过并获批后执行。",
+      "change_boundaries": [
+        "先执行 show 类只读命令，不直接进入全局配置模式修改。",
+        "在 no、shutdown、clear 或重启命令前确认设备角色、业务影响和回滚路径。",
+        "保存前核对配置差异；不得泄露含口令、密钥和证书的完整配置。"
+      ],
+      "profiles": {
+        "switching": {
+          "checks": ["show vlan", "show interfaces status", "show interfaces switchport", "show aggregatePort summary", "show running-config interface <接口名>"],
+          "configuration_review": ["Access 端口核对 switchport mode access 与 switchport access vlan。", "Trunk 两端核对 switchport mode trunk 和 allowed VLAN，并核对 native VLAN。", "SVI 核对 interface VLAN 地址与状态；AP 聚合成员核对状态和负载均衡。"]
+        },
+        "spanning_tree": {
+          "checks": ["show spanning-tree", "show spanning-tree summary", "show spanning-tree mst configuration", "show spanning-tree interface <接口名>"],
+          "configuration_review": ["核对 STP/MSTP 模式、实例、根桥优先级与端口角色。", "终端边缘口核对 PortFast 与 BPDU Guard/Filter 策略。", "检查 Trunk、聚合口和生成树模式两端一致。"]
+        },
+        "address_security": {
+          "checks": ["show mac-address-table", "show mac-address-table move", "show arp", "show ip dhcp snooping binding", "show running-config interface <接口名>"],
+          "configuration_review": ["核对异常 MAC 的 VLAN、端口与迁移记录。", "确认网关 ARP、终端地址和 MAC 的对应关系。", "核对 DHCP Snooping 信任口、ARP-Check 与端口安全绑定。"]
+        },
+        "dhcp": {
+          "checks": ["show ip dhcp pool", "show ip dhcp binding", "show ip dhcp relay", "show ip dhcp snooping binding", "show ip interface brief"],
+          "configuration_review": ["核对地址池 network、default-router、dns-server、排除地址和租约。", "中继场景核对 helper-address、SVI 状态和回程路由。", "Snooping 场景核对信任端口与绑定表。"]
+        },
+        "routing": {
+          "checks": ["show ip route", "show ip route static", "show ip ospf neighbor", "show ip ospf interface", "show ip bgp summary", "show ip nat translations"],
+          "configuration_review": ["核对默认与明细路由、下一跳、优先级和出接口状态。", "OSPF/BGP 核对区域或 AS、邻居源地址、认证与路由策略。", "出口核对 NAT、安全策略、回程路由及 DNS 转发可达性。"]
+        },
+        "wireless": {
+          "checks": ["show ap-config summary", "show wireless client", "show wlan ssid", "show wlan security", "show radius statistics"],
+          "configuration_review": ["核对 AP 注册、CAPWAP、供电、版本和业务 VLAN。", "核对 SSID、WLAN ID、VLAN、转发模式和认证套用关系。", "Portal/802.1X 场景核对 RADIUS、域、共享密钥和授权。"]
+        },
+        "security_gateway": {
+          "checks": ["show security policy", "show session", "show crypto isakmp sa", "show crypto ipsec sa", "show nat translations"],
+          "configuration_review": ["核对策略顺序、区域、源目的、服务与应用命中。", "核对 NAT 前后地址、回程路由和策略豁免。", "IKE/IPsec 核对提议、认证、感兴趣流、NAT 豁免和隧道路由。"]
+        },
+        "link": {
+          "checks": ["show interfaces status", "show interfaces <接口名>", "show interfaces counters errors", "show interfaces transceiver", "show interfaces transceiver diagnosis"],
+          "configuration_review": ["核对协商速率、双工、MTU 和接口状态。", "观察 CRC、错包、超限包和丢包计数是否持续增长。", "核对光模块类型、波长、温度与收发光功率。"]
+        },
+        "device": {
+          "checks": ["show cpu", "show memory", "show alarm", "show users", "show ntp status", "show logging", "show running-config"],
+          "configuration_review": ["核对本地/远程认证、管理源限制、SSH 与账号权限。", "核对时间、时区、NTP 与日志服务器状态。", "双机核对 VRRP、Track、抢占、心跳及上下联状态。"]
+        }
+      }
+    },
+    {
+      "id": "cisco",
+      "name": "思科",
+      "aliases": ["思科", "cisco", "ios-xe", "ios xe", "nx-os", "nx os"],
+      "platforms": ["Catalyst 园区交换机", "Nexus 数据中心交换机", "ISR/ASR 路由器", "ASA/Firepower 安全设备", "无线控制器"],
+      "command_system": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "backup": "变更前执行 show running-config 留存脱敏配置，并确认启动配置与归档配置可用。",
+      "save_note": "copy running-config startup-config 会把当前配置写入启动配置；仅在验证通过并获批后执行。",
+      "change_boundaries": [
+        "先执行 show 类只读命令，不直接进入配置模式修改。",
+        "在 no、shutdown、clear 或 reload 前确认业务影响、冗余路径和回滚方式。",
+        "保存前核对配置差异；不得泄露包含口令、密钥和证书的完整配置。"
+      ],
+      "profiles": {
+        "switching": {
+          "checks": ["show vlan brief", "show interfaces status", "show interfaces trunk", "show etherchannel summary", "show running-config interface <接口名>"],
+          "configuration_review": ["Access 端口核对 switchport mode access 与 switchport access vlan。", "Trunk 核对 switchport mode trunk、allowed VLAN、native VLAN 和封装要求。", "SVI 核对 interface Vlan 地址与状态；EtherChannel 核对协议、成员和负载均衡。"]
+        },
+        "spanning_tree": {
+          "checks": ["show spanning-tree", "show spanning-tree summary", "show spanning-tree mst configuration", "show spanning-tree interface <接口名>"],
+          "configuration_review": ["核对 PVST/Rapid PVST/MST 模式、实例、根桥和端口角色。", "终端边缘口核对 spanning-tree portfast 与 bpduguard。", "确认 Trunk、EtherChannel 与生成树模式两端一致。"]
+        },
+        "address_security": {
+          "checks": ["show mac address-table", "show mac address-table move update", "show ip arp", "show ip dhcp snooping binding", "show running-config interface <接口名>"],
+          "configuration_review": ["核对异常 MAC 对应的 VLAN、端口和学习类型。", "确认网关 ARP、真实 MAC 与静态绑定无冲突。", "核对 DHCP Snooping trust、动态 ARP 检测和 port-security。"]
+        },
+        "dhcp": {
+          "checks": ["show ip dhcp pool", "show ip dhcp binding", "show ip dhcp snooping", "show ip interface brief", "show running-config | section helper-address"],
+          "configuration_review": ["核对 network、default-router、dns-server、排除地址和租约。", "中继场景核对 helper-address、SVI 状态和回程路由。", "Snooping 场景核对上联 trust 与终端绑定。"]
+        },
+        "routing": {
+          "checks": ["show ip route", "show ip route static", "show ip ospf neighbor", "show ip ospf interface brief", "show bgp summary", "show ip nat translations"],
+          "configuration_review": ["核对默认/明细路由、AD、Metric、下一跳递归和出接口。", "OSPF/BGP 核对 area/AS、Router ID、邻居源地址、认证和策略。", "出口核对 NAT、ACL/Zone 策略、回程路由及 DNS 转发。"]
+        },
+        "wireless": {
+          "checks": ["show ap summary", "show client summary", "show wlan summary", "show radius summary", "show ap join stats summary all"],
+          "configuration_review": ["核对 AP 注册、CAPWAP、供电、版本与控制器发现。", "核对 WLAN、SSID、接口/VLAN、FlexConnect 与认证映射。", "核对 RADIUS、认证列表和授权策略。"]
+        },
+        "security_gateway": {
+          "checks": ["show access-lists", "show crypto isakmp sa", "show crypto ipsec sa", "show ip nat translations", "show conn all"],
+          "configuration_review": ["按 ACL/Zone、顺序和命中计数核对放行或拒绝原因。", "核对 NAT 前后地址、路由和策略豁免，排查非对称路径。", "核对 IKE/IPsec 提议、认证、感兴趣流和隧道路由。"]
+        },
+        "link": {
+          "checks": ["show interfaces <接口名>", "show interfaces counters errors", "show interfaces transceiver detail", "show interfaces transceiver", "show queueing interface <接口名>"],
+          "configuration_review": ["核对速率、双工、协商、MTU 和接口状态。", "观察 CRC、input/output errors、ignored 与 output drops 是否持续增长。", "核对光模块类型、温度、电压与收发光功率；QoS 场景检查队列丢弃。"]
+        },
+        "device": {
+          "checks": ["show processes cpu sorted", "show processes memory sorted", "show environment all", "show users", "show ntp status", "show logging", "show running-config"],
+          "configuration_review": ["核对 AAA、line vty、管理 ACL、SSH 和权限级别。", "核对 NTP、时间和日志主机，保证日志可关联。", "HSRP/VRRP 场景核对组、优先级、抢占、Track 和主备状态。"]
+        }
+      }
+    },
+    {
+      "id": "sangfor",
+      "name": "深信服",
+      "aliases": ["深信服", "sangfor", "aTrust"],
+      "platforms": ["AF 防火墙", "AC 无线控制器", "AD 应用交付", "aTrust 零信任接入"],
+      "command_system": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "backup": "变更前在对应产品的系统维护或配置管理入口导出加密配置与必要证书，并保存版本号；导出文件按敏感资料管理。",
+      "save_note": "配置提交或保存通常立即生效，部分网络设置还会重启服务或设备；必须按型号版本确认变更影响。",
+      "change_boundaries": [
+        "只读核对优先使用控制台、日志和会话查询，不把跨产品线猜测的 CLI 当作通用命令。",
+        "安全策略、NAT、路由、接口和 HA 变更前确认业务范围、配置备份、维护窗口及回滚版本。",
+        "导出配置可能包含凭据、证书和密钥，只能存放在受控位置，不得上传到公开仓库或公共模型服务。"
+      ],
+      "profiles": {
+        "switching": {
+          "checks": ["控制台核对网络接口、区域、VLAN/网桥与链路状态", "核对接口地址、网关、路由及接口所属安全区域", "如设备不是交换型号，不套用交换机 VLAN/Trunk 命令", "通过接口流量和会话日志确认业务实际入出接口"],
+          "configuration_review": ["AF 透明/路由/虚拟网线模式要与上下联拓扑一致，接口区域不能放错。", "AC 的 AP/SSID 业务 VLAN 要与上联 Trunk 和地址池一致。", "不要对安全网关套用交换机 SVI/Trunk 配置；先确认产品型号和部署模式。"]
+        },
+        "spanning_tree": {
+          "checks": ["确认故障设备实际是交换机、防火墙还是无线控制器", "AF/AC 作为旁路或网关时核对主备链路和部署模式", "如涉及纯二层环路，先在接入交换机侧查 STP 与私接设备", "核对安全设备日志中的 ARP、广播和丢包告警"],
+          "configuration_review": ["安全网关旁路部署时应确认上下联二层路径不会形成非预期环路。", "不要在 AF/AC 上套用未验证的生成树命令，应回到实际交换设备执行。", "HA 心跳口必须独立于业务转发路径，部署方式以当前版本手册为准。"]
+        },
+        "address_security": {
+          "checks": ["控制台核对 ARP 防护、防欺骗和终端绑定相关功能", "查看安全日志中的 ARP 异常、扫描和冒充网关记录", "核对用户/IP/MAC 认证绑定是否与实际终端一致", "检查 NAT 后仅看到网关地址时如何关联到真实用户"],
+          "configuration_review": ["核对安全域、用户认证、终端准入和 IP/MAC 绑定策略的覆盖范围。", "AF 网关代理 ARP 或透明部署时，网关 MAC 的预期值要与拓扑一致。", "AD/负载均衡场景注意源地址转换可能隐藏真实客户端地址。"]
+        },
+        "dhcp": {
+          "checks": ["控制台核对内置 DHCP 服务、地址池、排除地址和租约", "核对 DHCP 中继与服务器地址及回程路由", "查看 DHCP 请求、响应和丢弃日志", "确认用户接入认证不会阻断 DHCP 必需报文"],
+          "configuration_review": ["启用内置地址池时核对接口、网段、网关、DNS 和租期。", "跨网段场景核对中继、回程路由和策略放行。", "安全设备代理 DHCP 或开启准入时，要保留终端获取地址所需的放行规则。"]
+        },
+        "routing": {
+          "checks": ["控制台查看路由表、接口地址和默认路由", "核对目的网段、下一跳、出接口和回程路由", "查看安全策略、NAT 规则及应用控制日志", "核对 DNS 代理、转发和解析测试记录"],
+          "configuration_review": ["路由模式核对回程路由；透明模式核对上下联网关与路由衔接。", "NAT 规则核对源目的区域、地址、服务和出接口，避免流量绕过策略。", "DNS 代理/转发应指向可达服务器，并核对 UDP/TCP 53 的放行与日志。"]
+        },
+        "wireless": {
+          "checks": ["AC 控制台核对 AP 在线、供电、版本和注册状态", "查看 AP 射频、信道、干扰和终端信号记录", "核对 SSID、VLAN、转发模式、认证和用户组策略", "查看 RADIUS/Portal 认证日志与地址池使用情况"],
+          "configuration_review": ["AP 发现、授权和隧道策略要允许 AP 正常注册。", "SSID 对应的业务 VLAN、接口、DHCP 与访问策略必须一致。", "认证失败要区分信号、证书、用户凭据、RADIUS 与授权阶段。"]
+        },
+        "security_gateway": {
+          "checks": ["控制台按源/目的/用户/应用/时间查询策略命中", "使用会话查询或抓包核实实际入出接口与区域", "查看 NAT 规则、路由、安全策略及应用控制日志", "VPN 场景核对账号、隧道状态、虚拟地址、路由和资源授权"],
+          "configuration_review": ["安全策略按业务需求最小化放行，核对顺序、区域和用户/应用范围。", "NAT、代理和回程路由要成对核对；透明部署时注意网关和网段衔接。", "SSL VPN/IPsec 核对用户、认证、地址池、路由、资源和策略，不混用产品线命令。"]
+        },
+        "link": {
+          "checks": ["控制台核对接口速率、双工、链路状态和错误统计", "查看接口流量、丢包、连接数、CPU 和内存历史", "核对 AF/AC/AD 是否旁路或串联以及实际流量方向", "必要时在镜像端口抓包验证物理链路与重传"],
+          "configuration_review": ["核对接口协商能力、上下联速率与双工，不以安全设备策略替代物理层检查。", "串联安全设备时检查接口、Bypass 和 HA 状态，避免把拥塞误判为策略阻断。", "光口部署核对模块、线缆和收发光指标；界面路径随型号版本变化。"]
+        },
+        "device": {
+          "checks": ["控制台查看系统资源、版本、告警、磁盘和日志", "核对管理员账号、认证方式、管理来源限制和审计日志", "查看 HA 角色、心跳、配置同步和主备切换记录", "核对许可证、特征库、时间同步与升级记录"],
+          "configuration_review": ["检查管理面来源限制、强认证和审计，禁止为排障临时开放公网管理。", "双机核对型号/版本兼容、心跳网络、配置同步和业务口状态。", "升级和规则库更新前确认兼容矩阵、回滚包与维护窗口。"]
+        }
+      }
+    }
+  ]
+}
