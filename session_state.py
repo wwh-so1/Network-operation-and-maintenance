@@ -26,6 +26,10 @@ def clear_knowledge_dependent_state(state: MutableMapping[str, Any]) -> None:
         "console_sync_done": False,
         "browse_page": 1,
         "browse_filter_signature": None,
+        "wizard_key": "",
+        "wizard_step": 0,
+        "wizard_log": [],
+        "wizard_status": "active",
     }
     state.update(defaults)
     clear_assistant_conversation(state)

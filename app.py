@@ -48,6 +48,7 @@ from quality_ui import (
     render_model_metrics,
     render_state_maintenance,
 )
+from troubleshooting_wizard import render_wizard
 from session_state import clear_knowledge_dependent_state
 from ui_theme import apply_console_theme
 from usage_store import UsageStore, UsageStoreError
@@ -843,6 +844,7 @@ def main() -> None:
             )
             for rank, hit in enumerate(results, start=1):
                 render_hit(hit, kb, rank)
+            render_wizard(kb, results[0], str(st.session_state["diagnosis_query"]))
 
     # ---------- 知识库浏览 ----------
     def render_browse_page() -> None:
