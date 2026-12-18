@@ -228,7 +228,7 @@ python scripts/run_api.py
 ```
 
 接口包括公开的 `GET /healthz`、需要 `Authorization: Bearer <密钥>` 的
-`GET /v1/knowledge/stats` 和 `POST /v1/diagnose`。诊断请求示例：
+`GET /v1/knowledge/stats`、`POST /v1/diagnose` 和 `POST /v1/assistant/query`。诊断请求示例：
 
 ```json
 {"query":"能上内网不能上网，NAT有问题","top_k":3,"min_score":0.12,"use_fuzzy":true}
@@ -237,6 +237,10 @@ python scripts/run_api.py
 服务复用内置知识库、本地综合诊断及可选混合检索；请求体最大 16 KB、问题最长 2000 字符、
 返回数量限制为 1～10。可通过 `OPS_API_HOST`、`OPS_API_PORT` 调整监听地址和端口。服务不暴露
 浏览器会话、模型密钥和人工对话正文；远程开放时应放在带 TLS、认证和限流的受信网关后。
+
+模型问答接口接收 `query` 和最多 8 条 `history`，自动复用检索、主备模型、引用核验和持久化
+调用额度。未配置模型时返回 503，超额度返回 429 与 `Retry-After`，模型调用失败返回 502，
+错误响应不会包含供应商响应正文或密钥。当前接口为普通 JSON 响应，流式 SSE 可作为后续接口。
 
 ## 页面说明
 
