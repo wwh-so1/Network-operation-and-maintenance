@@ -62,8 +62,8 @@ CONSOLE_EXAMPLES = [QUICK_EXAMPLES[0], QUICK_EXAMPLES[2], QUICK_EXAMPLES[4]]
 BROWSE_PAGE_SIZE = 20
 
 SEVERITY_ORDER = ("高", "中", "低")
-SEVERITY_COLORS = {"高": "#d1495b", "中": "#e9b44c", "低": "#4c9f70"}
-FREQUENCY_COLORS = {"高": "#1f6feb", "中": "#74a4f5", "低": "#c3d7fb"}
+SEVERITY_COLORS = {"高": "#b42318", "中": "#c08a00", "低": "#2f7d57"}
+FREQUENCY_COLORS = {"高": "#27272a", "中": "#8b6508", "低": "#a1a1aa"}
 
 st.set_page_config(
     page_title="智能网络故障诊断系统",
@@ -238,7 +238,7 @@ def donut_chart(df: pd.DataFrame, colors: dict) -> alt.Chart:
     """生成环形占比图，用于严重程度与发生频率分布。"""
     return (
         alt.Chart(df)
-        .mark_arc(innerRadius=48, outerRadius=76, cornerRadius=4, padAngle=0.03)
+        .mark_arc(innerRadius=48, outerRadius=76, cornerRadius=0, padAngle=0.02)
         .encode(
             theta=alt.Theta("案例数:Q", stack=True),
             color=alt.Color(
@@ -269,7 +269,7 @@ def category_chart(kb: KnowledgeBase) -> alt.Chart:
         ),
         y=alt.Y("分类:N", sort="-x", title=None),
     )
-    bars = base.mark_bar(cornerRadius=4, color="#1f6feb").encode(
+    bars = base.mark_bar(cornerRadius=0, color="#27272a").encode(
         tooltip=[
             alt.Tooltip("分类:N", title="分类"),
             alt.Tooltip("案例数:Q", title="案例数"),
@@ -464,16 +464,25 @@ def render_hero(
     model_ready = model_config.is_ready and not model_config_error
     model_label = "模型助手已就绪" if model_ready else "模型助手待配置"
     model_class = "ready" if model_ready else "waiting"
+    model_state = "链路正常" if model_ready else "等待配置"
     st.markdown(
         f"""
         <section class="hero-shell">
-            <div class="hero-kicker">企业网络运维工作台</div>
-            <h1>智能网络故障诊断系统</h1>
-            <p>从故障现象出发，快速定位可能原因、验证路径与处置方案，让每一次排障都有据可循。</p>
-            <div class="hero-badges">
-                <span>{kb.case_count} 条结构化案例</span>
-                <span>{kb.category_count} 个故障分类</span>
-                <span class="{model_class}">{model_label}</span>
+            <div class="hero-copy">
+                <div class="hero-kicker">企业网络运维工作台 · OPS–01</div>
+                <h1>智能网络故障诊断系统</h1>
+                <p>从故障现象出发，快速定位可能原因、验证路径与处置方案，让每一次排障都有据可循。</p>
+                <div class="hero-badges">
+                    <span>{kb.case_count} 条结构化案例</span>
+                    <span>{kb.category_count} 个故障分类</span>
+                    <span class="{model_class}">{model_label}</span>
+                </div>
+            </div>
+            <div class="hero-meter" aria-hidden="true">
+                <div class="meter-head"><span>运行面板</span><strong>OPS–01</strong></div>
+                <div class="meter-row"><span>知识条目</span><strong>{kb.case_count}</strong></div>
+                <div class="meter-row"><span>故障分类</span><strong>{kb.category_count}</strong></div>
+                <div class="meter-row"><span>模型链路</span><span class="meter-state">{model_state}</span></div>
             </div>
         </section>
         """,
