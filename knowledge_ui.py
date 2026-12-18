@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import streamlit as st
 
+from knowledge_diff import diff_documents, parse_document
+from knowledge_editor import FIELD_LABELS
 from time_utils import local_datetime
 from usage_store import UsageStore, UsageStoreError
 
@@ -25,6 +27,7 @@ def render_knowledge_versions(
     case_count: int,
     category_count: int,
     uploaded_present: bool,
+    comparison_bytes: bytes | None = None,
 ) -> None:
     """版本库默认不自动收集上传内容，只有管理员明确保存时才持久化。"""
     with st.expander("知识库版本", expanded=False):
@@ -127,6 +130,29 @@ def render_knowledge_versions(
             f"{selected['category_count']} 个分类　｜　"
             f"{selected['size_bytes']} 字节　｜　保存人：{selected['principal']}"
         )
+        if comparison_bytes is not None:
+            try:
+                difference = diff_documents(
+                    parse_document(comparison_bytes),
+                    parse_document(selected["content"]),
+                )
+            except (ValueError, UnicodeDecodeError):
+                difference = None
+            if difference is not None:
+                added_col, removed_col, modified_col = st.columns(3)
+                added_col.metric("新增案例", len(difference["added"]))
+                removed_col.metric("停用案例", len(difference["removed"]))
+                modified_col.metric("修改案例", len(difference["modified"]))
+                with st.expander("查看当前知识库 → 所选版本差异"):
+                    if difference["added"]:
+                        st.markdown("**新增：**" + "、".join(difference["added"]))
+                    if difference["removed"]:
+                        st.markdown("**停用：**" + "、".join(difference["removed"]))
+                    for item in difference["modified"]:
+                        labels = [FIELD_LABELS.get(field, field) for field in item["fields"]]
+                        st.markdown(f"- `{item['id']}`：" + "、".join(labels))
+                    if not any((difference["added"], difference["removed"], difference["modified"])):
+                        st.caption("所选版本与当前知识库内容一致。")
         if selected["is_published"]:
             st.success(
                 f"当前为服务端默认版本，由 {selected['published_by']} 发布。"

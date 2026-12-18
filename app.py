@@ -35,6 +35,7 @@ from knowledge_base import (
     load_knowledge_base,
     load_knowledge_base_bytes,
 )
+from knowledge_editor import render_case_editor
 from knowledge_ui import render_knowledge_versions
 from model_api import ModelConfig
 from project_links import ARCHIVE_URL, CLONE_URL, REPOSITORY_URL
@@ -632,6 +633,8 @@ def main() -> None:
                 st.session_state["custom_kb_error"] = ""
                 st.session_state["custom_kb_filename"] = ""
 
+    effective_kb_bytes = active_kb_bytes or read_bytes(str(JSON_PATH))
+
     with st.sidebar:
         st.markdown("---")
         render_model_status(model_config, model_config_error)
@@ -664,6 +667,7 @@ def main() -> None:
             kb.case_count,
             kb.category_count,
             uploaded is not None,
+            effective_kb_bytes,
         )
 
         st.markdown("---")
@@ -1045,6 +1049,12 @@ def main() -> None:
         render_audit_dashboard(model_admin_access)
         render_model_metrics(model_admin_access)
         render_evaluation_samples(model_admin_access)
+        render_case_editor(
+            model_admin_access,
+            console_principal,
+            kb,
+            effective_kb_bytes,
+        )
         render_state_maintenance(model_admin_access)
 
     if active_view == "运维控制台":

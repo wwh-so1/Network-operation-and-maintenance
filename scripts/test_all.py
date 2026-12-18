@@ -11,6 +11,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 TEST_SCRIPTS = [
     "test_diagnosis.py",
     "test_knowledge_base.py",
+    "test_knowledge_editor.py",
     "test_access_control.py",
     "test_session_state.py",
     "test_usage_store.py",

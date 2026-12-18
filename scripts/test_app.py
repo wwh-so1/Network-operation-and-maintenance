@@ -200,6 +200,13 @@ def main() -> int:
     page_captions = "\n".join(item.value for item in at.caption)
     check(not at.exception, "知识库浏览页翻页执行无异常")
     check("第 2 / 4 页" in page_captions, "知识库浏览页可切换到第二页")
+    at.radio(key="active_view").set_value("使用说明")
+    at.run()
+    check(not at.exception, "使用说明页包含管理面板时渲染无异常")
+    check(
+        "案例编辑与停用" in "\n".join(item.label for item in at.expander),
+        "管理员案例编辑入口存在且按需渲染",
+    )
 
     print()
     if failures:

@@ -139,6 +139,10 @@ python scripts/evaluate_retrieval.py --dataset evaluation/retrieval_cases.jsonl 
 修改。模型配置修改、恢复，知识库版本保存、载入、提交、审核、发布和取消都会写入审计，摘要
 不包含密钥和问答正文。
 
+管理员还可在“使用说明”页的「案例编辑与停用」中直接新增、修改或从新草稿中停用单个案例。
+保存前会执行完整知识库校验，修改只生成草稿并在当前会话预览，不会直接覆盖已发布版本；
+版本下载区会显示“当前知识库 → 所选版本”的新增、停用、修改数量和具体字段差异。
+
 反向代理集中认证时，可设置 `CONSOLE_AUTH_MODE=proxy`，让 Streamlit 保持监听
 `127.0.0.1`，由受信代理传入 `X-Auth-Request-User` 和 `X-Auth-Request-Groups`。角色组中
 包含 `admin` 的用户可修改模型设置，其他已验证用户可以诊断和调用模型。代理必须覆盖而不能
@@ -216,6 +220,8 @@ python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --keep
 ├── project_links.py                # 仓库、克隆与 main 分支下载地址
 ├── quality_ui.py                   # 管理员反馈概览和脱敏 CSV 导出
 ├── knowledge_ui.py                 # 管理员知识库版本保存、下载、载入与审计
+├── knowledge_editor.py             # 管理员网页案例新增、编辑、停用与草稿保存
+├── knowledge_diff.py               # 知识库文档字段级差异与安全副本更新
 ├── assets/console.css              # 统一视觉、响应式布局和组件样式
 ├── session_state.py                # 知识库/模型切换时的会话清理规则
 ├── access_control.py               # 非本机监听时的访问口令与登录失败锁定
@@ -250,6 +256,7 @@ python scripts/manage_state.py prune --audit-days 365 --feedback-days 365 --keep
 │   ├── manage_state.py             # 状态数据库备份、统计和保留策略清理
 │   ├── test_diagnosis.py           # 诊断引擎回归测试
 │   ├── test_knowledge_base.py      # 异常类型、大小、枚举与数量边界测试
+│   ├── test_knowledge_editor.py    # 案例编辑、停用和字段差异测试
 │   ├── test_access_control.py      # 远程监听判定与口令优先级测试
 │   ├── test_usage_store.py         # 持久化额度、冷却与登录锁定测试
 │   ├── test_session_state.py       # 切换模型和知识库后的状态失效测试
