@@ -985,6 +985,37 @@ def format_case_context(case: Mapping[str, Any]) -> str:
     return _clip("\n".join(blocks), MAX_CASE_CHARS)
 
 
+def diagnosis_confidence(hits: Sequence[Any]) -> dict[str, object]:
+    """把本地最高相似度转换为保守的检索置信提示。"""
+    scores = [
+        float(getattr(hit, "score", 0.0) or 0.0)
+        for hit in list(hits)[:3]
+    ]
+    if not scores:
+        return {
+            "level": "none",
+            "label": "无候选",
+            "top_score": 0.0,
+            "guidance": "本轮没有知识库候选，必须先补充现象或收集现场证据。",
+        }
+    top = max(scores)
+    if top >= 0.45:
+        level, label = "high", "高"
+        guidance = "候选与描述较为接近，但仍需用设备状态和日志确认根因。"
+    elif top >= 0.28:
+        level, label = "medium", "中"
+        guidance = "存在较相关候选，优先验证排序靠前的案例，不要直接下结论。"
+    else:
+        level, label = "low", "低"
+        guidance = "候选相似度偏低，应先补充故障范围、报错原文和设备信息。"
+    return {
+        "level": level,
+        "label": label,
+        "top_score": round(top, 6),
+        "guidance": guidance,
+    }
+
+
 def build_assistant_messages(
     question: str,
     hits: Sequence[Any],
@@ -1012,6 +1043,13 @@ def build_assistant_messages(
     prompt_additions = [ASSISTANT_MODE_GUIDANCE[answer_mode]]
     if images:
         prompt_additions.append(IMAGE_ANALYSIS_GUIDANCE)
+    ranked_hits = list(hits[:3])
+    confidence = diagnosis_confidence(ranked_hits)
+    prompt_additions.append(
+        "检索置信提示："
+        f"最高候选 {float(confidence['top_score']):.3f}，"
+        f"置信等级 {confidence['label']}。{confidence['guidance']}"
+    )
     system_prompt = SYSTEM_PROMPT + "\n\n" + "\n\n".join(prompt_additions)
     question = _clip(question, max_input_chars - len(system_prompt) - 120)
     if not question:
@@ -1021,14 +1059,15 @@ def build_assistant_messages(
     available = max_input_chars - len(wrapper) - len(question)
     case_parts: list[str] = []
     used_context_chars = 0
-    for hit in hits[:3]:
+    for rank, hit in enumerate(ranked_hits, start=1):
         separator_chars = 2 if case_parts else 0
         room = available - used_context_chars - separator_chars
         if room < 20:
             break
         case_text = _clip(
-            format_case_context(hit.case),
-            min(MAX_CASE_CHARS, room),
+            f"{_hit_metadata(hit, rank)}\n"
+            f"{format_case_context(hit.case)}",
+            min(MAX_CASE_CHARS + 180, room),
         )
         if case_text:
             case_parts.append(case_text)
@@ -1091,7 +1130,7 @@ def build_assistant_messages(
 
 def _hit_metadata(hit: Any, rank: int) -> str:
     score = float(getattr(hit, "score", 0.0) or 0.0)
-    terms = getattr(hit, "matched_terms", [])
+    terms = getattr(hit, "matched_terms", []) or []
     clean_terms = [
         str(term).strip()
         for term in terms

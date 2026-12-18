@@ -398,9 +398,15 @@ class AssistantUITests(unittest.TestCase):
         self.assertEqual(len(self.server.requests), 2)
         second_system = self.server.requests[1]["body"]["messages"][0]["content"]
         self.assertIn("深入排障模式", second_system)
+        self.assertIn("本地候选排名：第 1 名", second_system)
+        self.assertIn("综合相似度", second_system)
         messages = self.at.session_state["assistant_messages"]
         self.assertEqual(len(messages), 4)
         self.assertEqual(messages[-1]["answer_mode"], "deep")
+        self.assertEqual(
+            [item["id"] for item in messages[-3]["matches"]],
+            [item["id"] for item in messages[-1]["matches"]],
+        )
 
     def test_model_failure_falls_back_to_local_diagnosis_in_same_thread(self):
         self.server.response_status = 503

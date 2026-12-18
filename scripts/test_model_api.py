@@ -490,6 +490,8 @@ class AssistantMessagesTests(unittest.TestCase):
         self.assertIn("[T-01]", context)
         self.assertIn("[T-03]", context)
         self.assertNotIn("[T-04]", context)
+        self.assertIn("本地候选排名：第 1 名", context)
+        self.assertIn("检索置信提示", context)
         self.assertEqual(messages[-1], {"role": "user", "content": "怎么排查？"})
         self.assertLess(len(context), 10_000)
 
@@ -537,6 +539,26 @@ class AssistantMessagesTests(unittest.TestCase):
         self.assertIn("回滚步骤", change)
         with self.assertRaises(ValueError):
             build_assistant_messages("故障", [], answer_mode="unknown")
+
+    def test_low_confidence_retrieval_adds_conservative_guidance(self) -> None:
+        hits = [
+            SimpleNamespace(
+                score=0.17,
+                matched_terms=["端口"],
+                case={
+                    "id": "LOW-01",
+                    "title": "低相似案例",
+                    "phenomenon": "现象",
+                    "causes": ["原因"],
+                    "troubleshooting": ["检查"],
+                    "solutions": ["处置"],
+                    "commands": [],
+                },
+            )
+        ]
+        system = build_assistant_messages("模糊故障", hits)[0]["content"]
+        self.assertIn("置信等级 低", system)
+        self.assertIn("应先补充故障范围、报错原文和设备信息", system)
 
     def test_history_is_bounded_and_starts_with_user(self) -> None:
         history = []

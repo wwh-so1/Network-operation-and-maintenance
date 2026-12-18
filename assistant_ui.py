@@ -10,7 +10,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from diagnosis import DiagnosisEngine
+from diagnosis import DiagnosisEngine, DiagnosisHit
 from image_input import (
     MAX_IMAGE_COUNT,
     ImageInputError,
@@ -29,6 +29,7 @@ from model_api import (
     ModelRouter,
     build_assistant_messages,
     build_retrieval_query,
+    diagnosis_confidence,
     load_model_config,
     model_context_changed,
     model_origin_changed,
@@ -194,9 +195,37 @@ def _match_records(hits) -> list[dict[str, object]]:
             "score": round(float(hit.score), 6),
             "category": str(hit.case.get("category", "")),
             "severity": str(hit.case.get("severity", "")),
+            "matched_terms": [
+                str(term)
+                for term in list(getattr(hit, "matched_terms", []) or [])[:8]
+            ],
         }
         for hit in list(hits)[:3]
     ]
+
+
+def _hits_from_saved_matches(kb: KnowledgeBase, matches) -> list[DiagnosisHit]:
+    """在追问中恢复当前诊断主题的本地证据，避免候选无故漂移。"""
+    restored: list[DiagnosisHit] = []
+    for item in list(matches or [])[:3]:
+        case = kb.get_case(str(item.get("id", "")))
+        if case is None:
+            continue
+        score = float(item.get("score", 0.0) or 0.0)
+        restored.append(
+            DiagnosisHit(
+                case=case,
+                score=score,
+                tfidf_score=0.0,
+                fuzzy_score=0.0,
+                keyword_score=0.0,
+                matched_terms=[
+                    str(term)
+                    for term in list(item.get("matched_terms", []))[:8]
+                ],
+            )
+        )
+    return restored
 
 
 def _local_diagnosis_reply(
@@ -224,6 +253,11 @@ def _local_diagnosis_reply(
         lines.append("当前未调用视觉模型，图片内容尚未分析；以下是依据文字描述得到的本地匹配结果。")
     else:
         lines.append("当前未调用大模型，以下是基于本地知识库得到的诊断结果。")
+    confidence = diagnosis_confidence(hits)
+    lines.append(
+        f"本地候选置信度：{confidence['label']}（最高相似度 "
+        f"{float(confidence['top_score']):.1%}）。{confidence['guidance']}"
+    )
     lines.append("")
     for rank, hit in enumerate(list(hits)[:3], start=1):
         case = hit.case
@@ -575,6 +609,13 @@ def render_assistant(
                     f"本地诊断依据（前 {len(matches)} 条）",
                     expanded=False,
                 ):
+                    confidence = message.get("retrieval_confidence", {})
+                    if isinstance(confidence, dict):
+                        st.caption(
+                            f"候选置信度：{confidence.get('label', '未知')}"
+                            f"（最高相似度 {float(confidence.get('top_score', 0)):.1%}）"
+                            f"。{confidence.get('guidance', '')}"
+                        )
                     for rank, match in enumerate(matches, start=1):
                         st.markdown(
                             f"**{rank}. [{match['id']}] {match['title']}**"
@@ -874,10 +915,34 @@ def render_assistant(
         retrieval_query = build_retrieval_query(
             pending, st.session_state["assistant_messages"]
         )
-        with st.spinner("正在匹配本地知识库案例…"):
-            hits = retriever.search(retrieval_query, top_k=3) if retriever else engine.diagnose(retrieval_query, top_k=3)
+        previous_assistant = next(
+            (
+                item
+                for item in reversed(st.session_state["assistant_messages"])
+                if item.get("role") == "assistant"
+            ),
+            {},
+        )
+        is_followup = retrieval_query != pending.strip()
+        saved_hits = (
+            _hits_from_saved_matches(
+                kb, previous_assistant.get("matches", [])
+            )
+            if is_followup
+            else []
+        )
+        if saved_hits:
+            hits = saved_hits
+        else:
+            with st.spinner("正在匹配本地知识库案例…"):
+                hits = (
+                    retriever.search(retrieval_query, top_k=3)
+                    if retriever
+                    else engine.diagnose(retrieval_query, top_k=3)
+                )
         matches = _match_records(hits)
         references = [hit.case["id"] for hit in hits]
+        confidence = diagnosis_confidence(hits)
 
         def save_answer(
             reply: str,
@@ -910,6 +975,7 @@ def render_assistant(
                     "retrieval_query": retrieval_query,
                     "diagnosis_query": retrieval_query,
                     "matches": matches,
+                    "retrieval_confidence": confidence,
                     "duration_ms": duration_ms,
                     "attempts": attempts,
                     "fallback_used": fallback_used,
