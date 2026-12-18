@@ -6,10 +6,9 @@ from __future__ import annotations
 import csv
 import io
 from collections import defaultdict
-from datetime import datetime
-
 import streamlit as st
 
+from time_utils import local_datetime
 from usage_store import UsageStore, UsageStoreError
 
 
@@ -21,7 +20,7 @@ def feedback_csv(records: list[dict[str, object]]) -> bytes:
         ["消息编号", "用户标识", "评价", "引用案例", "模型", "反馈时间"]
     )
     for record in records:
-        created = datetime.fromtimestamp(float(record["created_at"])).astimezone()
+        created = local_datetime(float(record["created_at"]))
         writer.writerow(
             [
                 record["message_id"],
@@ -147,11 +146,9 @@ def render_audit_dashboard(administrator: bool) -> None:
     st.dataframe(
         [
             {
-                "时间": datetime.fromtimestamp(
+                "时间": local_datetime(
                     float(record["created_at"])
-                )
-                .astimezone()
-                .isoformat(timespec="seconds"),
+                ).isoformat(timespec="seconds"),
                 "用户": record["principal"],
                 "操作": action_labels.get(
                     str(record["action"]), str(record["action"])

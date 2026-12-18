@@ -3,10 +3,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 import streamlit as st
 
+from time_utils import local_datetime
 from usage_store import UsageStore, UsageStoreError
 
 
@@ -90,7 +89,7 @@ def render_knowledge_versions(
             return
 
         def label(version: dict[str, object]) -> str:
-            created = datetime.fromtimestamp(
+            created = local_datetime(
                 float(version["created_at"])
             ).strftime("%m-%d %H:%M")
             note_text = f"｜{version['note']}" if version["note"] else ""
