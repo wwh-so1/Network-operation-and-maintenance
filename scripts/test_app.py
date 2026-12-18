@@ -181,6 +181,41 @@ def main() -> int:
 
     check(not at.exception, "故障诊断页执行无异常")
     check("OFFICE-03" in markdown_text(at), "故障诊断页回归用例命中 OFFICE-03")
+    check(
+        "动态排障向导" in "\n".join(item.label for item in at.expander),
+        "故障诊断展示动态排障向导",
+    )
+    at.button(key="wizard_abnormal").click()
+    at.run()
+    check(not at.exception, "向导异常分支切换无异常")
+    wizard_path = list(at.session_state["wizard_path"])
+    check(
+        wizard_path[-1].endswith("::finding"),
+        "检查结果异常时进入聚焦处置分支",
+    )
+    check(
+        at.session_state["wizard_log"][-1]["result_label"] == "发现异常",
+        "向导记录异常分支结果",
+    )
+    at.button(key="wizard_back").click()
+    at.run()
+    check(
+        len(at.session_state["wizard_path"]) == 1,
+        "向导可以回退到上一检查节点",
+    )
+    at.button(key="wizard_unknown").click()
+    at.run()
+    check(
+        at.session_state["wizard_path"][-1].endswith("::verify"),
+        "无法验证时进入补充验证分支",
+    )
+    at.button(key="wizard_skip").click()
+    at.run()
+    check(not at.exception, "补充验证跳过路径执行无异常")
+    check(
+        at.session_state["wizard_log"][-1]["action"] == "skip",
+        "补充验证可保留疑点并继续后续检查",
+    )
 
     at.radio(key="active_view").set_value("知识库浏览")
     at.run()

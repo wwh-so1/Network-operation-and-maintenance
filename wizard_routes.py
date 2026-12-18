@@ -1,0 +1,238 @@
+# -*- coding: utf-8 -*-
+"""高频案例的声明式排障分支。
+
+节点中的 step 指向案例 troubleshooting 的原始检查项；causes、solutions 和 commands
+保存对应数组的索引。未列出的案例会由核心逻辑生成通用的正常、异常和补充验证分支。
+"""
+
+from __future__ import annotations
+
+WIZARD_ROUTES: dict[str, dict[str, object]] = {
+    "T-01": {
+        "start": "address",
+        "nodes": {
+            "address": {
+                "step": 0,
+                "normal": "connectivity",
+                "abnormal": "finding",
+                "causes": [0],
+                "solutions": [0],
+                "commands": [0],
+            },
+            "connectivity": {
+                "step": 1,
+                "normal": "port-security",
+                "abnormal": "link-port",
+                "skip": "link-port",
+                "causes": [1],
+                "solutions": [3],
+                "commands": [1, 2],
+            },
+            "link-port": {
+                "step": 2,
+                "normal": "port-security",
+                "abnormal": "finding",
+                "causes": [2, 3, 4],
+                "solutions": [1, 2, 4],
+                "commands": [3, 5],
+            },
+            "port-security": {
+                "step": 3,
+                "normal": "cross-test",
+                "abnormal": "finding",
+                "causes": [3],
+                "solutions": [2, 4],
+                "commands": [4],
+            },
+            "cross-test": {
+                "step": 4,
+                "normal": "complete",
+                "abnormal": "finding",
+                "causes": [2, 3],
+                "solutions": [1, 2],
+                "commands": [3],
+            },
+        },
+    },
+    "DHCP-01": {
+        "start": "renew",
+        "nodes": {
+            "renew": {
+                "step": 0,
+                "normal": "complete",
+                "abnormal": "snooping",
+                "causes": [0, 1],
+                "solutions": [0, 1],
+                "commands": [0, 1],
+            },
+            "snooping": {
+                "step": 1,
+                "normal": "server",
+                "abnormal": "finding",
+                "causes": [3],
+                "solutions": [2, 3],
+                "commands": [2, 3],
+            },
+            "server": {
+                "step": 2,
+                "normal": "capture",
+                "abnormal": "finding",
+                "causes": [0, 1],
+                "solutions": [0, 1],
+                "commands": [4],
+            },
+            "capture": {
+                "step": 3,
+                "normal": "same-vlan",
+                "abnormal": "finding",
+                "causes": [2, 3],
+                "solutions": [2, 3],
+                "commands": [2],
+            },
+            "same-vlan": {
+                "step": 4,
+                "normal": "complete",
+                "abnormal": "finding",
+                "causes": [2, 3],
+                "solutions": [2, 3],
+                "commands": [2, 3],
+            },
+        },
+    },
+    "DNS-01": {
+        "start": "client-dns",
+        "nodes": {
+            "client-dns": {
+                "step": 0,
+                "normal": "dns-compare",
+                "abnormal": "finding",
+                "causes": [0],
+                "solutions": [0],
+                "commands": [2],
+            },
+            "dns-compare": {
+                "step": 1,
+                "normal": "hosts",
+                "abnormal": "port-53",
+                "causes": [1, 3],
+                "solutions": [1],
+                "commands": [0, 1],
+            },
+            "port-53": {
+                "step": 2,
+                "normal": "dns-server",
+                "abnormal": "finding",
+                "causes": [2],
+                "solutions": [2],
+                "commands": [4],
+            },
+            "dns-server": {
+                "step": 3,
+                "normal": "hosts",
+                "abnormal": "finding",
+                "causes": [1, 3],
+                "solutions": [1],
+                "commands": [0, 1],
+            },
+            "hosts": {
+                "step": 4,
+                "normal": "complete",
+                "abnormal": "finding",
+                "causes": [4],
+                "solutions": [3],
+                "commands": [3],
+            },
+        },
+    },
+    "WLAN-02": {
+        "start": "client-ip",
+        "nodes": {
+            "client-ip": {
+                "step": 0,
+                "normal": "air-interface",
+                "abnormal": "finding",
+                "causes": [3],
+                "solutions": [3],
+                "commands": [3, 4],
+            },
+            "air-interface": {
+                "step": 1,
+                "normal": "authentication",
+                "abnormal": "finding",
+                "causes": [0, 1],
+                "solutions": [0, 1],
+                "commands": [0, 1, 2],
+            },
+            "authentication": {
+                "step": 2,
+                "normal": "wired-compare",
+                "abnormal": "finding",
+                "causes": [2, 3],
+                "solutions": [2, 3],
+                "commands": [4],
+            },
+            "wired-compare": {
+                "step": 3,
+                "normal": "ap-uplink",
+                "abnormal": "finding",
+                "causes": [3, 4],
+                "solutions": [3],
+                "commands": [3],
+            },
+            "ap-uplink": {
+                "step": 4,
+                "normal": "complete",
+                "abnormal": "finding",
+                "causes": [4],
+                "solutions": [3],
+                "commands": [0, 1],
+            },
+        },
+    },
+    "INET-01": {
+        "start": "reachability",
+        "nodes": {
+            "reachability": {
+                "step": 0,
+                "normal": "dns",
+                "abnormal": "default-route",
+                "skip": "default-route",
+                "causes": [1, 4],
+                "solutions": [1, 4],
+                "commands": [0, 4],
+            },
+            "default-route": {
+                "step": 1,
+                "normal": "nat",
+                "abnormal": "finding",
+                "causes": [1],
+                "solutions": [1],
+                "commands": [1],
+            },
+            "nat": {
+                "step": 2,
+                "normal": "firewall",
+                "abnormal": "finding",
+                "causes": [0],
+                "solutions": [0],
+                "commands": [2, 3],
+            },
+            "firewall": {
+                "step": 3,
+                "normal": "dns",
+                "abnormal": "finding",
+                "causes": [2],
+                "solutions": [2],
+                "commands": [3],
+            },
+            "dns": {
+                "step": 4,
+                "normal": "complete",
+                "abnormal": "finding",
+                "causes": [3, 4],
+                "solutions": [3, 4],
+                "commands": [0, 4],
+            },
+        },
+    },
+}

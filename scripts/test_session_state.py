@@ -26,6 +26,9 @@ class SessionStateTests(unittest.TestCase):
             "assistant_messages": [{"role": "assistant", "content": "旧回答"}],
             "assistant_pending": "待重试",
             "assistant_error": "旧错误",
+            "wizard_key": "旧查询|OLD-01",
+            "wizard_path": ["check-1", "check-1::finding"],
+            "wizard_log": [{"action": "abnormal"}],
             "console_query": "保留用户输入",
             "assistant_request_times": [1.0, 2.0],
         }
@@ -48,6 +51,9 @@ class SessionStateTests(unittest.TestCase):
             "assistant_messages",
             "assistant_pending",
             "assistant_error",
+            "wizard_key",
+            "wizard_path",
+            "wizard_log",
         ):
             self.assertFalse(state[key], key)
         self.assertEqual(state["console_query"], "保留用户输入")
