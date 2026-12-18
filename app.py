@@ -6,7 +6,7 @@
 
 界面结构：
 - 运维控制台：知识库态势统计卡片与分布图表，并提供快速诊断入口；
-- 故障诊断：输入故障现象，按综合相似度返回匹配案例与完整处置建议；
+- 故障诊断：输入故障现象，按综合相似度返回匹配案例，可生成大模型综合研判；
 - 知识库浏览：按分类、严重程度、关键词筛选查看全部案例；
 - 使用说明：系统介绍、算法原理、知识库扩展与常见问题。
 """
@@ -28,6 +28,7 @@ from assistant_ui import (
     render_model_status,
 )
 from diagnosis import DEFAULT_MIN_SCORE, DiagnosisEngine, DiagnosisHit
+from diagnosis_ai_ui import render_diagnosis_ai
 from embedding_api import load_embedding_config
 from hybrid_retrieval import HybridRetriever
 from knowledge_base import (
@@ -133,6 +134,9 @@ def init_state() -> None:
         "query_input": "",
         "diagnosis_results": None,
         "diagnosis_query": "",
+        "diagnosis_ai_signature": "",
+        "diagnosis_ai_result": None,
+        "diagnosis_ai_error": "",
         "run_requested": False,
         "console_query": "",
         "console_query_text": "",
@@ -843,6 +847,13 @@ def main() -> None:
                 "综合相似度用于排序参考：得分越高代表文本与案例越接近，"
                 "仍需结合现场信息验证根因。"
             )
+            render_diagnosis_ai(
+                model_config,
+                model_config_error,
+                console_principal,
+                str(st.session_state["diagnosis_query"]),
+                results,
+            )
             for rank, hit in enumerate(results, start=1):
                 render_hit(hit, kb, rank)
             render_wizard(kb, results[0], str(st.session_state["diagnosis_query"]))
@@ -986,19 +997,21 @@ def main() -> None:
             1. 在「运维控制台」查看知识库态势与分布图表，并可直接输入故障现象发起快速诊断；
             2. 需要完整参数与更多结果时，切换到「故障诊断」页输入故障现象；
             3. 按需调整返回数量、综合相似度阈值与模糊匹配开关；
-            4. 查看按综合相似度排序的案例，展开“查看完整排查与处置建议”；
-            5. 在首条结果下方展开“动态排障向导”，根据检查结果进入正常、
+            4. 在“大模型综合研判”中按需生成初步判断、案例证据、待补信息、
+               验证顺序和变更风险；正文只保存在当前会话，可下载 Markdown 报告；
+            5. 查看按综合相似度排序的案例，展开“查看完整排查与处置建议”；
+            6. 在首条结果下方展开“动态排障向导”，根据检查结果进入正常、
                异常处置或补充验证分支；可回退、提前结束并下载决策报告；
-            6. 需要系统学习或值班查阅时，使用「知识库浏览」页按分类筛选，
+            7. 需要系统学习或值班查阅时，使用「知识库浏览」页按分类筛选，
                或下载《企业组网案例故障排除手册》；
-            7. 配置模型后，可在「运维控制台」底部继续追问，助手会先检索相关案例再生成回答。
+            8. 配置模型后，可在「运维控制台」底部继续追问，助手会先检索相关案例再生成回答。
             """
         )
 
         st.markdown("### 大模型助手配置")
         st.markdown(
             """
-            助手调用兼容 Chat Completions 协议的模型接口。在启动服务的终端设置
+            故障综合研判和控制台助手共用兼容 Chat Completions 协议的模型接口。在启动服务的终端设置
             `LLM_API_URL`（完整对话接口地址）、`LLM_MODEL`，按服务要求设置
             `LLM_API_KEY`，然后重启控制台；也可写入本机的 `.streamlit/secrets.toml`。
             密钥提交后只保存在服务端会话且不回显。未配置或模型服务不可用时，

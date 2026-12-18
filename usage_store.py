@@ -873,7 +873,9 @@ class UsageStore:
                            COALESCE(SUM(prompt_tokens), 0),
                            COALESCE(SUM(completion_tokens), 0)
                     FROM model_usage
-                    WHERE created_at >= ? AND kind = 'chat' AND success IS NOT NULL
+                    WHERE created_at >= ?
+                      AND kind IN ('chat', 'diagnosis')
+                      AND success IS NOT NULL
                     GROUP BY COALESCE(NULLIF(model, ''), '未知模型')
                     ORDER BY COUNT(*) DESC
                     """,

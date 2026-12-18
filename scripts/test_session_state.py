@@ -21,6 +21,9 @@ class SessionStateTests(unittest.TestCase):
         return {
             "diagnosis_results": ["旧案例"],
             "diagnosis_query": "旧查询",
+            "diagnosis_ai_signature": "旧签名",
+            "diagnosis_ai_result": {"answer": "旧研判"},
+            "diagnosis_ai_error": "旧错误",
             "console_results": ["旧结果"],
             "console_query_text": "旧控制台查询",
             "assistant_messages": [{"role": "assistant", "content": "旧回答"}],
@@ -47,6 +50,9 @@ class SessionStateTests(unittest.TestCase):
         clear_knowledge_dependent_state(state)
         for key in (
             "diagnosis_results",
+            "diagnosis_ai_signature",
+            "diagnosis_ai_result",
+            "diagnosis_ai_error",
             "console_results",
             "assistant_messages",
             "assistant_pending",

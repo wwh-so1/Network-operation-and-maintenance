@@ -19,6 +19,7 @@ TEST_SCRIPTS = [
     "test_model_api.py",
     "test_hybrid_retrieval.py",
     "test_troubleshooting_wizard.py",
+    "test_diagnosis_ai.py",
     "test_ops_api.py",
     "test_assistant_ui.py",
     "test_app.py",

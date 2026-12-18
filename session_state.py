@@ -19,6 +19,9 @@ def clear_knowledge_dependent_state(state: MutableMapping[str, Any]) -> None:
     defaults = {
         "diagnosis_results": None,
         "diagnosis_query": "",
+        "diagnosis_ai_signature": "",
+        "diagnosis_ai_result": None,
+        "diagnosis_ai_error": "",
         "run_requested": False,
         "console_results": None,
         "console_query_text": "",

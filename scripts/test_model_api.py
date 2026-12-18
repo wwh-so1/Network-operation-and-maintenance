@@ -22,6 +22,7 @@ from model_api import (  # noqa: E402
     ModelConfigurationError,
     ModelRouter,
     build_assistant_messages,
+    build_diagnosis_messages,
     build_retrieval_query,
     load_model_config,
     model_context_changed,
@@ -470,6 +471,71 @@ class AssistantMessagesTests(unittest.TestCase):
         )
         self.assertEqual(messages[0]["role"], "system")
         self.assertEqual(messages[-1]["role"], "user")
+
+    def test_diagnosis_messages_include_ranking_and_fixed_sections(self) -> None:
+        hits = [
+            SimpleNamespace(
+                score=0.4321 - (index - 1) * 0.01,
+                matched_terms=["NAT", "默认路由"],
+                case={
+                    "id": f"INET-{index:02d}",
+                    "title": f"出口案例 {index}",
+                    "phenomenon": "内网正常但无法访问互联网",
+                    "causes": ["NAT 配置错误", "默认路由缺失"],
+                    "troubleshooting": ["检查默认路由", "检查 NAT"],
+                    "solutions": ["修正默认路由"],
+                    "commands": ["show ip route"],
+                },
+            )
+            for index in range(1, 5)
+        ]
+        messages = build_diagnosis_messages(
+            "能上内网不能上网，怀疑 NAT",
+            hits,
+            max_input_chars=4_000,
+        )
+        self.assertEqual([item["role"] for item in messages], ["system", "user"])
+        system = messages[0]["content"]
+        self.assertIn("[INET-01]", system)
+        self.assertIn("[INET-03]", system)
+        self.assertNotIn("[INET-04]", system)
+        self.assertIn("综合相似度：0.432", system)
+        self.assertIn("命中术语：NAT、默认路由", system)
+        self.assertIn("## 初步研判", system)
+        self.assertIn("## 变更风险与回退", system)
+        self.assertLessEqual(
+            sum(len(item["content"]) for item in messages), 4_000
+        )
+        with self.assertRaises(ValueError):
+            build_diagnosis_messages("故障", hits, max_input_chars=2_999)
+
+    def test_diagnosis_context_stays_within_small_input_budget(self) -> None:
+        hits = [
+            SimpleNamespace(
+                score=0.4,
+                matched_terms=["网关"],
+                case={
+                    "id": f"BIG-{index:02d}",
+                    "title": "标题" * 200,
+                    "phenomenon": "故障现象" * 800,
+                    "causes": ["原因" * 300],
+                    "troubleshooting": ["步骤" * 200],
+                    "solutions": ["方案" * 200],
+                    "commands": ["show running-config"],
+                },
+            )
+            for index in range(1, 4)
+        ]
+        messages = build_diagnosis_messages(
+            "网关故障" * 500,
+            hits,
+            max_input_chars=3_000,
+        )
+        self.assertLessEqual(
+            sum(len(item["content"]) for item in messages), 3_000
+        )
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(messages[1]["role"], "user")
 
 
 if __name__ == "__main__":

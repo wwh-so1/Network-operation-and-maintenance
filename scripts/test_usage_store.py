@@ -263,6 +263,24 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(metrics[0]["avg_attempts"], 2)
         self.assertEqual(metrics[0]["completion_tokens"], 5)
 
+    def test_diagnosis_analysis_is_included_in_model_metrics(self) -> None:
+        event = self.store.reserve_model_call(
+            "user-a", 10, "diagnosis", now=1_000
+        )
+        self.store.finish_model_call(
+            event.event_id,
+            model="diagnosis-model",
+            duration_ms=800,
+            attempts=1,
+            success=True,
+            usage={"prompt_tokens": 20, "completion_tokens": 12},
+            now=1_001,
+        )
+        metrics = self.store.model_call_metrics(30, now=1_002)
+        self.assertEqual(metrics[0]["model"], "diagnosis-model")
+        self.assertEqual(metrics[0]["calls"], 1)
+        self.assertEqual(metrics[0]["prompt_tokens"], 20)
+
     def test_review_workflow_and_opt_in_evaluation_sample(self) -> None:
         saved = self.store.save_knowledge_version(
             b'{"version":1}', "draft.json", "editor", 1, 1, now=100
