@@ -80,8 +80,17 @@ def main() -> int:
     header_text = markdown_text(at)
     for header in ["知识库态势", "分类分布", "严重程度分布", "发生频率分布", "快速诊断"]:
         check(header in header_text, f"控制台区块渲染：{header}")
-    check('class="back-to-top"' in header_text, "控制台提供固定定位的回到顶部入口")
-    check('href="#page-top"' in header_text, "回到顶部入口指向页面顶端锚点")
+    theme_markup = next(
+        value
+        for value in (element.value for element in at.markdown)
+        if 'class="back-to-top"' in value
+    )
+    check(
+        theme_markup.startswith("<style>"),
+        "主题与回到顶部 HTML 从行首注入，不会被识别成代码块",
+    )
+    check('class="back-to-top"' in theme_markup, "控制台提供固定定位的回到顶部入口")
+    check('href="#page-top"' in theme_markup, "回到顶部入口指向页面顶端锚点")
     check("大模型运维助手" in header_text, "控制台渲染大模型对话区")
 
     # ---------- 2. 控制台快速诊断（手动输入） ----------

@@ -123,6 +123,7 @@ button[kind="primary"], button[kind="primaryFormSubmit"] {border: 0 !important; 
 .back-to-top:hover, .back-to-top:focus-visible {border-color: #102a43; background: #1769e0; color: #ffffff; text-decoration: none;}
 @media (max-width: 900px) {
     .block-container {padding: 3.25rem 1rem 2.2rem !important;}
+    #page-top {scroll-margin-top: 3.25rem;}
     .hero-shell {padding: 1.35rem 1.3rem; border-radius: 18px;}
     .hero-shell > p {font-size: 0.87rem;}
     [data-testid="stSidebarUserContent"] {padding: 0.8rem 0.9rem 2rem;}
