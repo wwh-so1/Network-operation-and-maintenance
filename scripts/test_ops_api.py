@@ -112,6 +112,7 @@ class OpsApiTests(unittest.TestCase):
         with self.request("/v1/operations/metrics", key="api-test-key") as response:
             metrics = json.load(response)
         self.assertIn("model_metrics", metrics)
+        self.assertIn("performance", metrics)
         self.assertIn("state", metrics)
         self.assertIn("verification", metrics)
 

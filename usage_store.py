@@ -28,7 +28,7 @@ DEFAULT_DB_PATH = PROJECT_DIR / ".state" / "console.sqlite3"
 DEFAULT_API_REQUESTS_PER_MINUTE = 60
 DEFAULT_API_REQUESTS_PER_HOUR = 1_000
 DEFAULT_API_MAX_CONCURRENCY = 2
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _schema_lock = threading.RLock()
 _initialized_databases: dict[str, tuple[int, int] | None] = {}
@@ -186,6 +186,17 @@ class UsageStore(UsageMaintenanceMixin):
                     );
                     CREATE INDEX IF NOT EXISTS idx_verification_case_time
                         ON verification_records(case_id, created_at);
+                    CREATE TABLE IF NOT EXISTS performance_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        request_id TEXT NOT NULL,
+                        component TEXT NOT NULL,
+                        operation TEXT NOT NULL,
+                        duration_ms REAL NOT NULL,
+                        success INTEGER NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_performance_time
+                        ON performance_events(created_at);
                     CREATE TABLE IF NOT EXISTS api_clients (
                         client_id TEXT PRIMARY KEY,
                         display_name TEXT NOT NULL,
@@ -1317,6 +1328,105 @@ class UsageStore(UsageMaintenanceMixin):
             }
             for row in rows
         ]
+
+    def record_performance(
+        self,
+        request_id: str,
+        component: str,
+        operation: str,
+        duration_ms: float,
+        *,
+        success: bool,
+        now: float | None = None,
+    ) -> None:
+        """记录不含正文的阶段耗时，用于接口和模型链路分位统计。"""
+        safe_request = "".join(
+            char
+            for char in str(request_id or "")
+            if char.isalnum() or char in "-_."
+        )[:64]
+        try:
+            with self._connection() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO performance_events(
+                        request_id, component, operation,
+                        duration_ms, success, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        safe_request,
+                        str(component).strip()[:50] or "unknown",
+                        str(operation).strip()[:80] or "unknown",
+                        max(0.0, float(duration_ms)),
+                        int(bool(success)),
+                        time.time() if now is None else now,
+                    ),
+                )
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            raise UsageStoreError(
+                f"无法记录性能指标：{exc}"
+            ) from exc
+
+    def performance_summary(
+        self,
+        days: int = 30,
+        *,
+        now: float | None = None,
+    ) -> list[dict[str, object]]:
+        """按组件和操作汇总平均、P50、P95 与最大耗时。"""
+        current = time.time() if now is None else now
+        cutoff = current - max(1, int(days)) * 86_400
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT component, operation, duration_ms, success
+                    FROM performance_events
+                    WHERE created_at >= ?
+                    ORDER BY component, operation, duration_ms
+                    """,
+                    (cutoff,),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(
+                f"无法读取性能指标：{exc}"
+            ) from exc
+        grouped: dict[tuple[str, str], list[tuple[float, int]]] = {}
+        for component, operation, duration, success in rows:
+            grouped.setdefault((str(component), str(operation)), []).append(
+                (float(duration), int(success))
+            )
+
+        def percentile(values: list[float], ratio: float) -> float:
+            if not values:
+                return 0.0
+            index = min(
+                len(values) - 1,
+                max(0, int(ratio * len(values) + 0.999999) - 1),
+            )
+            return values[index]
+
+        summary: list[dict[str, object]] = []
+        for (component, operation), values in sorted(grouped.items()):
+            durations = sorted(value for value, _ in values)
+            calls = len(values)
+            summary.append(
+                {
+                    "component": component,
+                    "operation": operation,
+                    "calls": calls,
+                    "success": sum(success for _, success in values),
+                    "average_ms": round(
+                        sum(durations) / calls,
+                        2,
+                    ),
+                    "p50_ms": round(percentile(durations, 0.50), 2),
+                    "p95_ms": round(percentile(durations, 0.95), 2),
+                    "max_ms": round(durations[-1], 2),
+                }
+            )
+        return summary
 
     def save_knowledge_version(
         self,

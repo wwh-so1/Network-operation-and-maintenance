@@ -26,6 +26,7 @@ from quality_ui import (  # noqa: E402
     state_backup_filename,
     summarize_model_metrics,
 )
+from metrics_policy import evaluate_metric_alerts  # noqa: E402
 from state_helpers import (  # noqa: E402
     METRICS_WRITE_WARNING,
     finish_model_call_safely,
@@ -132,6 +133,50 @@ class UsageStoreTests(unittest.TestCase):
                 "alice",
                 "invalid",
             )
+
+    def test_performance_events_report_percentile_latency(self) -> None:
+        for index in range(1, 101):
+            self.store.record_performance(
+                f"request-{index}",
+                "api",
+                "diagnose.retrieve",
+                float(index),
+                success=index % 10 != 0,
+                now=1_000 + index,
+            )
+        summary = self.store.performance_summary(30, now=2_000)
+        self.assertEqual(len(summary), 1)
+        item = summary[0]
+        self.assertEqual(item["calls"], 100)
+        self.assertEqual(item["success"], 90)
+        self.assertEqual(item["p50_ms"], 50.0)
+        self.assertEqual(item["p95_ms"], 95.0)
+        self.assertEqual(item["max_ms"], 100.0)
+
+    def test_metric_alert_policy_detects_model_and_p95_regressions(self) -> None:
+        result = evaluate_metric_alerts(
+            [
+                {
+                    "calls": 10,
+                    "success": 8,
+                    "avg_duration_ms": 40_000,
+                }
+            ],
+            [
+                {
+                    "component": "api",
+                    "operation": "diagnose.retrieve",
+                    "calls": 10,
+                    "p95_ms": 35_000,
+                }
+            ],
+            min_success_rate=0.9,
+            max_avg_ms=30_000,
+            max_p95_ms=30_000,
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(len(result["alerts"]), 3)
+        self.assertIn("P95", result["alerts"][2])
 
     def test_schema_migration_runs_once_per_database_path(self) -> None:
         path = Path(self.temp_dir.name) / "migration-once.sqlite3"

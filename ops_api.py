@@ -181,6 +181,25 @@ def create_app(
             # 进程崩溃或状态库短暂不可用时，并发租约会在固定时限后自动释放。
             pass
 
+    def record_performance(
+        request_id: str,
+        component: str,
+        operation: str,
+        duration_ms: float,
+        *,
+        success: bool,
+    ) -> None:
+        try:
+            store.record_performance(
+                request_id,
+                component,
+                operation,
+                duration_ms,
+                success=success,
+            )
+        except UsageStoreError:
+            pass
+
     async def retrieve(
         query: str,
         **kwargs,
@@ -261,6 +280,7 @@ def create_app(
             finish_request(reservation.event_id, success=True)
 
     async def diagnose(request: Request) -> JSONResponse:
+        request_id = _request_log_id(request)
         body, error = await read_json_object(request, 16_384)
         if error is not None:
             return error
@@ -283,11 +303,19 @@ def create_app(
         success = False
         started = time.perf_counter()
         try:
+            retrieval_started = time.perf_counter()
             hits, retrieval_error = await retrieve(
                 query,
                 top_k=top_k,
                 min_score=min_score,
                 use_fuzzy=use_fuzzy,
+            )
+            record_performance(
+                request_id,
+                "api",
+                "diagnose.retrieve",
+                (time.perf_counter() - retrieval_started) * 1000,
+                success=True,
             )
             success = True
             return JSONResponse(
@@ -322,6 +350,7 @@ def create_app(
             try:
                 payload = {
                     "model_metrics": store.model_call_metrics(30),
+                    "performance": store.performance_summary(30),
                     "state": store.state_stats(),
                     "verification": store.verification_summary(),
                 }
@@ -381,7 +410,15 @@ def create_app(
         success = False
         principal = "api:" + str(client["client_id"])
         try:
+            retrieval_started = time.perf_counter()
             hits, _ = await retrieve(query, top_k=3)
+            record_performance(
+                request_id,
+                "api",
+                "assistant.retrieve",
+                (time.perf_counter() - retrieval_started) * 1000,
+                success=True,
+            )
             try:
                 model_reservation = store.reserve_model_call(
                     principal,
@@ -416,7 +453,22 @@ def create_app(
                     evidence_context=evidence_context,
                 )
                 answer = await run_in_threadpool(router.complete, messages)
+                record_performance(
+                    request_id,
+                    "model",
+                    "assistant.complete",
+                    router.duration_ms,
+                    success=True,
+                )
             except (ModelAPIError, ValueError):
+                if router is not None:
+                    record_performance(
+                        request_id,
+                        "model",
+                        "assistant.complete",
+                        router.duration_ms,
+                        success=False,
+                    )
                 try:
                     store.finish_model_call(
                         model_reservation.event_id,
@@ -434,6 +486,14 @@ def create_app(
                     headers=rate_headers(api_reservation, request_id),
                 )
             except Exception as exc:
+                if router is not None:
+                    record_performance(
+                        request_id,
+                        "model",
+                        "assistant.complete",
+                        router.duration_ms,
+                        success=False,
+                    )
                 logger.error(
                     "ops_api_model_call_failed request_id=%s stage=complete "
                     "error_type=%s",
@@ -553,7 +613,15 @@ def create_app(
             )
         router = None
         try:
+            retrieval_started = time.perf_counter()
             hits, _ = await retrieve(query, top_k=3)
+            record_performance(
+                request_id,
+                "api",
+                "assistant.stream.retrieve",
+                (time.perf_counter() - retrieval_started) * 1000,
+                success=True,
+            )
             router = router_factory(model_config)
             messages = build_assistant_messages(
                 query,
@@ -608,6 +676,13 @@ def create_app(
                 )
                 yield 'event: error\ndata: {"error":"model_call_failed"}\n\n'
             finally:
+                record_performance(
+                    request_id,
+                    "model",
+                    "assistant.stream",
+                    router.duration_ms,
+                    success=success,
+                )
                 try:
                     store.finish_model_call(model_reservation.event_id, model=router.model_used, duration_ms=router.duration_ms, attempts=max(1, router.total_attempts), success=success, usage=router.usage)
                 except UsageStoreError:

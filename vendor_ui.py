@@ -19,6 +19,10 @@ def _render_guidance_card(item: VendorGuidance) -> None:
     st.caption(
         f"适用平台：{'、'.join(item.platforms)}　｜　命令体系：{item.command_system}"
     )
+    st.caption(
+        "以下检查项均为只读或控制台核对；执行前须在厂商官方支持入口确认型号、软件版本和命令参数。"
+    )
+    st.markdown(f"官方支持与版本核验入口：{item.reference_portal}")
     st.markdown("**配置核对点**")
     st.markdown(
         "\n".join(f"- {value}" for value in item.configuration_review)

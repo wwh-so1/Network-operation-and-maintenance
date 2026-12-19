@@ -119,6 +119,7 @@ REQUIRED_VENDOR_FIELDS = (
     "model_hints",
     "platforms",
     "command_system",
+    "reference_portal",
     "backup",
     "save_note",
     "change_boundaries",
@@ -139,6 +140,7 @@ class VendorGuidance:
     vendor_name: str
     platforms: tuple[str, ...]
     command_system: str
+    reference_portal: str
     profile_key: str
     title: str
     checks: tuple[str, ...]
@@ -191,6 +193,11 @@ def validate_vendor_catalog(payload: object) -> dict[str, Any]:
         for field in ("name", "command_system", "backup", "save_note"):
             if not isinstance(vendor[field], str) or not vendor[field].strip():
                 raise VendorKnowledgeError(f"{label}的 {field} 必须是非空文本。")
+        portal = str(vendor["reference_portal"]).strip()
+        if not portal.startswith("https://"):
+            raise VendorKnowledgeError(
+                f"{label}的 reference_portal 必须是 HTTPS 地址。"
+            )
         aliases = _text_list(vendor["aliases"], f"{label}的 aliases")
         normalized_aliases = {
             unicodedata.normalize("NFKC", alias).casefold()
@@ -388,6 +395,7 @@ def vendor_guidance(
                 vendor_name=str(vendor["name"]),
                 platforms=tuple(str(item) for item in vendor["platforms"]),
                 command_system=str(vendor["command_system"]),
+                reference_portal=str(vendor["reference_portal"]),
                 profile_key=profile_key,
                 title=str(definition["title"]),
                 checks=tuple(str(item) for item in profile["checks"]),
@@ -427,8 +435,12 @@ def format_vendor_context(
                 [
                     f"厂商配置资料：[{item.vendor_name}] {item.title}",
                     f"适用平台与系统：{'、'.join(item.platforms)}；{item.command_system}",
-                    "只读检查：\n"
-                    + "\n".join(f"- {value}" for value in item.checks),
+                    f"官方版本核验入口：{item.reference_portal}",
+                    "只读检查（执行前按型号和软件版本核验）：\n"
+                    + "\n".join(
+                        f"- [只读核验] {value}"
+                        for value in item.checks
+                    ),
                     "配置核对点：\n"
                     + "\n".join(
                         f"- {value}" for value in item.configuration_review

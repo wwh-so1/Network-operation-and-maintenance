@@ -14,6 +14,7 @@
       "model_hints": ["S5735", "S6730", "S12700", "CE6865", "CE12800", "AR6121", "USG6000", "AirEngine"],
       "platforms": ["园区交换机 S 系列", "数据中心交换机 CloudEngine", "路由器 AR/NE", "无线 AC"],
       "command_system": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "reference_portal": "https://support.huawei.com/",
       "backup": "变更前执行 display current-configuration 留存脱敏配置，并与最近一次合规备份比较。",
       "save_note": "save 会把当前配置写入启动配置；只能在验证通过且获得变更批准后执行。",
       "change_boundaries": [
@@ -67,6 +68,7 @@
       "model_hints": ["S5560", "S6520", "S12500", "S6850", "S9820", "MSR36", "MSR26", "WX3500"],
       "platforms": ["园区交换机 S 系列", "数据中心交换机 S/CE 系列", "路由器 MSR 系列", "无线 AC"],
       "command_system": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "reference_portal": "https://www.h3c.com/",
       "backup": "变更前执行 display current-configuration 留存脱敏配置，并核对启动配置文件。",
       "save_note": "save 会把当前配置写入启动配置；只能在验证通过并获得变更批准后执行。",
       "change_boundaries": [
@@ -120,6 +122,7 @@
       "model_hints": ["RG-S", "RG-NBR", "RG-AP", "RG-WS", "RG-R", "S5750"],
       "platforms": ["园区交换机 RG-S 系列", "路由器 RG-NBR/RG-R 系列", "无线 AC/AP", "云桌面与安全网关"],
       "command_system": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "reference_portal": "https://www.ruijie.com.cn/",
       "backup": "变更前执行 show running-config 留存脱敏配置，并确认已有可回滚配置。",
       "save_note": "write memory 或等效保存命令会写入启动配置；仅在验证通过并获批后执行。",
       "change_boundaries": [
@@ -173,6 +176,7 @@
       "model_hints": ["Catalyst", "C9300", "C9500", "C2960", "Nexus", "N9K", "ISR4", "ASR1", "ASA55"],
       "platforms": ["Catalyst 园区交换机", "Nexus 数据中心交换机", "ISR/ASR 路由器", "ASA/Firepower 安全设备", "无线控制器"],
       "command_system": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "reference_portal": "https://www.cisco.com/c/en/us/support/index.html",
       "backup": "变更前执行 show running-config 留存脱敏配置，并确认启动配置与归档配置可用。",
       "save_note": "copy running-config startup-config 会把当前配置写入启动配置；仅在验证通过并获批后执行。",
       "change_boundaries": [
@@ -226,6 +230,7 @@
       "model_hints": ["AF-1000", "AF-2000", "AF-8000", "aTrust-", "AC-1000", "AD-1000"],
       "platforms": ["AF 防火墙", "AC 无线控制器", "AD 应用交付", "aTrust 零信任接入"],
       "command_system": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "reference_portal": "https://www.sangfor.com.cn/",
       "backup": "变更前在对应产品的系统维护或配置管理入口导出加密配置与必要证书，并保存版本号；导出文件按敏感资料管理。",
       "save_note": "配置提交或保存通常立即生效，部分网络设置还会重启服务或设备；必须按型号版本确认变更影响。",
       "change_boundaries": [

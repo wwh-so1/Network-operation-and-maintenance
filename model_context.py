@@ -132,6 +132,10 @@ RETRIEVAL_FOLLOW_UP_MARKERS = (
     "怎么验证",
     "展开",
     "再说",
+    "风险是什么",
+    "有什么风险",
+    "详细说说",
+    "展开说说",
 )
 MAX_RETRIEVAL_QUERY_CHARS = 800
 

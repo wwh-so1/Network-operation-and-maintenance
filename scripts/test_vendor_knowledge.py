@@ -118,6 +118,13 @@ class VendorCatalogTests(unittest.TestCase):
         self.assertIn("display vlan", context)
         self.assertIn("port trunk allow-pass vlan", context)
         self.assertIn("变更边界", context)
+        self.assertIn("官方版本核验入口", context)
+        self.assertIn("只读核验", context)
+        self.assertTrue(
+            only_huawei[0].reference_portal.startswith("https://")
+            if (only_huawei := vendor_guidance("华为 VLAN 不通", "vlan"))
+            else False
+        )
         self.assertNotIn("show vlan brief", context)
         self.assertLessEqual(
             len(format_vendor_context("华为 VLAN 不通", "vlan", max_chars=160)),

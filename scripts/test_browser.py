@@ -181,6 +181,18 @@ def main() -> int:
         page.get_by_text("案例编辑与停用", exact=True).wait_for()
         page.get_by_role("heading", name="API 调用方与限流").wait_for()
 
+        zoomed = browser.new_page(
+            viewport={"width": 720, "height": 900},
+            device_scale_factor=2,
+        )
+        zoomed.goto(URL, wait_until="networkidle")
+        zoomed.locator(".st-key-assistant_composer").wait_for()
+        zoom_overflow = zoomed.evaluate(
+            "document.documentElement.scrollWidth - innerWidth"
+        )
+        assert zoom_overflow <= 0, f"高缩放比例页面横向溢出 {zoom_overflow}px"
+        zoomed.screenshot(path=str(OUTPUT / "zoomed-console.png"), full_page=False)
+
         mobile = browser.new_page(viewport={"width": 390, "height": 844})
         mobile.emulate_media(reduced_motion="reduce")
         mobile.goto(URL, wait_until="networkidle")

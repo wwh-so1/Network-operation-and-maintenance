@@ -79,6 +79,23 @@ class KnowledgeBaseValidationTests(unittest.TestCase):
             for case_id in row["expected"]:
                 self.assertIsNotNone(kb.get_case(str(case_id)))
 
+    def test_followup_benchmark_has_history_and_valid_expected_cases(self) -> None:
+        kb = load_knowledge_base()
+        path = PROJECT_DIR / "evaluation" / "followup_cases.jsonl"
+        rows = [
+            json.loads(line)
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertGreaterEqual(len(rows), 15)
+        for row in rows:
+            self.assertTrue(row["history"])
+            self.assertEqual(row["history"][0]["role"], "user")
+            self.assertTrue(row["follow_up"])
+            self.assertTrue(row["expected"])
+            for case_id in row["expected"]:
+                self.assertIsNotNone(kb.get_case(str(case_id)))
+
     def test_list_elements_and_text_fields_must_be_strings(self) -> None:
         payload = copy.deepcopy(self.valid_payload)
         payload["faults"][0]["symptoms"] = [123]

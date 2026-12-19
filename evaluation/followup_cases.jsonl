@@ -1,0 +1,15 @@
+{"history":[{"role":"user","content":"电脑获取不到IP，地址是169.254开头"}],"follow_up":"那第二步怎么验证？","expected":["DHCP-01"]}
+{"history":[{"role":"user","content":"能上内网不能上网，NAT可能有问题"}],"follow_up":"继续说明排查顺序","expected":["INET-01"]}
+{"history":[{"role":"user","content":"OSPF邻居一直卡在EXSTART"}],"follow_up":"下一步看什么？","expected":["RT-01"]}
+{"history":[{"role":"user","content":"IPsec VPN的IKE第一阶段失败"}],"follow_up":"具体怎么验证？","expected":["FWVPN-01"]}
+{"history":[{"role":"user","content":"网络打印机显示脱机"}],"follow_up":"展开一下","expected":["OFFICE-03"]}
+{"history":[{"role":"user","content":"无线信号只有一格，上网很慢"}],"follow_up":"为什么会这样？","expected":["WLAN-01"]}
+{"history":[{"role":"user","content":"能ping通但DNS解析失败"}],"follow_up":"再说具体验证","expected":["DNS-01"]}
+{"history":[{"role":"user","content":"网络间歇中断，有广播风暴"}],"follow_up":"继续","expected":["STP-01"]}
+{"history":[{"role":"user","content":"局域网ARP欺骗，部分用户断网"}],"follow_up":"风险是什么？","expected":["ARP-01"]}
+{"history":[{"role":"user","content":"负载均衡后端健康检查失败，网站502"}],"follow_up":"展开排查","expected":["SRV-05"]}
+{"history":[{"role":"user","content":"核心交换机CPU持续很高"}],"follow_up":"详细说说","expected":["DEV-03"]}
+{"history":[{"role":"user","content":"电脑加域找不到域控制器"}],"follow_up":"怎么验证？","expected":["OFFICE-05"]}
+{"history":[{"role":"user","content":"IPsec隧道已建立但业务不通"}],"follow_up":"继续","expected":["FWVPN-02"]}
+{"history":[{"role":"user","content":"跨交换机同VLAN不通，Trunk可能有问题"}],"follow_up":"展开","expected":["VLAN-02"]}
+{"history":[{"role":"user","content":"光模块收光低，链路持续丢包"}],"follow_up":"下一步怎么验证？","expected":["LINK-02"]}
