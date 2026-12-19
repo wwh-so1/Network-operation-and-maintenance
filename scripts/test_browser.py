@@ -104,6 +104,34 @@ def _assert_tool_row_alignment(page, *, compact: bool = False) -> None:
     raise AssertionError(last_error)
 
 
+def _assert_accessible_controls(page) -> None:
+    """检查可见按钮与链接均有无障碍名称，并确认键盘焦点可见。"""
+    missing = page.locator("button:visible, a[href]:visible").evaluate_all(
+        """
+        elements => elements.filter(element => {
+            const text = (element.innerText || '').trim();
+            const label = element.getAttribute('aria-label') || '';
+            const title = element.getAttribute('title') || '';
+            return !text && !label.trim() && !title.trim();
+        }).map(element => element.outerHTML.slice(0, 200))
+        """
+    )
+    assert not missing, f"存在缺少无障碍名称的控件：{missing[:3]}"
+    page.keyboard.press("Tab")
+    focused = page.evaluate(
+        """
+        () => {
+            const element = document.activeElement;
+            if (!element || element === document.body) return null;
+            const rect = element.getBoundingClientRect();
+            return {tag: element.tagName, width: rect.width, height: rect.height};
+        }
+        """
+    )
+    assert focused is not None, "键盘 Tab 未聚焦到可交互元素"
+    assert focused["width"] > 0 and focused["height"] > 0, "键盘焦点元素不可见"
+
+
 def main() -> int:
     OUTPUT.mkdir(exist_ok=True)
     with sync_playwright() as playwright:
@@ -134,6 +162,7 @@ def main() -> int:
             "document.documentElement.scrollWidth - innerWidth"
         )
         assert desktop_overflow <= 0, f"桌面页面横向溢出 {desktop_overflow}px"
+        _assert_accessible_controls(page)
         _assert_tool_row_alignment(page)
         page.screenshot(path=str(OUTPUT / "desktop-console.png"), full_page=False)
         upload_trigger = page.locator(
@@ -153,6 +182,7 @@ def main() -> int:
         page.get_by_role("heading", name="API 调用方与限流").wait_for()
 
         mobile = browser.new_page(viewport={"width": 390, "height": 844})
+        mobile.emulate_media(reduced_motion="reduce")
         mobile.goto(URL, wait_until="networkidle")
         collapse_sidebar = mobile.get_by_role(
             "button", name="Collapse sidebar"

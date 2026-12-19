@@ -109,6 +109,11 @@ class OpsApiTests(unittest.TestCase):
             body = json.load(response)
         self.assertEqual(body["results"][0]["case"]["id"], "INET-01")
         self.assertFalse(body["retrieval"]["semantic_enabled"])
+        with self.request("/v1/operations/metrics", key="api-test-key") as response:
+            metrics = json.load(response)
+        self.assertIn("model_metrics", metrics)
+        self.assertIn("state", metrics)
+        self.assertIn("verification", metrics)
 
     def test_invalid_requests_are_rejected(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:

@@ -47,6 +47,7 @@ class UsageMaintenanceMixin:
         feedback_days: int = 365,
         keep_unpublished_versions: int = 50,
         model_usage_days: int = 90,
+        verification_days: int = 365,
         now: float | None = None,
     ) -> dict[str, int]:
         """清理过期运行数据和多余未发布快照，已发布版本永不自动删除。"""
@@ -77,6 +78,10 @@ class UsageMaintenanceMixin:
                 "DELETE FROM feedback WHERE created_at < ?",
                 (current - max(1, int(feedback_days)) * 86_400,),
             ).rowcount
+            verifications = connection.execute(
+                "DELETE FROM verification_records WHERE created_at < ?",
+                (current - max(1, int(verification_days)) * 86_400,),
+            ).rowcount
             keep = max(
                 1,
                 min(int(keep_unpublished_versions), 500),
@@ -100,6 +105,7 @@ class UsageMaintenanceMixin:
                 "api_active_calls": max(0, api_leases),
                 "audit_events": max(0, audit),
                 "feedback": max(0, feedback),
+                "verification_records": max(0, verifications),
                 "knowledge_versions": max(0, versions),
             }
         except sqlite3.Error as exc:
@@ -132,6 +138,9 @@ class UsageMaintenanceMixin:
                 api_requests = connection.execute(
                     "SELECT COUNT(*) FROM api_request_log"
                 ).fetchone()[0]
+                verifications = connection.execute(
+                    "SELECT COUNT(*) FROM verification_records"
+                ).fetchone()[0]
         except sqlite3.Error as exc:
             raise self._store_error(
                 f"无法读取状态数据库统计：{exc}"
@@ -144,6 +153,7 @@ class UsageMaintenanceMixin:
             "model_usage": int(usage),
             "api_clients": int(api_clients),
             "api_request_log": int(api_requests),
+            "verification_records": int(verifications),
         }
 
     def save_evaluation_sample(

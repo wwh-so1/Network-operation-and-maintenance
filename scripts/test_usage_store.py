@@ -16,7 +16,11 @@ from unittest.mock import patch
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
-from usage_store import UsageStore, UsageStoreError  # noqa: E402
+from usage_store import (  # noqa: E402
+    SCHEMA_VERSION,
+    UsageStore,
+    UsageStoreError,
+)
 from quality_ui import (  # noqa: E402
     feedback_csv,
     state_backup_filename,
@@ -92,6 +96,43 @@ class UsageStoreTests(unittest.TestCase):
         self.assertIn("成功率", summary["alerts"][0])
         self.assertIn("平均耗时", summary["alerts"][1])
 
+    def test_field_verification_results_are_aggregated_by_case(self) -> None:
+        self.store.record_verification(
+            "INET-01",
+            "alice",
+            "confirmed",
+            "检查发现默认路由缺失",
+            now=1_000,
+        )
+        self.store.record_verification(
+            "INET-01",
+            "bob",
+            "rejected",
+            "",
+            now=1_001,
+        )
+        self.store.record_verification(
+            "INET-01",
+            "carol",
+            "uncertain",
+            "等待现场确认",
+            now=1_002,
+        )
+        summary = self.store.verification_summary()
+        self.assertEqual(summary[0]["case_id"], "INET-01")
+        self.assertEqual(summary[0]["confirmed"], 1)
+        self.assertEqual(summary[0]["rejected"], 1)
+        self.assertEqual(summary[0]["uncertain"], 1)
+        records = self.store.verification_records(case_id="INET-01")
+        self.assertEqual(len(records), 3)
+        self.assertEqual(records[0]["principal"], "carol")
+        with self.assertRaises(ValueError):
+            self.store.record_verification(
+                "INET-01",
+                "alice",
+                "invalid",
+            )
+
     def test_schema_migration_runs_once_per_database_path(self) -> None:
         path = Path(self.temp_dir.name) / "migration-once.sqlite3"
         calls = 0
@@ -113,7 +154,32 @@ class UsageStoreTests(unittest.TestCase):
             ).fetchone()[0]
         finally:
             connection.close()
-        self.assertEqual(version, 1)
+        self.assertEqual(version, SCHEMA_VERSION)
+
+    def test_version_one_database_upgrades_verification_schema(self) -> None:
+        path = Path(self.temp_dir.name) / "version-one.sqlite3"
+        connection = sqlite3.connect(path)
+        try:
+            connection.execute("PRAGMA user_version = 1")
+            connection.commit()
+        finally:
+            connection.close()
+        store = UsageStore(path)
+        store.record_verification(
+            "DNS-01",
+            "alice",
+            "confirmed",
+            now=1_000,
+        )
+        self.assertEqual(store.verification_summary()[0]["confirmed"], 1)
+        connection = sqlite3.connect(path)
+        try:
+            version = connection.execute(
+                "PRAGMA user_version"
+            ).fetchone()[0]
+        finally:
+            connection.close()
+        self.assertEqual(version, SCHEMA_VERSION)
 
     def test_deleted_database_is_initialized_again(self) -> None:
         path = Path(self.temp_dir.name) / "recreated.sqlite3"

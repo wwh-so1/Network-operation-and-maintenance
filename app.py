@@ -66,6 +66,10 @@ from ui_theme import apply_console_theme
 from usage_store import UsageStore, UsageStoreError
 from vendor_knowledge import catalog_summary
 from vendor_ui import render_vendor_guidance
+from verification_ui import (
+    render_case_verification,
+    render_verification_dashboard,
+)
 
 PROJECT_DIR = Path(__file__).resolve().parent
 JSON_PATH = PROJECT_DIR / "data" / "fault_knowledge_base.json"
@@ -838,6 +842,11 @@ def main() -> None:
                 results[0].case["category"],
                 key_prefix="full_diagnosis",
             )
+            render_case_verification(
+                str(results[0].case["id"]),
+                console_principal,
+                key_prefix="full_diagnosis",
+            )
             render_diagnosis_ai(
                 model_config,
                 model_config_error,
@@ -1107,6 +1116,7 @@ def main() -> None:
         render_model_metrics(audit_viewer_access, config=model_config)
         render_api_client_dashboard(api_admin_access, console_principal)
         render_evaluation_samples(audit_viewer_access)
+        render_verification_dashboard(audit_viewer_access)
         render_case_editor(
             knowledge_editor_access,
             console_principal,

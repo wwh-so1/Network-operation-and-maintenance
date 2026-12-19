@@ -14,6 +14,7 @@
 - 模型调用保护：密钥仅在服务端读取且不能跨来源沿用，远程地址默认强制 HTTPS，账号每小时调用额度可配置，调用日志不记录对话正文和密钥；
 - 服务端安全状态：调用额度、连接测试冷却和登录失败锁定使用 SQLite 持久化；支持受信反向代理传入身份与管理员角色；
 - 回答质量闭环：显示案例引用核验结果，支持“有帮助／未解决”反馈；反馈不保存问题和回答正文；
+- 现场验证回流：可将首要候选记录为“确认、排除、未决”并填写脱敏备注，管理员按案例查看确认率和待复审列表；
 - 知识库运营：管理员可显式保存去重版本、下载和载入，并发布或回滚唯一的服务端默认版本；新会话自动生效，操作审计记录关键配置与版本动作；
 - 按需页面渲染：四个功能页面只执行当前选中的页面，切换页面时不重复绘制隐藏页图表；
 - 回到网页顶部：所有页面右下角提供固定入口，点击平滑返回页面顶部，窄屏下自动收起文字；
@@ -69,7 +70,7 @@ streamlit run app.py --server.port 8502
 - “依赖安全审计”工作流每周运行依赖策略测试，并使用 `pip-audit` 检查锁定依赖的已知漏洞，
   也可在 GitHub Actions 页面手动触发。
 
-涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 18 个测试脚本、Chromium 浏览器
+涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 19 个测试脚本、Chromium 浏览器
 测试和容器构建后再合并。
 
 主题配置同时把服务默认绑定到 `127.0.0.1`，只有本机能访问。若确需让局域网设备访问，
@@ -238,12 +239,22 @@ python scripts/evaluate_retrieval.py --dataset evaluation/diagnosis_benchmark.js
 比较多个真实模型时，必须显式确认接口费用：
 
 ```powershell
-python scripts/evaluate_models.py --models "model-a,model-b" --confirm-api-cost
+python scripts/evaluate_models.py --models "model-a,model-b" --confirm-api-cost --include-answers
 ```
 
-脚本输出成功率、平均耗时、预期案例提及率、引用有效率、证据支撑率和令牌用量，结果写入 `evaluation/model_report.json`；未添加 `--confirm-api-cost` 时拒绝调用收费接口。
+脚本输出成功率、平均耗时、预期案例提及率、引用有效率、证据支撑率和令牌用量，结果写入 `evaluation/model_report.json`；未添加 `--confirm-api-cost` 时拒绝调用收费接口。只有显式添加 `--include-answers` 才会把回答正文写入本地报告，该报告可能包含内部业务信息，需要按敏感资料保管。
 
 管理员模型指标页可按 `MODEL_METRICS_MIN_SUCCESS_RATE`（默认 `0.9`）和 `MODEL_METRICS_SLOW_MS`（默认 `30000`）显示成功率与慢请求告警；配置当前输入、输出百万令牌单价后，还会显示基于当前单价的估算费用。
+
+`scripts/evaluate_models.py` 添加 `--include-answers` 后会在报告中保留已生成回答，并同时记录检索案例编号。需要进一步判断语义依据时，可显式确认费用后使用独立评审模型：
+
+```powershell
+python scripts/evaluate_grounding.py --report evaluation/model_report.json --model "judge-model" --confirm-api-cost
+```
+
+评审提示要求模型只返回受支持、部分支持、不支持及未支持断言，结果写入 `evaluation/grounding_report.json`。这是可选的人工质量分析工具，不会在普通诊断中自动增加第二次模型调用。
+
+对抗性改写基准位于 `evaluation/adversarial_cases.jsonl`，包含 30 条不使用案例原标题的口语化描述。当前本地模糊检索基线为 Top1 93.33%、Top3 100%，应作为后续提示词和检索调整的回归门槛。
 
 管理员可在侧边栏「知识库版本」中把当前自定义知识库显式保存为版本。系统不会自动收集
 上传文件；只有点击保存后才写入服务端 SQLite。相同正文按 SHA-256 摘要去重，可更新名称与
@@ -341,7 +352,7 @@ docker compose --profile api up --build -d
 `127.0.0.1:8088`。
 
 接口包括公开的 `GET /healthz`、需要 `Authorization: Bearer <密钥>` 的
-`GET /v1/knowledge/stats`、`POST /v1/diagnose` 和 `POST /v1/assistant/query`。诊断请求示例：
+`GET /v1/knowledge/stats`、`GET /v1/operations/metrics`、`POST /v1/diagnose` 和 `POST /v1/assistant/query`。诊断请求示例：
 
 ```json
 {"query":"能上内网不能上网，NAT有问题","top_k":3,"min_score":0.12,"use_fuzzy":true}
@@ -357,6 +368,8 @@ docker compose --profile api up --build -d
 调用额度。未配置模型时返回 503，超额度返回 429 与 `Retry-After`，模型调用失败返回 502，
 错误响应不会包含供应商响应正文或密钥。`POST /v1/assistant/stream` 提供 SSE 流式响应，
 依次发送 `delta`、`done` 或 `error` 事件；`done` 包含最终模型、引用核验、耗时和尝试次数。
+
+`GET /v1/operations/metrics` 返回最近 30 天模型调用汇总、状态库记录数量和各案例现场验证次数，不包含问答正文或密钥。该接口沿用调用方鉴权、分钟/小时额度和并发限制。
 
 多调用方部署可使用 `OPS_API_KEYS='{"client-a":"secret-a","client-b":"secret-b"}'` 配置独立
 密钥，旧的 `OPS_API_KEY` 仍可同时使用。也可在控制台“使用说明”的管理员区域创建调用方：

@@ -29,6 +29,7 @@ from model_api import (  # noqa: E402
     model_origin_changed,
     validate_case_citations,
 )
+from grounding_eval import build_judge_messages, parse_judge_result  # noqa: E402
 from scripts.evaluate_models import score_answer  # noqa: E402
 
 
@@ -817,6 +818,31 @@ class AssistantMessagesTests(unittest.TestCase):
         self.assertEqual(result["valid_citations"], ["INET-01"])
         self.assertEqual(result["invalid_citations"], ["DNS-09"])
         self.assertFalse(result["grounded"])
+
+    def test_semantic_grounding_judge_parses_valid_and_invalid_output(self) -> None:
+        messages = build_judge_messages(
+            "接口 down",
+            "检查接口错误计数 [LINK-02]",
+            [
+                {
+                    "id": "LINK-02",
+                    "title": "间歇性丢包",
+                    "phenomenon": "端口错误计数增长",
+                    "causes": ["光模块异常"],
+                    "troubleshooting": ["检查 CRC 计数"],
+                    "solutions": ["更换光模块"],
+                }
+            ],
+        )
+        self.assertIn("<reference_cases>", messages[0]["content"])
+        parsed = parse_judge_result(
+            '```json\n{"verdict":"supported","score":2,'
+            '"unsupported_claims":[],"reason":"证据一致"}\n```'
+        )
+        self.assertEqual(parsed["verdict"], "supported")
+        self.assertEqual(parsed["score"], 2)
+        invalid = parse_judge_result("不是 JSON")
+        self.assertEqual(invalid["verdict"], "error")
 
     def test_case_citation_validation_detects_unknown_ids(self) -> None:
         result = validate_case_citations(

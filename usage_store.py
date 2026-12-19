@@ -28,7 +28,7 @@ DEFAULT_DB_PATH = PROJECT_DIR / ".state" / "console.sqlite3"
 DEFAULT_API_REQUESTS_PER_MINUTE = 60
 DEFAULT_API_REQUESTS_PER_HOUR = 1_000
 DEFAULT_API_MAX_CONCURRENCY = 2
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _schema_lock = threading.RLock()
 _initialized_databases: dict[str, tuple[int, int] | None] = {}
@@ -176,6 +176,16 @@ class UsageStore(UsageMaintenanceMixin):
                         model TEXT NOT NULL,
                         created_at REAL NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS verification_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        case_id TEXT NOT NULL,
+                        principal TEXT NOT NULL,
+                        outcome TEXT NOT NULL,
+                        note TEXT NOT NULL DEFAULT '',
+                        created_at REAL NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_verification_case_time
+                        ON verification_records(case_id, created_at);
                     CREATE TABLE IF NOT EXISTS api_clients (
                         client_id TEXT PRIMARY KEY,
                         display_name TEXT NOT NULL,
@@ -1191,6 +1201,122 @@ class UsageStore(UsageMaintenanceMixin):
                 }
             )
         return records
+
+    def record_verification(
+        self,
+        case_id: str,
+        principal: str,
+        outcome: str,
+        note: str = "",
+        *,
+        now: float | None = None,
+    ) -> int:
+        """记录现场对候选案例的确认、否定或未决结果。"""
+        clean_case = str(case_id).strip()[:100]
+        clean_outcome = str(outcome).strip().lower()
+        if not clean_case:
+            raise ValueError("案例编号不能为空。")
+        if clean_outcome not in {"confirmed", "rejected", "uncertain"}:
+            raise ValueError("现场验证结果必须是确认、否定或未决。")
+        try:
+            with self._connection() as connection:
+                cursor = connection.execute(
+                    """
+                    INSERT INTO verification_records(
+                        case_id, principal, outcome, note, created_at
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        clean_case,
+                        str(principal).strip()[:100] or "unknown",
+                        clean_outcome,
+                        str(note).strip()[:500],
+                        time.time() if now is None else now,
+                    ),
+                )
+                return int(cursor.lastrowid)
+        except sqlite3.Error as exc:
+            raise UsageStoreError(
+                f"无法记录现场验证结果：{exc}"
+            ) from exc
+
+    def verification_summary(self) -> list[dict[str, object]]:
+        """按案例汇总现场验证次数，供知识复审与运营面板使用。"""
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT case_id,
+                           COUNT(*) AS total,
+                           SUM(CASE WHEN outcome = 'confirmed' THEN 1 ELSE 0 END),
+                           SUM(CASE WHEN outcome = 'rejected' THEN 1 ELSE 0 END),
+                           SUM(CASE WHEN outcome = 'uncertain' THEN 1 ELSE 0 END),
+                           MAX(created_at)
+                    FROM verification_records
+                    GROUP BY case_id
+                    ORDER BY total DESC, case_id
+                    """
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(
+                f"无法读取现场验证汇总：{exc}"
+            ) from exc
+        return [
+            {
+                "case_id": row[0],
+                "total": int(row[1]),
+                "confirmed": int(row[2]),
+                "rejected": int(row[3]),
+                "uncertain": int(row[4]),
+                "last_verified_at": row[5],
+            }
+            for row in rows
+        ]
+
+    def verification_records(
+        self,
+        *,
+        case_id: str = "",
+        limit: int = 200,
+    ) -> list[dict[str, object]]:
+        """返回不含问答正文的现场验证记录。"""
+        safe_limit = max(1, min(int(limit), 5_000))
+        try:
+            with self._connection() as connection:
+                if case_id:
+                    rows = connection.execute(
+                        """
+                        SELECT id, case_id, principal, outcome, note, created_at
+                        FROM verification_records
+                        WHERE case_id = ?
+                        ORDER BY created_at DESC LIMIT ?
+                        """,
+                        (str(case_id)[:100], safe_limit),
+                    ).fetchall()
+                else:
+                    rows = connection.execute(
+                        """
+                        SELECT id, case_id, principal, outcome, note, created_at
+                        FROM verification_records
+                        ORDER BY created_at DESC LIMIT ?
+                        """,
+                        (safe_limit,),
+                    ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(
+                f"无法读取现场验证记录：{exc}"
+            ) from exc
+        return [
+            {
+                "id": int(row[0]),
+                "case_id": row[1],
+                "principal": row[2],
+                "outcome": row[3],
+                "note": row[4],
+                "created_at": row[5],
+            }
+            for row in rows
+        ]
 
     def save_knowledge_version(
         self,

@@ -61,6 +61,24 @@ class KnowledgeBaseValidationTests(unittest.TestCase):
             for case_id in row["expected"]:
                 self.assertIsNotNone(kb.get_case(str(case_id)))
 
+    def test_adversarial_cases_are_independent_and_valid(self) -> None:
+        kb = load_knowledge_base()
+        path = PROJECT_DIR / "evaluation" / "adversarial_cases.jsonl"
+        rows = [
+            json.loads(line)
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertGreaterEqual(len(rows), 30)
+        self.assertEqual(
+            len({str(row["query"]) for row in rows}),
+            len(rows),
+        )
+        for row in rows:
+            self.assertTrue(row["expected"])
+            for case_id in row["expected"]:
+                self.assertIsNotNone(kb.get_case(str(case_id)))
+
     def test_list_elements_and_text_fields_must_be_strings(self) -> None:
         payload = copy.deepcopy(self.valid_payload)
         payload["faults"][0]["symptoms"] = [123]

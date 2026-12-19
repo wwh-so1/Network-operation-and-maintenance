@@ -24,6 +24,7 @@ def main() -> int:
     prune.add_argument("--feedback-days", type=int, default=365)
     prune.add_argument("--keep-unpublished", type=int, default=50)
     prune.add_argument("--model-usage-days", type=int, default=90)
+    prune.add_argument("--verification-days", type=int, default=365)
     subparsers.add_parser("stats", help="查看数据库记录数量和版本占用")
     args = parser.parse_args()
 
@@ -40,6 +41,7 @@ def main() -> int:
                 feedback_days=args.feedback_days,
                 keep_unpublished_versions=args.keep_unpublished,
                 model_usage_days=args.model_usage_days,
+                verification_days=args.verification_days,
             )
             print("已清理：" + "，".join(f"{key}={value}" for key, value in removed.items()))
         else:

@@ -184,6 +184,10 @@ def main() -> int:
         "故障诊断页提供只读现场证据入口",
     )
     check(
+        "记录现场验证结果" in "\n".join(item.label for item in at.expander),
+        "故障诊断页提供现场验证回流入口",
+    )
+    check(
         "动态排障向导" in "\n".join(item.label for item in at.expander),
         "故障诊断展示动态排障向导",
     )

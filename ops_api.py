@@ -308,6 +308,37 @@ def create_app(
         finally:
             finish_request(reservation.event_id, success=success)
 
+    async def operations_metrics(request: Request) -> JSONResponse:
+        _, reservation, error = begin_request(
+            request,
+            "operations.metrics",
+            lease_seconds=30,
+        )
+        if error is not None:
+            return error
+        assert reservation is not None
+        success = False
+        try:
+            try:
+                payload = {
+                    "model_metrics": store.model_call_metrics(30),
+                    "state": store.state_stats(),
+                    "verification": store.verification_summary(),
+                }
+            except UsageStoreError:
+                return JSONResponse(
+                    {"error": "usage_store_unavailable"},
+                    status_code=503,
+                    headers=rate_headers(reservation),
+                )
+            success = True
+            return JSONResponse(
+                payload,
+                headers=rate_headers(reservation),
+            )
+        finally:
+            finish_request(reservation.event_id, success=success)
+
     async def assistant(request: Request) -> JSONResponse:
         if model_config is None or not model_config.is_ready:
             return JSONResponse({"error": "model_unavailable"}, status_code=503)
@@ -595,6 +626,7 @@ def create_app(
         Route("/healthz", health, methods=["GET"]),
         Route("/v1/knowledge/stats", stats, methods=["GET"]),
         Route("/v1/diagnose", diagnose, methods=["POST"]),
+        Route("/v1/operations/metrics", operations_metrics, methods=["GET"]),
         Route("/v1/assistant/query", assistant, methods=["POST"]),
         Route("/v1/assistant/stream", assistant_stream, methods=["POST"]),
     ])

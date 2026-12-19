@@ -55,6 +55,11 @@ def main() -> int:
     parser.add_argument("--dataset", type=Path, default=PROJECT_DIR / "evaluation" / "diagnosis_benchmark.jsonl")
     parser.add_argument("--output", type=Path, default=PROJECT_DIR / "evaluation" / "model_report.json")
     parser.add_argument("--confirm-api-cost", action="store_true", help="确认允许发送固定问题并产生模型费用")
+    parser.add_argument(
+        "--include-answers",
+        action="store_true",
+        help="在本地报告中保存模型回答，供后续语义依据评审；报告需按内部资料保管",
+    )
     args = parser.parse_args()
     if not args.confirm_api_cost:
         print("拒绝执行：模型对比会调用收费接口。确认后添加 --confirm-api-cost。", file=sys.stderr)
@@ -79,7 +84,18 @@ def main() -> int:
                     retrieved,
                     [hit.case for hit in hits],
                 )
-                rows.append({"query": case["query"], "success": True, "duration_ms": round(client.last_duration_ms, 1), "attempts": client.last_attempts, "usage": client.last_usage, **metrics})
+                row = {
+                    "query": case["query"],
+                    "success": True,
+                    "duration_ms": round(client.last_duration_ms, 1),
+                    "attempts": client.last_attempts,
+                    "usage": client.last_usage,
+                    "retrieved": retrieved,
+                    **metrics,
+                }
+                if args.include_answers:
+                    row["answer"] = answer
+                rows.append(row)
             except ModelAPIError as exc:
                 rows.append({"query": case["query"], "success": False, "error": str(exc)})
         successful = [row for row in rows if row["success"]]
