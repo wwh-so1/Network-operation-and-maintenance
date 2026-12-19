@@ -292,9 +292,30 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     box-shadow: none !important;
 }
 .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] {
-    align-items: center;
-    min-height: 40px;
-    margin-top: 0.08rem;
+    height: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+}
+.st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child,
+.st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
+    display: none;
+}
+.st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2),
+.st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4) {
+    display: block !important;
+    flex: 0 0 0 !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+}
+.st-key-assistant_mode_selector {
+    position: absolute;
+    bottom: 0.65rem;
+    left: 78px;
+    z-index: 7;
+    width: 180px;
 }
 .st-key-assistant_mode_selector .react-aria-ComboBox > [role="group"] {
     min-height: 40px !important;
@@ -441,6 +462,13 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     border-radius: 50% !important;
     box-shadow: none !important;
     justify-content: center !important;
+}
+.st-key-assistant_submit {
+    position: absolute;
+    right: 38px;
+    bottom: 0.65rem;
+    z-index: 7;
+    width: 40px;
 }
 .stMain .st-key-assistant_submit button:hover {
     background: #656565 !important;
