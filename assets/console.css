@@ -430,6 +430,7 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     display: none;
 }
 .stMain .st-key-assistant_submit button {
+    position: relative !important;
     width: 40px !important;
     height: 40px !important;
     min-height: 40px !important;
@@ -439,6 +440,7 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     border: 0 !important;
     border-radius: 50% !important;
     box-shadow: none !important;
+    justify-content: center !important;
 }
 .stMain .st-key-assistant_submit button:hover {
     background: #656565 !important;
@@ -447,8 +449,13 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     display: none;
 }
 .st-key-assistant_submit [data-testid="stIconMaterial"] {
+    position: absolute;
+    top: 50%;
+    left: 50%;
     margin: 0 !important;
     font-size: 21px !important;
+    line-height: 1;
+    transform: translate(-50%, -50%);
 }
 .assistant-upload-count {
     position: absolute;
