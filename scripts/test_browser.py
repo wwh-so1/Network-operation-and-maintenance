@@ -42,48 +42,66 @@ def _visible_box(page, selector: str, timeout_ms: int = 30_000):
 
 def _assert_tool_row_alignment(page, *, compact: bool = False) -> None:
     """验证加号、回答方式、模型入口和发送按钮处于同一水平中线。"""
-    plus = _visible_box(
-        page,
-        ".st-key-assistant_image_upload_action button",
-    )
-    mode = _visible_box(
-        page,
-        '.st-key-assistant_mode_selector .react-aria-ComboBox > [role="group"]',
-    )
-    model = _visible_box(
-        page,
-        ".st-key-assistant_model_setup_action button",
-    )
-    submit = _visible_box(
-        page,
-        ".st-key-assistant_submit button",
-    )
-    centers = [
-        box["y"] + box["height"] / 2
-        for box in (plus, mode, model, submit)
-    ]
-    assert max(centers) - min(centers) <= 1.0, (
-        f"底部工具行未水平对齐：{centers}"
-    )
-    assert all(abs(box["height"] - 40) <= 1.0 for box in (plus, mode, model, submit))
-    left_gap = mode["x"] - (plus["x"] + plus["width"])
-    right_gap = submit["x"] - (model["x"] + model["width"])
-    assert 0 < left_gap <= (16 if compact else 35), (
-        f"加号与回答方式间距异常：{left_gap}"
-    )
-    assert 0 < right_gap <= (16 if compact else 25), (
-        f"模型入口与发送按钮间距异常：{right_gap}"
-    )
-    arrow = _visible_box(
-        page,
-        '.st-key-assistant_submit [data-testid="stIconMaterial"]',
-    )
-    submit_cx = submit["x"] + submit["width"] / 2
-    submit_cy = submit["y"] + submit["height"] / 2
-    arrow_cx = arrow["x"] + arrow["width"] / 2
-    arrow_cy = arrow["y"] + arrow["height"] / 2
-    assert abs(submit_cx - arrow_cx) <= 1.0, "发送箭头未水平居中"
-    assert abs(submit_cy - arrow_cy) <= 1.0, "发送箭头未垂直居中"
+    deadline = time.monotonic() + 30
+    last_error = "底部工具行尚未完成渲染"
+    while time.monotonic() < deadline:
+        try:
+            plus = _visible_box(
+                page,
+                ".st-key-assistant_image_upload_action button",
+                timeout_ms=5_000,
+            )
+            mode = _visible_box(
+                page,
+                '.st-key-assistant_mode_selector .react-aria-ComboBox > [role="group"]',
+                timeout_ms=5_000,
+            )
+            model = _visible_box(
+                page,
+                ".st-key-assistant_model_setup_action button",
+                timeout_ms=5_000,
+            )
+            submit = _visible_box(
+                page,
+                ".st-key-assistant_submit button",
+                timeout_ms=5_000,
+            )
+            arrow = _visible_box(
+                page,
+                '.st-key-assistant_submit [data-testid="stIconMaterial"]',
+                timeout_ms=5_000,
+            )
+            centers = [
+                box["y"] + box["height"] / 2
+                for box in (plus, mode, model, submit)
+            ]
+            left_gap = mode["x"] - (plus["x"] + plus["width"])
+            right_gap = submit["x"] - (model["x"] + model["width"])
+            submit_cx = submit["x"] + submit["width"] / 2
+            submit_cy = submit["y"] + submit["height"] / 2
+            arrow_cx = arrow["x"] + arrow["width"] / 2
+            arrow_cy = arrow["y"] + arrow["height"] / 2
+            if max(centers) - min(centers) > 1.0:
+                last_error = f"底部工具行未水平对齐：{centers}"
+            elif not all(
+                abs(box["height"] - 40) <= 1.0
+                for box in (plus, mode, model, submit)
+            ):
+                last_error = "底部工具行控件高度不一致"
+            elif not 0 < left_gap <= (16 if compact else 35):
+                last_error = f"加号与回答方式间距异常：{left_gap}"
+            elif not 0 < right_gap <= (16 if compact else 25):
+                last_error = f"模型入口与发送按钮间距异常：{right_gap}"
+            elif abs(submit_cx - arrow_cx) > 1.0:
+                last_error = "发送箭头未水平居中"
+            elif abs(submit_cy - arrow_cy) > 1.0:
+                last_error = "发送箭头未垂直居中"
+            else:
+                return
+        except AssertionError as exc:
+            last_error = str(exc)
+        page.wait_for_timeout(150)
+    raise AssertionError(last_error)
 
 
 def main() -> int:
