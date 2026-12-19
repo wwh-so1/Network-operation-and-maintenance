@@ -226,51 +226,9 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     margin-top: auto;
 }
 .assistant-welcome {
-    padding: clamp(58px, 7.8vh, 92px) 1rem 2rem;
+    padding: clamp(130px, 17vh, 168px) 1rem 2rem;
     text-align: center;
     user-select: none;
-    transform: translateX(20px);
-}
-.assistant-welcome .material-symbols-rounded {
-    display: inline-block;
-    font-family: "Material Symbols Rounded";
-    font-style: normal;
-    font-weight: 400;
-    line-height: 1;
-    text-transform: none;
-    letter-spacing: normal;
-    white-space: nowrap;
-    direction: ltr;
-    -webkit-font-smoothing: antialiased;
-}
-.assistant-welcome-mark {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 74px;
-    height: 68px;
-    margin: -38px auto 54px;
-    color: #b9b9b9;
-}
-.assistant-welcome-mark .material-symbols-rounded {
-    font-size: 68px;
-    font-variation-settings: "FILL" 0, "wght" 360, "GRAD" 0, "opsz" 48;
-}
-.assistant-welcome-mark .assistant-welcome-prompt,
-.assistant-welcome-mark .assistant-welcome-rule {
-    position: absolute;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    font-variation-settings: "FILL" 0, "wght" 500, "GRAD" 0, "opsz" 20;
-}
-.assistant-welcome-mark .assistant-welcome-prompt {
-    left: 46.5%;
-    font-size: 23px;
-}
-.assistant-welcome-mark .assistant-welcome-rule {
-    top: 57%;
-    left: 56%;
-    font-size: 18px;
 }
 .assistant-welcome-title {
     color: #171717;
@@ -291,7 +249,6 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     max-width: 1120px;
     margin: auto auto 0;
     padding-bottom: 0.35rem;
-    transform: translateX(16px);
 }
 .st-key-assistant_composer_form {
     position: relative;
@@ -775,8 +732,6 @@ button:disabled {
     .st-key-chart_severity,
     .st-key-chart_frequency {min-height: auto;}
     .st-key-unified_diagnosis_panel {min-height: calc(100dvh - 112px);}
-    .st-key-assistant_composer {transform: none;}
-    .assistant-welcome {transform: none;}
 }
 @media (max-width: 640px) {
     .block-container {padding: 3.15rem 0.9rem 2.5rem !important;}
@@ -806,8 +761,7 @@ button:disabled {
     .st-key-kpi_frequency {min-height: 112px; padding: 0.85rem 0.9rem !important;}
     div[data-testid="stMetricValue"] {font-size: 1.75rem;}
     .st-key-unified_diagnosis_panel {min-height: calc(100dvh - 96px);}
-    .assistant-welcome {padding: clamp(42px, 8vh, 82px) 0.35rem 1rem;}
-    .assistant-welcome-mark {margin: -12px auto 36px;}
+    .assistant-welcome {padding: clamp(118px, 18.8vh, 180px) 0.35rem 1rem;}
     .assistant-welcome-title {font-size: clamp(1.32rem, 6.5vw, 1.72rem); letter-spacing: -0.04em;}
     .assistant-welcome-break {display: block;}
     .st-key-assistant_composer {padding-bottom: 0;}

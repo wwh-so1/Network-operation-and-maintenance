@@ -1204,11 +1204,6 @@ def render_assistant(
         st.markdown(
             """
             <section class="assistant-welcome" aria-label="开始智能故障诊断">
-                <div class="assistant-welcome-mark" aria-hidden="true">
-                    <span class="material-symbols-rounded">cloud</span>
-                    <span class="material-symbols-rounded assistant-welcome-prompt">chevron_right</span>
-                    <span class="material-symbols-rounded assistant-welcome-rule">horizontal_rule</span>
-                </div>
                 <div class="assistant-welcome-title">
                     你想让我们在 <span>运维手册</span><br class="assistant-welcome-break"> 中诊断什么？
                 </div>
