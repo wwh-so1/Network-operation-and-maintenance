@@ -223,6 +223,8 @@ def diagnosis_report(
         f"- 引用核验通过：{valid}",
         f"- 引用核验异常：{invalid}",
         f"- 证据一致性状态：{grounding.get('status', '未检查')}",
+        f"- 证据一致性强度：{grounding.get('confidence', 'none')}"
+        f"（得分 {float(grounding.get('grounding_score', 0)):.3f}）",
         f"- 证据支撑率：{float(grounding.get('support_rate', 0)):.1%}",
         f"- 证据偏弱引用：{unsupported}",
         f"- 缺失章节：{missing_sections}",
@@ -434,7 +436,9 @@ def render_diagnosis_ai(
         elif grounding_status in {"supported", "citations_present"}:
             st.caption(
                 "证据一致性："
-                + f"支撑率 {float(grounding.get('support_rate', 0)):.1%}"
+                + f"支撑率 {float(grounding.get('support_rate', 0)):.1%}，"
+                + f"强度 {grounding.get('confidence', 'none')}，"
+                + f"得分 {float(grounding.get('grounding_score', 0)):.3f}"
             )
         st.caption(
             f"模型：{result.get('model', '')}{fallback}　｜　"

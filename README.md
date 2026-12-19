@@ -70,7 +70,7 @@ streamlit run app.py --server.port 8502
 - “依赖安全审计”工作流每周运行依赖策略测试，并使用 `pip-audit` 检查锁定依赖的已知漏洞，
   也可在 GitHub Actions 页面手动触发。
 
-涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 19 个测试脚本、Chromium 浏览器
+涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 20 个测试脚本、Chromium 浏览器
 测试和容器构建后再合并。
 
 主题配置同时把服务默认绑定到 `127.0.0.1`，只有本机能访问。若确需让局域网设备访问，
@@ -234,7 +234,13 @@ python scripts/build_evaluation_dataset.py
 python scripts/evaluate_retrieval.py --dataset evaluation/diagnosis_benchmark.jsonl --top-k 3
 ```
 
-脚本生成覆盖全部内置案例、标题、现象和常见描述的 282 条离线基准，并输出启用和关闭模糊匹配时的 Top1、TopK 与平均倒数排名（MRR）。该基准用于防止检索退化，不等同于独立用户样本。
+脚本生成覆盖全部内置案例、标题、现象和常见描述的 282 条离线基准，并比较 TF-IDF、关键词、TF-IDF 加关键词和完整混合评分，输出 Top1、TopK、平均倒数排名（MRR）及固定随机种子的 95% bootstrap 置信区间。当前完整混合评分在覆盖基准上 Top1 为 98.58%、Top3 为 98.94%。该基准用于防止检索退化，不等同于独立用户样本。
+
+论文实验所需工具位于 `docs/研究方法与实验方案.md`：
+
+- `evaluation/expert_queries_template.csv` 和 `scripts/import_expert_queries.py` 用于汇总多名运维专家独立标注、计算平均 Jaccard 一致性和多数票共识；
+- `evaluation/user_study_template.csv` 和 `scripts/analyze_user_study.py` 用于汇总完成率、正确率、危险命令率、完成时间、SUS 分数以及所提系统相对两个基线的配对胜负；
+- 证据一致性结果增加断言级最强证据匹配、0～1 得分和 strong、medium、weak、none 强度。
 
 比较多个真实模型时，必须显式确认接口费用：
 

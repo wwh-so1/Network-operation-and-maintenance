@@ -1,0 +1,2 @@
+query_id,query,annotator_id,expected_case_ids,difficulty,source,notes
+EXP-001,员工电脑插上网线后一直提示网络电缆被拔出,expert-a,NONE,easy,interview,示例行：请由专家独立填写

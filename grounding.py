@@ -28,10 +28,7 @@ def _evidence_tokens(text: str) -> set[str]:
     return tokens
 
 
-def _case_text(case: Mapping[str, object]) -> str:
-    parts: list[str] = []
-    for key in (
-        "id",
+EVIDENCE_FIELDS = (
         "title",
         "phenomenon",
         "symptoms",
@@ -40,13 +37,53 @@ def _case_text(case: Mapping[str, object]) -> str:
         "solutions",
         "commands",
         "tags",
-    ):
+)
+
+
+def _case_evidence_units(case: Mapping[str, object]) -> list[str]:
+    units: list[str] = []
+    for key in EVIDENCE_FIELDS:
         value = case.get(key, "")
         if isinstance(value, Sequence) and not isinstance(value, str):
-            parts.extend(str(item) for item in value)
+            units.extend(
+                str(item).strip()
+                for item in value
+                if str(item).strip()
+            )
         else:
-            parts.append(str(value))
-    return " ".join(parts)
+            text = str(value).strip()
+            if text:
+                units.append(text)
+    return [item for item in units if _normalized(item)]
+
+
+def _best_claim_evidence(
+    sentence_tokens: set[str],
+    units: Sequence[str],
+) -> tuple[float, list[int]]:
+    """选择最多两条最相关证据单元，减少长案例带来的噪声稀释。"""
+    ranked: list[tuple[int, int]] = []
+    for index, unit in enumerate(units):
+        overlap = len(sentence_tokens & _evidence_tokens(unit))
+        if overlap:
+            ranked.append((overlap, index))
+    if not ranked:
+        return 0.0, []
+    ranked.sort(reverse=True)
+    strongest = ranked[0][0]
+    chosen = [index for overlap, index in ranked[:2] if overlap >= max(1, strongest // 2)]
+    evidence_tokens: set[str] = set()
+    for index in chosen:
+        evidence_tokens.update(_evidence_tokens(units[index]))
+    return len(sentence_tokens & evidence_tokens) / max(1, len(sentence_tokens)), chosen
+
+
+def _strength(score: float) -> str:
+    if score >= 0.18:
+        return "strong"
+    if score >= MIN_GROUNDING_SCORE:
+        return "medium"
+    return "weak"
 
 
 def _sentence_items(answer: str) -> list[str]:
@@ -72,6 +109,7 @@ def validate_answer_grounding(
     }
     unsupported: list[dict[str, object]] = []
     matched: list[dict[str, object]] = []
+    sentence_scores: list[float] = []
     cited_supported: set[str] = set()
     for sentence in _sentence_items(answer):
         cited_ids = list(
@@ -96,12 +134,20 @@ def validate_answer_grounding(
             case = case_map.get(cited_id.casefold())
             if case is None:
                 continue
-            evidence_tokens = _evidence_tokens(_case_text(case))
-            overlap = len(sentence_tokens & evidence_tokens)
-            ratio = overlap / max(1, len(sentence_tokens))
+            units = _case_evidence_units(case)
+            ratio, chosen_units = _best_claim_evidence(
+                sentence_tokens,
+                units,
+            )
+            sentence_scores.append(ratio)
             item = {
                 "case_id": cited_id,
                 "overlap": round(ratio, 4),
+                "strength": _strength(ratio),
+                "evidence_units": [
+                    units[index][:160]
+                    for index in chosen_units
+                ],
                 "statement": sentence[:180],
             }
             if ratio < MIN_GROUNDING_SCORE:
@@ -115,6 +161,11 @@ def validate_answer_grounding(
     support_rate = (
         len(cited_supported) / citation_count
         if citation_count
+        else 0.0
+    )
+    average_score = (
+        sum(sentence_scores) / len(sentence_scores)
+        if sentence_scores
         else 0.0
     )
     if invalid:
@@ -135,5 +186,15 @@ def validate_answer_grounding(
         "unsupported": unsupported,
         "matches": matched,
         "support_rate": round(support_rate, 4),
+        "grounding_score": round(average_score, 4),
+        "confidence": (
+            "strong"
+            if average_score >= 0.18
+            else "medium"
+            if average_score >= MIN_GROUNDING_SCORE
+            else "weak"
+            if sentence_scores
+            else "none"
+        ),
         "threshold": MIN_GROUNDING_SCORE,
     }
