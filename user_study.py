@@ -7,6 +7,8 @@ import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 
+from scipy.stats import binomtest, wilcoxon
+
 ALLOWED_MODES = {"keyword_baseline", "llm_baseline", "proposed"}
 
 
@@ -165,6 +167,9 @@ def analyze_user_study(
             "proposed_faster_wins": 0,
             "baseline_faster_wins": 0,
             "speed_ties": 0,
+            "mcnemar_exact_p": 1.0,
+            "completion_time_wilcoxon_p": None,
+            "completion_rank_biserial": None,
         }
         for key in common:
             ours = proposed[key]
@@ -184,6 +189,55 @@ def analyze_user_study(
                     result["baseline_faster_wins"] += 1
                 else:
                     result["speed_ties"] += 1
+        discordant = (
+            result["proposed_correct_wins"]
+            + result["baseline_correct_wins"]
+        )
+        if discordant:
+            result["mcnemar_exact_p"] = float(
+                binomtest(
+                    result["proposed_correct_wins"],
+                    discordant,
+                    0.5,
+                ).pvalue
+            )
+        differences: list[float] = []
+        for key in common:
+            ours_time = proposed[key]["completion_seconds"]
+            other_time = baseline[key]["completion_seconds"]
+            if ours_time is not None and other_time is not None:
+                differences.append(
+                    float(other_time) - float(ours_time)
+                )
+        if differences:
+            nonzero = [value for value in differences if value != 0]
+            if nonzero:
+                result["completion_time_wilcoxon_p"] = float(
+                    wilcoxon(
+                        differences,
+                        alternative="two-sided",
+                        zero_method="wilcox",
+                    ).pvalue
+                )
+                ranked = sorted(
+                    enumerate(nonzero),
+                    key=lambda item: abs(item[1]),
+                )
+                positive_rank = negative_rank = 0.0
+                for rank, (_, value) in enumerate(ranked, start=1):
+                    if value > 0:
+                        positive_rank += rank
+                    else:
+                        negative_rank += rank
+                total_rank = positive_rank + negative_rank
+                result["completion_rank_biserial"] = (
+                    (positive_rank - negative_rank) / total_rank
+                    if total_rank
+                    else 0.0
+                )
+            else:
+                result["completion_time_wilcoxon_p"] = 1.0
+                result["completion_rank_biserial"] = 0.0
         comparisons[baseline_mode] = result
     return {
         "records": len(records),

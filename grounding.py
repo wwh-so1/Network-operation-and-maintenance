@@ -78,10 +78,10 @@ def _best_claim_evidence(
     return len(sentence_tokens & evidence_tokens) / max(1, len(sentence_tokens)), chosen
 
 
-def _strength(score: float) -> str:
-    if score >= 0.18:
+def _strength(score: float, threshold: float) -> str:
+    if score >= max(0.18, threshold * 2):
         return "strong"
-    if score >= MIN_GROUNDING_SCORE:
+    if score >= threshold:
         return "medium"
     return "weak"
 
@@ -98,8 +98,11 @@ def validate_answer_grounding(
     answer: str,
     references: Sequence[str],
     candidates: Sequence[Mapping[str, object]],
+    *,
+    min_score: float = MIN_GROUNDING_SCORE,
 ) -> dict[str, object]:
     """检查引用是否存在，以及带引用的实质陈述是否与对应案例有证据重合。"""
+    threshold = max(0.0, float(min_score))
     reference_list = [str(item) for item in references]
     citation_check = validate_case_citations(answer, reference_list)
     case_map = {
@@ -143,14 +146,14 @@ def validate_answer_grounding(
             item = {
                 "case_id": cited_id,
                 "overlap": round(ratio, 4),
-                "strength": _strength(ratio),
+                "strength": _strength(ratio, threshold),
                 "evidence_units": [
                     units[index][:160]
                     for index in chosen_units
                 ],
                 "statement": sentence[:180],
             }
-            if ratio < MIN_GROUNDING_SCORE:
+            if ratio < threshold:
                 unsupported.append(item)
             else:
                 matched.append(item)
@@ -189,12 +192,12 @@ def validate_answer_grounding(
         "grounding_score": round(average_score, 4),
         "confidence": (
             "strong"
-            if average_score >= 0.18
+            if average_score >= max(0.18, threshold * 2)
             else "medium"
-            if average_score >= MIN_GROUNDING_SCORE
+            if average_score >= threshold
             else "weak"
             if sentence_scores
             else "none"
         ),
-        "threshold": MIN_GROUNDING_SCORE,
+        "threshold": threshold,
     }

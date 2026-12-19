@@ -238,9 +238,9 @@ python scripts/evaluate_retrieval.py --dataset evaluation/diagnosis_benchmark.js
 
 论文实验所需工具位于 `docs/研究方法与实验方案.md`：
 
-- `evaluation/expert_queries_template.csv` 和 `scripts/import_expert_queries.py` 用于汇总多名运维专家独立标注、计算平均 Jaccard 一致性和多数票共识；
-- `evaluation/user_study_template.csv` 和 `scripts/analyze_user_study.py` 用于汇总完成率、正确率、危险命令率、完成时间、SUS 分数以及所提系统相对两个基线的配对胜负；
-- 证据一致性结果增加断言级最强证据匹配、0～1 得分和 strong、medium、weak、none 强度。
+- `evaluation/expert_queries_template.csv`、`scripts/import_expert_queries.py` 和 `scripts/evaluate_expert_queries.py` 用于专家独立标注、平均 Jaccard 一致性、多数票共识和按难度评测；
+- `evaluation/user_study_template.csv` 和 `scripts/analyze_user_study.py` 用于汇总完成率、正确率、危险命令率、完成时间、SUS 分数、配对胜负、精确 McNemar 检验、Wilcoxon 符号秩检验和配对秩二列效应量；
+- 证据一致性结果增加断言级最强证据匹配、0～1 得分和 strong、medium、weak、none 强度；`scripts/evaluate_grounding_calibration.py` 可扫描阈值并输出精确率、召回率和 F1。
 
 比较多个真实模型时，必须显式确认接口费用：
 

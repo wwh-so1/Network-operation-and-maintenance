@@ -13,6 +13,7 @@ sys.path.insert(0, str(PROJECT_DIR))
 from expert_queries import ExpertQueryError, build_expert_dataset  # noqa: E402
 from grounding import validate_answer_grounding  # noqa: E402
 from scripts.evaluate_retrieval import bootstrap_confidence_interval  # noqa: E402
+from scripts.evaluate_grounding_calibration import evaluate_thresholds  # noqa: E402
 from user_study import (  # noqa: E402
     UserStudyError,
     analyze_user_study,
@@ -95,6 +96,31 @@ class ResearchToolTests(unittest.TestCase):
             2,
         )
 
+    def test_grounding_threshold_calibration_returns_valid_metrics(self) -> None:
+        rows = [
+            {
+                "answer": "NAT配置错误并且默认路由缺失 [INET-01]。",
+                "references": ["INET-01"],
+                "label": "supported",
+            },
+            {
+                "answer": "重新安装操作系统并更换硬盘 [INET-01]。",
+                "references": ["INET-01"],
+                "label": "weak",
+            },
+            {
+                "answer": "检查NAT配置 [DNS-99]。",
+                "references": ["INET-01"],
+                "label": "invalid",
+            },
+        ]
+        reports = evaluate_thresholds(rows)
+        self.assertTrue(reports)
+        for report in reports:
+            self.assertGreaterEqual(float(report["precision"]), 0.0)
+            self.assertLessEqual(float(report["precision"]), 1.0)
+            self.assertGreaterEqual(float(report["accuracy"]), 0.0)
+
     def test_user_study_analysis_computes_paired_comparisons(self) -> None:
         rows = [
             self._study_row("p1", "proposed", "t1", 1, 1, 0, 30, 82),
@@ -118,6 +144,20 @@ class ResearchToolTests(unittest.TestCase):
         self.assertEqual(
             report["comparisons"]["keyword_baseline"]["proposed_faster_wins"],
             2,
+        )
+        self.assertIn(
+            "mcnemar_exact_p",
+            report["comparisons"]["llm_baseline"],
+        )
+        self.assertIn(
+            "completion_time_wilcoxon_p",
+            report["comparisons"]["llm_baseline"],
+        )
+        self.assertEqual(
+            report["comparisons"]["llm_baseline"][
+                "completion_rank_biserial"
+            ],
+            1.0,
         )
         with self.assertRaises(UserStudyError):
             analyze_user_study(

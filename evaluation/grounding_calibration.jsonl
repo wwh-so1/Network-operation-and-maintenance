@@ -1,0 +1,10 @@
+{"id":"G-01","answer":"出口NAT配置错误或默认路由缺失，需要检查NAT会话和默认路由 [INET-01]。","references":["INET-01"],"label":"supported"}
+{"id":"G-02","answer":"内网正常但无法访问互联网，可能是NAT或默认路由问题 [INET-01]。","references":["INET-01"],"label":"supported"}
+{"id":"G-03","answer":"先检查默认路由和NAT会话，再修正出口NAT配置 [INET-01]。","references":["INET-01"],"label":"supported"}
+{"id":"G-04","answer":"内网正常但访问公网失败，应检查出口NAT [INET-01]。","references":["INET-01"],"label":"supported"}
+{"id":"G-05","answer":"更换内存条并重新安装操作系统后重启 [INET-01]。","references":["INET-01"],"label":"weak"}
+{"id":"G-06","answer":"证书过期导致HTTPS连接失败，需要重新签发证书 [INET-01]。","references":["INET-01"],"label":"weak"}
+{"id":"G-07","answer":"检查NAT会话是否命中，再验证默认路由 [DNS-99]。","references":["INET-01"],"label":"invalid"}
+{"id":"G-08","answer":"先检查NAT会话和默认路由。","references":["INET-01"],"label":"missing"}
+{"id":"G-09","answer":"调整无线AP信道和信号覆盖后观察终端变化 [INET-01]。","references":["INET-01"],"label":"weak"}
+{"id":"G-10","answer":"核心交换机CPU达到95%，建议立即扩容硬件 [INET-01]。","references":["INET-01"],"label":"weak"}
