@@ -20,7 +20,7 @@ from embedding_api import (  # noqa: E402
     cosine_similarity,
     load_embedding_config,
 )
-from hybrid_retrieval import HybridRetriever  # noqa: E402
+from hybrid_retrieval import EmbeddingVectorCache, HybridRetriever  # noqa: E402
 from knowledge_base import load_knowledge_base  # noqa: E402
 
 
@@ -59,10 +59,38 @@ class HybridRetrievalTests(unittest.TestCase):
     def test_embedding_failure_falls_back_to_local(self):
         retriever = self.make(fail=True)
         query = "能上内网不能上网，NAT可能有问题"
-        hits = retriever.search(query, top_k=3)
+        hits, error = retriever.search_with_status(query, top_k=3)
         baseline = self.engine.diagnose(query, top_k=3)
-        self.assertIn("模拟不可用", retriever.last_error)
+        self.assertIn("模拟不可用", error)
         self.assertEqual([hit.case["id"] for hit in hits], [hit.case["id"] for hit in baseline])
+
+    def test_shared_vector_cache_reuses_index_across_retrievers(self):
+        config = EmbeddingConfig(
+            "https://embed.example/v1/embeddings",
+            "embed",
+            "key",
+            0.3,
+        )
+        cache = EmbeddingVectorCache()
+        first = HybridRetriever(
+            self.engine,
+            self.kb,
+            config,
+            vector_cache=cache,
+        )
+        second = HybridRetriever(
+            self.engine,
+            self.kb,
+            config,
+            vector_cache=cache,
+        )
+        first.client = FakeClient()
+        second.client = FakeClient()
+        first.search("内网正常但外网访问失败", top_k=3, min_score=0.0)
+        first_calls = first.client.calls
+        second.search("内网正常但外网访问失败", top_k=3, min_score=0.0)
+        self.assertGreater(first_calls, 1)
+        self.assertEqual(second.client.calls, 1)
 
     def test_case_index_lookup_does_not_scan_case_list(self):
         class NoIndexList(list):

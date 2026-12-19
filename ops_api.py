@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from typing import Any
@@ -179,6 +180,26 @@ def create_app(
             # 进程崩溃或状态库短暂不可用时，并发租约会在固定时限后自动释放。
             pass
 
+    async def retrieve(
+        query: str,
+        **kwargs,
+    ) -> tuple[list, str]:
+        """执行一次检索并返回该请求专属的语义降级状态。"""
+        if retriever is None:
+            return (
+                await run_in_threadpool(
+                    engine.diagnose,
+                    query,
+                    **kwargs,
+                ),
+                "",
+            )
+        return await run_in_threadpool(
+            retriever.search_with_status,
+            query,
+            **kwargs,
+        )
+
     async def read_json_object(
         request: Request, max_bytes: int
     ) -> tuple[dict[str, Any] | None, JSONResponse | None]:
@@ -261,8 +282,7 @@ def create_app(
         success = False
         started = time.perf_counter()
         try:
-            hits = await run_in_threadpool(
-                retriever.search if retriever else engine.diagnose,
+            hits, retrieval_error = await retrieve(
                 query,
                 top_k=top_k,
                 min_score=min_score,
@@ -275,7 +295,7 @@ def create_app(
                     "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
                     "retrieval": {
                         "semantic_enabled": retriever is not None,
-                        "fallback": bool(retriever and retriever.last_error),
+                        "fallback": bool(retrieval_error),
                     },
                     "results": [
                         serialise_hit(hit, kb.category_name(hit.case["category"]))
@@ -320,11 +340,7 @@ def create_app(
         success = False
         principal = "api:" + str(client["client_id"])
         try:
-            hits = await run_in_threadpool(
-                retriever.search if retriever else engine.diagnose,
-                query,
-                top_k=3,
-            )
+            hits, _ = await retrieve(query, top_k=3)
             try:
                 model_reservation = store.reserve_model_call(
                     principal,
@@ -486,11 +502,7 @@ def create_app(
             )
         router = None
         try:
-            hits = await run_in_threadpool(
-                retriever.search if retriever else engine.diagnose,
-                query,
-                top_k=3,
-            )
+            hits, _ = await retrieve(query, top_k=3)
             router = router_factory(model_config)
             messages = build_assistant_messages(
                 query,
@@ -627,4 +639,20 @@ def app_from_environment() -> Starlette:
     )
 
 
-app = app_from_environment()
+def create_application() -> Starlette:
+    """供 ASGI 工厂模式延迟创建应用，避免导入模块时修改状态库。"""
+    return app_from_environment()
+
+
+_application = None
+_application_lock = threading.Lock()
+
+
+async def app(scope, receive, send) -> None:
+    """兼容旧 ASGI 入口，并在首次真实请求到达时才初始化应用。"""
+    global _application
+    if _application is None:
+        with _application_lock:
+            if _application is None:
+                _application = create_application()
+    await _application(scope, receive, send)

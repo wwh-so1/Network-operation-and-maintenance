@@ -8,6 +8,7 @@ import json
 import hashlib
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from collections.abc import Mapping
@@ -27,6 +28,10 @@ DEFAULT_DB_PATH = PROJECT_DIR / ".state" / "console.sqlite3"
 DEFAULT_API_REQUESTS_PER_MINUTE = 60
 DEFAULT_API_REQUESTS_PER_HOUR = 1_000
 DEFAULT_API_MAX_CONCURRENCY = 2
+SCHEMA_VERSION = 1
+
+_schema_lock = threading.RLock()
+_initialized_databases: dict[str, tuple[int, int] | None] = {}
 
 
 class UsageStoreError(RuntimeError):
@@ -68,9 +73,42 @@ class UsageStore(UsageMaintenanceMixin):
     def __init__(self, path: Path | str | None = None) -> None:
         configured = os.environ.get("CONSOLE_STATE_DB", "").strip()
         self.path = Path(path or configured or DEFAULT_DB_PATH)
+        cache_key = str(self.path.resolve())
+        identity = self._file_identity()
+        if (
+            identity is not None
+            and _initialized_databases.get(cache_key) == identity
+        ):
+            return
+        with _schema_lock:
+            identity = self._file_identity()
+            if (
+                identity is not None
+                and _initialized_databases.get(cache_key) == identity
+            ):
+                return
+            self._initialize_schema()
+            _initialized_databases[cache_key] = self._file_identity()
+
+    def _file_identity(self) -> tuple[int, int] | None:
+        """返回数据库文件身份，文件被删除或替换后不会命中初始化缓存。"""
+        try:
+            status = self.path.stat()
+        except OSError:
+            return None
+        return (int(status.st_dev), int(status.st_ino))
+
+    def _initialize_schema(self) -> None:
+        """按进程只执行一次建表、升级和旧数据修复。"""
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self._connection() as connection:
+                version = int(
+                    connection.execute("PRAGMA user_version").fetchone()[0]
+                )
+                if version >= SCHEMA_VERSION:
+                    return
+                connection.execute("PRAGMA journal_mode = WAL")
                 connection.executescript(
                     """
                     CREATE TABLE IF NOT EXISTS model_usage (
@@ -223,6 +261,9 @@ class UsageStore(UsageMaintenanceMixin):
                 connection.execute(
                     "UPDATE knowledge_versions SET review_status = 'published' WHERE is_published = 1"
                 )
+                connection.execute(
+                    f"PRAGMA user_version = {SCHEMA_VERSION}"
+                )
         except (OSError, sqlite3.Error) as exc:
             raise UsageStoreError(f"无法初始化服务端状态数据库：{exc}") from exc
 
@@ -238,7 +279,6 @@ class UsageStore(UsageMaintenanceMixin):
             isolation_level=None,
         )
         connection.execute("PRAGMA busy_timeout = 5000")
-        connection.execute("PRAGMA journal_mode = WAL")
         return connection
 
     @contextmanager

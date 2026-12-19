@@ -10,7 +10,18 @@ from pathlib import Path
 
 import streamlit as st
 
-from diagnosis import DiagnosisEngine, DiagnosisHit
+from assistant_actions import (
+    _hits_from_saved_matches,
+    _local_diagnosis_reply,
+    _match_records,
+    _open_full_diagnosis,
+    _prepare_chat_images,
+    _queue_assistant_followup,
+    _record_assistant_feedback,
+    _record_evaluation_sample,
+    _render_image_previews,
+)
+from diagnosis import DiagnosisEngine
 from dialog_model_state import (
     DIALOG_MODEL_EMPTY_LABEL,
     apply_dialog_model_change as _apply_dialog_model_change,
@@ -21,7 +32,6 @@ from image_input import (
     MAX_IMAGE_COUNT,
     ImageInputError,
     PreparedImage,
-    prepare_images,
     probe_image_data_url,
 )
 from knowledge_base import KnowledgeBase
@@ -49,8 +59,8 @@ from quick_model_ui import (
     render_quick_model_setup,
 )
 from session_state import clear_assistant_conversation
+from state_helpers import finish_model_call_safely
 from usage_store import UsageReservation, UsageStore, UsageStoreError
-from vendor_knowledge import format_local_guidance
 from vendor_ui import render_vendor_guidance
 
 MAX_ASSISTANT_QUESTION_CHARS = 2_000
@@ -161,200 +171,6 @@ def _capture_and_clear_web_key() -> None:
         "model_settings_key", ""
     )
     st.session_state["model_settings_key"] = ""
-
-
-def _prepare_chat_images(uploaded_files) -> list[PreparedImage]:
-    """读取 Streamlit 上传对象并转换为清理元数据后的模型图片。"""
-    items: list[tuple[str, bytes]] = []
-    for item in uploaded_files or []:
-        name = str(getattr(item, "name", "fault-screenshot"))
-        content = item.getvalue()
-        items.append((name, content))
-    return prepare_images(items)
-
-
-def _render_image_previews(images) -> None:
-    """显示小型会话预览，不展示原始 Base64 或完整图片数据。"""
-    for image in images:
-        if isinstance(image, PreparedImage):
-            preview = image.preview
-            caption = (
-                f"{image.filename} · {image.width}×{image.height}"
-            )
-        elif isinstance(image, dict) and image.get("preview"):
-            preview = image["preview"]
-            caption = (
-                f"{image.get('filename', '故障截图')} · "
-                f"{image.get('width', '?')}×{image.get('height', '?')}"
-            )
-        else:
-            continue
-        if isinstance(preview, (bytes, bytearray)):
-            st.image(
-                bytes(preview),
-                caption=caption,
-                width=240,
-            )
-
-
-def _queue_assistant_followup(question: str, mode: str) -> None:
-    """把快捷追问放入下一条待发送消息。"""
-    st.session_state["assistant_pending"] = question
-    st.session_state["assistant_pending_images"] = []
-    st.session_state["assistant_pending_mode"] = (
-        mode if mode in ASSISTANT_MODE_LABELS else DEFAULT_ASSISTANT_MODE
-    )
-    st.session_state["assistant_error"] = ""
-
-
-def _open_full_diagnosis(query: str) -> None:
-    """从融合对话跳转到完整诊断页并自动执行同一问题。"""
-    clean = str(query or "").strip()
-    if not clean:
-        return
-    st.session_state["query_input"] = clean
-    st.session_state["run_requested"] = True
-    st.session_state["console_sync_done"] = True
-    st.session_state["active_view"] = "故障诊断"
-
-
-def _match_records(hits) -> list[dict[str, object]]:
-    """保存可安全放入会话的本地诊断摘要，不复制完整案例正文。"""
-    return [
-        {
-            "id": str(hit.case.get("id", "")),
-            "title": str(hit.case.get("title", "")),
-            "score": round(float(hit.score), 6),
-            "category": str(hit.case.get("category", "")),
-            "severity": str(hit.case.get("severity", "")),
-            "matched_terms": [
-                str(term)
-                for term in list(getattr(hit, "matched_terms", []) or [])[:8]
-            ],
-        }
-        for hit in list(hits)[:3]
-    ]
-
-
-def _hits_from_saved_matches(kb: KnowledgeBase, matches) -> list[DiagnosisHit]:
-    """在追问中恢复当前诊断主题的本地证据，避免候选无故漂移。"""
-    restored: list[DiagnosisHit] = []
-    for item in list(matches or [])[:3]:
-        case = kb.get_case(str(item.get("id", "")))
-        if case is None:
-            continue
-        score = float(item.get("score", 0.0) or 0.0)
-        restored.append(
-            DiagnosisHit(
-                case=case,
-                score=score,
-                tfidf_score=0.0,
-                fuzzy_score=0.0,
-                keyword_score=0.0,
-                matched_terms=[
-                    str(term)
-                    for term in list(item.get("matched_terms", []))[:8]
-                ],
-            )
-        )
-    return restored
-
-
-def _local_diagnosis_reply(
-    hits,
-    kb: KnowledgeBase,
-    *,
-    query: str = "",
-    image_skipped: bool = False,
-    notice: str = "",
-) -> str:
-    """在模型不可用时生成完整的本地诊断降级结果。"""
-    if not hits:
-        base = "本地知识库暂未匹配到足够相似的案例。"
-        if image_skipped:
-            base = "当前未调用视觉模型，图片内容尚未分析；" + base
-        if notice:
-            base = notice + base
-        return (
-            base
-            + "请补充设备类型、报错信息、影响范围，或配置可用的大模型后继续。"
-        )
-    lines = []
-    if notice:
-        lines.append(notice)
-    elif image_skipped:
-        lines.append("当前未调用视觉模型，图片内容尚未分析；以下是依据文字描述得到的本地匹配结果。")
-    else:
-        lines.append("当前未调用大模型，以下是基于本地知识库得到的诊断结果。")
-    confidence = diagnosis_confidence(hits)
-    lines.append(
-        f"本地候选置信度：{confidence['label']}（最高相似度 "
-        f"{float(confidence['top_score']):.1%}）。{confidence['guidance']}"
-    )
-    lines.append("")
-    for rank, hit in enumerate(list(hits)[:3], start=1):
-        case = hit.case
-        cause = case["causes"][0] if case.get("causes") else "暂无"
-        solution = case["solutions"][0] if case.get("solutions") else "暂无"
-        lines.extend(
-            [
-                f"### {rank}. [{case['id']}] {case['title']}",
-                f"- 综合相似度：{hit.score:.1%}",
-                f"- 分类：{kb.category_name(case['category'])}；严重程度：{case['severity']}",
-                f"- 首要原因：{cause}",
-                f"- 首要处置：{solution}",
-                "",
-            ]
-        )
-    if query:
-        lines.extend(
-            format_local_guidance(
-                query,
-                str(list(hits)[0].case.get("category", "")),
-            )
-        )
-    lines.append("可在下方展开本地证据并进入完整诊断页，查看动态排障向导和执行参数。")
-    return "\n".join(lines).strip()
-
-
-def _record_assistant_feedback(
-    message_id: str,
-    principal: str,
-    helpful: bool,
-    references: list[str],
-    model: str,
-) -> None:
-    try:
-        UsageStore().save_feedback(
-            message_id,
-            principal,
-            helpful,
-            references,
-            model,
-        )
-    except UsageStoreError as exc:
-        st.session_state["assistant_feedback_error"] = str(exc)
-    else:
-        feedback = dict(st.session_state.get("assistant_feedback", {}))
-        feedback[message_id] = helpful
-        st.session_state["assistant_feedback"] = feedback
-        st.session_state["assistant_feedback_error"] = ""
-
-
-def _record_evaluation_sample(
-    message_id: str, principal: str, query: str, answer: str,
-    references: list[str], model: str,
-) -> None:
-    try:
-        UsageStore().save_evaluation_sample(
-            message_id, principal, query, answer, references, model
-        )
-    except UsageStoreError as exc:
-        st.session_state["assistant_feedback_error"] = str(exc)
-    else:
-        saved = set(st.session_state.get("assistant_sample_ids", []))
-        saved.add(message_id)
-        st.session_state["assistant_sample_ids"] = saved
 
 
 def render_model_settings(
@@ -666,6 +482,15 @@ def render_model_settings(
                             else "正在测试文字模型接口…"
                         ):
                             reply = probe_client.complete(probe_messages)
+                        metrics_notice = finish_model_call_safely(
+                            usage_store,
+                            reservation.event_id,
+                            model=probe_model,
+                            duration_ms=probe_client.last_duration_ms,
+                            attempts=probe_client.last_attempts,
+                            success=True,
+                            usage=probe_client.last_usage,
+                        )
                         st.session_state["model_settings_notice"] = (
                             "success",
                             (
@@ -674,17 +499,19 @@ def render_model_settings(
                                 else "文字模型接口测试成功"
                             )
                             + f"（{probe_model}），模型返回：{reply[:80]}"
-                            + ("；已清空旧模型对话。" if context_changed else ""),
+                            + ("；已清空旧模型对话。" if context_changed else "")
+                            + (f"；{metrics_notice}" if metrics_notice else ""),
                         )
-                        usage_store.finish_model_call(
+                    except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
+                        metrics_notice = finish_model_call_safely(
+                            usage_store,
                             reservation.event_id,
                             model=probe_model,
                             duration_ms=probe_client.last_duration_ms,
                             attempts=probe_client.last_attempts,
-                            success=True,
+                            success=False,
                             usage=probe_client.last_usage,
                         )
-                    except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
                         st.session_state["model_settings_notice"] = (
                             "error",
                             "配置已保存，但"
@@ -693,15 +520,8 @@ def render_model_settings(
                                 if test_vision_clicked
                                 else "文字模型"
                             )
-                            + f"接口测试失败：{exc}",
-                        )
-                        usage_store.finish_model_call(
-                            reservation.event_id,
-                            model=probe_model,
-                            duration_ms=probe_client.last_duration_ms,
-                            attempts=probe_client.last_attempts,
-                            success=False,
-                            usage=probe_client.last_usage,
+                            + f"接口测试失败：{exc}"
+                            + (f"；{metrics_notice}" if metrics_notice else ""),
                         )
                 else:
                     st.session_state["model_settings_notice"] = (
@@ -1127,6 +947,12 @@ def render_assistant(
     if isinstance(quick_notice, tuple) and len(quick_notice) == 2:
         notice_level, notice_text = quick_notice
         (st.success if notice_level == "success" else st.error)(notice_text)
+    runtime_notice = st.session_state.pop(
+        "assistant_runtime_notice",
+        "",
+    )
+    if runtime_notice:
+        st.warning(runtime_notice)
     if config_error:
         st.error(f"模型配置无效：{config_error}。当前仍可使用本地故障诊断。")
     elif not config.is_ready:
@@ -1381,17 +1207,15 @@ def render_assistant(
                     reply_placeholder.markdown("".join(reply_parts) + "▌")
                 reply = "".join(reply_parts).strip()
             except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
-                try:
-                    usage_store.finish_model_call(
-                        reservation.event_id,
-                        model=client.model_used,
-                        duration_ms=client.duration_ms,
-                        attempts=client.total_attempts,
-                        success=False,
-                        usage=client.usage,
-                    )
-                except UsageStoreError:
-                    pass
+                finish_model_call_safely(
+                    usage_store,
+                    reservation.event_id,
+                    model=client.model_used,
+                    duration_ms=client.duration_ms,
+                    attempts=client.total_attempts,
+                    success=False,
+                    usage=client.usage,
+                )
                 reply = _local_diagnosis_reply(
                     hits,
                     kb,
@@ -1410,7 +1234,8 @@ def render_assistant(
                     local_only=True,
                 )
             else:
-                usage_store.finish_model_call(
+                metrics_notice = finish_model_call_safely(
+                    usage_store,
                     reservation.event_id,
                     model=client.model_used,
                     duration_ms=client.duration_ms,
@@ -1418,6 +1243,8 @@ def render_assistant(
                     success=True,
                     usage=client.usage,
                 )
+                if metrics_notice:
+                    st.session_state["assistant_runtime_notice"] = metrics_notice
                 reply_placeholder.markdown(reply)
                 save_answer(
                     reply,

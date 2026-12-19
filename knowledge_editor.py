@@ -9,6 +9,7 @@ import streamlit as st
 
 from knowledge_base import KnowledgeBase, load_knowledge_base_bytes
 from knowledge_diff import deactivate_case, parse_document, serialize_document, update_case
+from state_helpers import record_audit_safely
 from usage_store import UsageStore, UsageStoreError
 
 FIELD_LABELS = {
@@ -95,7 +96,12 @@ def render_case_editor(
             except (ValueError, UsageStoreError) as exc:
                 st.error(f"保存失败：{exc}")
             else:
-                UsageStore().record_audit(principal, "case_edited_as_draft", {"digest": digest[:12], "case_id": case["id"]})
+                record_audit_safely(
+                    UsageStore(),
+                    principal,
+                    "case_edited_as_draft",
+                    {"digest": digest[:12], "case_id": case["id"]},
+                )
                 st.session_state["loaded_kb_version"] = digest
                 st.session_state["case_editor_notice"] = "案例已保存为草稿并在当前会话预览，仍需提交审核后发布。"
                 st.rerun()
@@ -109,7 +115,12 @@ def render_case_editor(
                 except (ValueError, UsageStoreError) as exc:
                     st.error(f"停用失败：{exc}")
                 else:
-                    UsageStore().record_audit(principal, "case_deactivated_as_draft", {"digest": digest[:12], "case_id": choice})
+                    record_audit_safely(
+                        UsageStore(),
+                        principal,
+                        "case_deactivated_as_draft",
+                        {"digest": digest[:12], "case_id": choice},
+                    )
                     st.session_state["loaded_kb_version"] = digest
                     st.session_state["case_editor_notice"] = f"案例 {choice} 已在新草稿中停用，仍需审核发布。"
                     st.rerun()

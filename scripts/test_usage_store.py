@@ -8,13 +8,20 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from usage_store import UsageStore, UsageStoreError  # noqa: E402
-from quality_ui import feedback_csv  # noqa: E402
+from quality_ui import feedback_csv, state_backup_filename  # noqa: E402
+from state_helpers import (  # noqa: E402
+    METRICS_WRITE_WARNING,
+    finish_model_call_safely,
+    record_audit_safely,
+)
 
 
 class UsageStoreTests(unittest.TestCase):
@@ -25,6 +32,77 @@ class UsageStoreTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
+
+    def test_state_backup_filename_uses_local_timestamp(self) -> None:
+        self.assertEqual(
+            state_backup_filename(datetime(2026, 12, 19, 23, 59, 58)),
+            "console-state-20261219-235958.sqlite3",
+        )
+
+    def test_state_helper_failures_do_not_break_completed_actions(self) -> None:
+        class BrokenStore:
+            def finish_model_call(self, *args, **kwargs):
+                raise UsageStoreError("database locked")
+
+            def record_audit(self, *args, **kwargs):
+                raise UsageStoreError("database locked")
+
+        store = BrokenStore()
+        with self.assertLogs("state_helpers", level="WARNING") as logs:
+            warning = finish_model_call_safely(
+                store,
+                1,
+                model="demo",
+                duration_ms=10,
+                attempts=1,
+                success=True,
+                usage=None,
+            )
+            self.assertFalse(
+                record_audit_safely(store, "admin", "test_action", {})
+            )
+        output = "\n".join(logs.output)
+        self.assertEqual(warning, METRICS_WRITE_WARNING)
+        self.assertIn("error_type=UsageStoreError", output)
+        self.assertNotIn("database locked", output)
+
+    def test_schema_migration_runs_once_per_database_path(self) -> None:
+        path = Path(self.temp_dir.name) / "migration-once.sqlite3"
+        calls = 0
+        original = UsageStore._initialize_schema
+
+        def tracked(store):
+            nonlocal calls
+            calls += 1
+            return original(store)
+
+        with patch.object(UsageStore, "_initialize_schema", tracked):
+            UsageStore(path)
+            UsageStore(path)
+        self.assertEqual(calls, 1)
+        connection = sqlite3.connect(path)
+        try:
+            version = connection.execute(
+                "PRAGMA user_version"
+            ).fetchone()[0]
+        finally:
+            connection.close()
+        self.assertEqual(version, 1)
+
+    def test_deleted_database_is_initialized_again(self) -> None:
+        path = Path(self.temp_dir.name) / "recreated.sqlite3"
+        first = UsageStore(path)
+        first.reserve_model_call("user-a", 10, "chat", now=1_000)
+        for suffix in ("", "-wal", "-shm"):
+            Path(str(path) + suffix).unlink(missing_ok=True)
+        recreated = UsageStore(path)
+        reservation = recreated.reserve_model_call(
+            "user-a",
+            10,
+            "chat",
+            now=1_001,
+        )
+        self.assertTrue(reservation.allowed)
 
     def test_quota_persists_across_store_and_session_instances(self) -> None:
         first = self.store.reserve_model_call("user-a", 1, "chat", now=1000)

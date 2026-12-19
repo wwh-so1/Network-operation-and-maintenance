@@ -20,7 +20,8 @@ def main() -> None:
     ):
         raise SystemExit("启动失败：必须设置 OPS_API_KEY 或 OPS_API_KEYS")
     uvicorn.run(
-        "ops_api:app",
+        "ops_api:create_application",
+        factory=True,
         host=os.environ.get("OPS_API_HOST", "127.0.0.1"),
         port=int(os.environ.get("OPS_API_PORT", "8088")),
         log_level="info",

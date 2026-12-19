@@ -160,14 +160,19 @@ if (Test-Path -LiteralPath $DepsFlag) {
         $savedHash = ""
     }
 
-    # 导入四个核心依赖验证环境完整性（用户可能手动删过包）
-    & $VenvPython -c "import streamlit,pandas,sklearn,altair" 2>$null | Out-Null
+    # 导入全部直接运行依赖验证环境完整性（用户可能手动删过包）
+    & $VenvPython -c "import streamlit,pandas,sklearn,numpy,altair,PIL" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[环境] 检测到依赖不完整，将重新安装。"
-    } elseif ($savedHash -ne $RequirementsHash) {
-        Write-Host "[环境] requirements.lock 已更新，将重新安装依赖。"
     } else {
-        $NeedInstall = $false   # 标记存在、导入正常、哈希一致：跳过安装
+        & $VenvPython -m pip check 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[环境] 检测到依赖版本冲突，将重新安装。"
+        } elseif ($savedHash -ne $RequirementsHash) {
+            Write-Host "[环境] requirements.lock 已更新，将重新安装依赖。"
+        } else {
+            $NeedInstall = $false   # 标记存在、导入与依赖检查正常、哈希一致：跳过安装
+        }
     }
 }
 
@@ -188,7 +193,7 @@ if ($NeedInstall) {
     }
 
     # 安装后再次导入验证，防止“pip 成功但包不完整”的假阳性
-    & $VenvPython -c "import streamlit,pandas,sklearn,altair" 2>$null | Out-Null
+    & $VenvPython -c "import streamlit,pandas,sklearn,numpy,altair,PIL" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
         Write-Host "[错误] 依赖安装完成但导入失败，请尝试删除 .venv 目录后重新运行。" -ForegroundColor Red

@@ -6,10 +6,18 @@ from __future__ import annotations
 import csv
 import io
 from collections import defaultdict
+from datetime import datetime
+
 import streamlit as st
 
 from time_utils import local_datetime
 from usage_store import UsageStore, UsageStoreError
+
+
+def state_backup_filename(now: datetime | None = None) -> str:
+    """生成带本地时间戳的状态数据库备份文件名。"""
+    current = datetime.now() if now is None else now
+    return "console-state-" + current.strftime("%Y%m%d-%H%M%S") + ".sqlite3"
 
 
 def feedback_csv(records: list[dict[str, object]]) -> bytes:
@@ -412,11 +420,7 @@ def render_state_maintenance(administrator: bool) -> None:
     if st.button("生成状态数据库备份", key="state_backup_generate"):
         try:
             st.session_state["state_backup_bytes"] = store.backup_database()
-            st.session_state["state_backup_name"] = (
-                "console-state-"
-                + datetime.now().strftime("%Y%m%d-%H%M%S")
-                + ".sqlite3"
-            )
+            st.session_state["state_backup_name"] = state_backup_filename()
         except UsageStoreError as exc:
             st.error(str(exc))
     if st.session_state.get("state_backup_bytes"):

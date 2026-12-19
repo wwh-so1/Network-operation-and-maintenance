@@ -18,6 +18,7 @@ from model_api import (
 from model_config_helpers import _validated_web_config
 from model_providers import PROVIDERS, provider_preset
 from session_state import clear_assistant_conversation
+from state_helpers import finish_model_call_safely
 from usage_store import UsageStore, UsageStoreError
 
 MODEL_TEST_COOLDOWN_SECONDS = 60
@@ -95,17 +96,15 @@ def _test_quick_model_connection(
     except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
         return False, f"连接测试失败：{exc}"
     finally:
-        try:
-            store.finish_model_call(
-                reservation.event_id,
-                model=probe_config.model,
-                duration_ms=client.last_duration_ms,
-                attempts=client.last_attempts,
-                success=success,
-                usage=client.last_usage,
-            )
-        except UsageStoreError:
-            pass
+        finish_model_call_safely(
+            store,
+            reservation.event_id,
+            model=probe_config.model,
+            duration_ms=client.last_duration_ms,
+            attempts=client.last_attempts,
+            success=success,
+            usage=client.last_usage,
+        )
 
 
 def render_quick_model_setup(

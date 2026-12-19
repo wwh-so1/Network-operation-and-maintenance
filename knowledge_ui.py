@@ -202,15 +202,35 @@ def render_knowledge_versions(
                 if approve_col.button(
                     "审核通过并发布", key="kb_version_approve", type="primary", width="stretch"
                 ):
-                    if store.review_knowledge_version(selected_digest, principal, True, review_note):
-                        _audit(store, principal, "knowledge_version_published", {"digest": selected_digest[:12]})
-                        st.session_state["kb_version_notice"] = "审核通过，已发布为服务端默认版本。"
-                        st.rerun()
+                    try:
+                        approved = store.review_knowledge_version(
+                            selected_digest,
+                            principal,
+                            True,
+                            review_note,
+                        )
+                    except UsageStoreError as exc:
+                        st.error(str(exc))
+                    else:
+                        if approved:
+                            _audit(store, principal, "knowledge_version_published", {"digest": selected_digest[:12]})
+                            st.session_state["kb_version_notice"] = "审核通过，已发布为服务端默认版本。"
+                            st.rerun()
                 if reject_col.button("退回修改", key="kb_version_reject", width="stretch"):
-                    if store.review_knowledge_version(selected_digest, principal, False, review_note):
-                        _audit(store, principal, "knowledge_version_rejected", {"digest": selected_digest[:12]})
-                        st.session_state["kb_version_notice"] = "版本已退回修改。"
-                        st.rerun()
+                    try:
+                        rejected = store.review_knowledge_version(
+                            selected_digest,
+                            principal,
+                            False,
+                            review_note,
+                        )
+                    except UsageStoreError as exc:
+                        st.error(str(exc))
+                    else:
+                        if rejected:
+                            _audit(store, principal, "knowledge_version_rejected", {"digest": selected_digest[:12]})
+                            st.session_state["kb_version_notice"] = "版本已退回修改。"
+                            st.rerun()
         st.download_button(
             "下载所选版本（JSON）",
             data=selected["content"],

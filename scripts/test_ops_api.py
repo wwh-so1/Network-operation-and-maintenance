@@ -7,6 +7,7 @@ import json
 import http.client
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -243,6 +244,29 @@ class OpsApiTests(unittest.TestCase):
             self.assertEqual(records[0]["requests_per_minute"], 7)
             self.assertEqual(records[0]["requests_per_hour"], 70)
             self.assertEqual(records[0]["max_concurrency"], 3)
+
+    def test_import_does_not_initialize_default_state_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "import-only.sqlite3"
+            environment = os.environ.copy()
+            environment["CONSOLE_STATE_DB"] = str(state_path)
+            result = subprocess.run(
+                [sys.executable, "-c", "import ops_api"],
+                cwd=PROJECT_DIR,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=result.stderr,
+            )
+            self.assertFalse(
+                state_path.exists(),
+                "导入接口模块不应创建或修改状态数据库",
+            )
 
     def test_http_concurrency_limit_releases_after_completed_call(self):
         record, secret = self.store.create_api_client(

@@ -271,6 +271,23 @@ def main() -> int:
                 "确认保存后可关闭并清除会话内一次性密钥",
             )
 
+    backup_button = find_button(at, "生成状态数据库备份")
+    check(backup_button is not None, "管理员可生成状态数据库备份")
+    if backup_button is not None:
+        backup_button.click()
+        at.run()
+        backup = at.session_state["state_backup_bytes"]
+        check(not at.exception, "点击状态数据库备份按钮无异常")
+        check(
+            isinstance(backup, bytes)
+            and backup.startswith(b"SQLite format 3"),
+            "状态数据库备份内容有效",
+        )
+        check(
+            str(at.session_state["state_backup_name"]).endswith(".sqlite3"),
+            "状态数据库备份文件名有效",
+        )
+
     print()
     if failures:
         print(f"结果：{len(failures)} 项失败")

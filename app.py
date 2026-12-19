@@ -30,7 +30,7 @@ from assistant_ui import (
 from diagnosis import DEFAULT_MIN_SCORE, DiagnosisEngine, DiagnosisHit
 from diagnosis_ai_ui import render_diagnosis_ai
 from embedding_api import load_embedding_config
-from hybrid_retrieval import HybridRetriever
+from hybrid_retrieval import EmbeddingVectorCache, HybridRetriever
 from knowledge_base import (
     KnowledgeBase,
     KnowledgeBaseError,
@@ -126,6 +126,16 @@ def activate_custom_knowledge(
 @st.cache_data(max_entries=3, show_spinner=False)
 def read_bytes(path_str: str) -> bytes:
     return Path(path_str).read_bytes()
+
+
+@st.cache_resource(max_entries=8, show_spinner=False)
+def load_embedding_vector_cache(
+    kb_digest: str,
+    api_url: str,
+    model: str,
+) -> EmbeddingVectorCache:
+    """按知识库内容与向量模型复用案例向量，避免页面重跑重复调用。"""
+    return EmbeddingVectorCache()
 
 
 def init_state() -> None:
@@ -521,6 +531,7 @@ def main() -> None:
                 st.session_state["custom_kb_filename"] = ""
 
     effective_kb_bytes = active_kb_bytes or read_bytes(str(JSON_PATH))
+    effective_kb_digest = hashlib.sha256(effective_kb_bytes).hexdigest()
     retriever = None
     try:
         embedding_config = load_embedding_config()
@@ -528,7 +539,17 @@ def main() -> None:
         embedding_config = None
         st.sidebar.error(f"语义检索配置无效，已使用本地检索：{exc}")
     if embedding_config is not None and embedding_config.is_ready:
-        retriever = HybridRetriever(engine, kb, embedding_config)
+        vector_cache = load_embedding_vector_cache(
+            effective_kb_digest,
+            embedding_config.api_url,
+            embedding_config.model,
+        )
+        retriever = HybridRetriever(
+            engine,
+            kb,
+            embedding_config,
+            vector_cache=vector_cache,
+        )
 
     with st.sidebar:
         st.markdown("---")
