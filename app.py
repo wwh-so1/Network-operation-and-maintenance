@@ -286,6 +286,7 @@ def render_console(
     model_config_error: str = "",
     principal: str = "local",
     retriever: HybridRetriever | None = None,
+    model_editable: bool = False,
 ) -> None:
     """运维控制台：融合诊断对话与知识库概览。"""
     total = kb.case_count
@@ -302,6 +303,7 @@ def render_console(
             model_config_error,
             principal,
             retriever,
+            model_editable=model_editable,
         )
 
     st.markdown("### 知识库态势")
@@ -644,6 +646,7 @@ def main() -> None:
             model_config_error,
             console_principal,
             retriever,
+            model_editable=model_admin_access,
         )
 
     # ---------- 故障诊断 ----------
@@ -909,8 +912,10 @@ def main() -> None:
             其余预设使用 OpenAI 兼容协议。
             密钥提交后只保存在服务端会话且不回显。未配置或模型服务不可用时，
             原有本地诊断与知识库浏览不受影响。也可在侧边栏「模型接口设置」中填写接口、
-            模型和密钥并测试连接，同时可通过“对话模型”切换当前供应商的常用模型或使用
-            自定义模型名；切换对话模型会清空旧对话。该配置只保存在当前服务端会话，
+            模型和密钥并测试连接。输入卡右下角的「配置模型／模型接口」入口可以快速选择
+            服务商、填写密钥并保存启用，模型和地址留空时自动采用推荐默认值。已配置后可
+            通过“对话模型”切换当前供应商的常用模型或使用自定义模型名；切换对话模型会
+            清空旧对话。该配置只保存在当前服务端会话，
             提交后密码框立即清空，
             重启控制台即失效。远程模型地址默认要求 HTTPS，单会话每小时默认最多调用
             20 次，测试连接同样计费并限制为每分钟一次；远程监听时，模型设置还需要独立的

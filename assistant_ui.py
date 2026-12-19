@@ -300,6 +300,14 @@ def _capture_and_clear_web_key() -> None:
     st.session_state["model_settings_key"] = ""
 
 
+def _capture_and_clear_quick_model_key() -> None:
+    """快速配置提交时转存密钥并立即清空会话中的输入控件。"""
+    st.session_state["quick_model_submitted_key"] = st.session_state.get(
+        "quick_model_api_key", ""
+    )
+    st.session_state["quick_model_api_key"] = ""
+
+
 def _prepare_chat_images(uploaded_files) -> list[PreparedImage]:
     """读取 Streamlit 上传对象并转换为清理元数据后的模型图片。"""
     items: list[tuple[str, bytes]] = []
@@ -881,6 +889,160 @@ def render_model_settings(
     return current
 
 
+def _reset_quick_model_form() -> None:
+    """切换服务商时清除快速表单中的地址、模型和临时密钥。"""
+    for key in (
+        "quick_model_name",
+        "quick_model_api_url",
+        "quick_model_api_key",
+        "quick_model_submitted_key",
+    ):
+        st.session_state.pop(key, None)
+
+
+def render_quick_model_setup(
+    current: ModelConfig,
+    principal: str,
+) -> None:
+    """在对话输入区直接配置常见模型服务商，无需展开侧边栏。"""
+    provider_ids = [item.id for item in PROVIDERS]
+    config_signature = (
+        current.provider,
+        current.api_url,
+        current.model,
+    )
+    if st.session_state.get("quick_model_config_signature") != config_signature:
+        st.session_state["quick_model_provider"] = (
+            current.provider
+            if current.provider in provider_ids
+            else "openai-compatible"
+        )
+        st.session_state["quick_model_config_signature"] = config_signature
+    provider_id = st.selectbox(
+        "模型服务商",
+        options=provider_ids,
+        format_func=lambda value: provider_preset(value).label,
+        key="quick_model_provider",
+        on_change=_reset_quick_model_form,
+        help="选择常用服务商后，模型和接口地址都可留空并使用推荐默认值。",
+    )
+    preset = provider_preset(str(provider_id))
+    with st.form(
+        "quick_model_settings_form",
+        clear_on_submit=True,
+        border=True,
+    ):
+        st.caption(
+            "选择服务商并填写密钥即可启用。模型、接口地址留空时自动使用推荐值；"
+            "预算、视觉模型等高级项仍在侧边栏设置。"
+        )
+        model = st.text_input(
+            "模型名称（可选）",
+            value=(
+                current.model
+                if current.provider == preset.id
+                else ""
+            ),
+            key="quick_model_name",
+            placeholder=(
+                f"留空使用 {preset.models[0]}"
+                if preset.models
+                else "填写模型 ID"
+            ),
+        )
+        api_key = st.text_input(
+            "API 密钥",
+            value="",
+            type="password",
+            key="quick_model_api_key",
+            placeholder=(
+                "已配置时可留空"
+                if current.api_key and current.provider == preset.id
+                else "粘贴服务商 API 密钥"
+            ),
+            autocomplete="off",
+        )
+        with st.expander(
+            "接口地址（高级，可选）",
+            expanded=preset.id == "openai-compatible",
+        ):
+            api_url = st.text_input(
+                "模型接口地址",
+                value=(
+                    current.api_url
+                    if current.provider == preset.id
+                    else ""
+                ),
+                key="quick_model_api_url",
+                placeholder=(
+                    f"留空使用 {preset.api_url}"
+                    if preset.api_url
+                    else "https://模型服务域名/v1/chat/completions"
+                ),
+                help="只有私有网关或非默认地址才需要填写。",
+            )
+        save_clicked = st.form_submit_button(
+            "保存并启用",
+            type="primary",
+            width="stretch",
+            on_click=_capture_and_clear_quick_model_key,
+        )
+    if not save_clicked:
+        return
+    api_key = str(
+        st.session_state.pop("quick_model_submitted_key", "")
+    )
+    selected_model = (model or "").strip() or (
+        preset.models[0] if preset.models else ""
+    )
+    try:
+        candidate = _validated_web_config(
+            current,
+            (api_url or "").strip(),
+            selected_model,
+            api_key or "",
+            False,
+            auth_mode=preset.auth_mode,
+            provider_id=preset.id,
+        )
+        if (
+            preset.id not in {"ollama", "openai-compatible"}
+            and not candidate.api_key
+        ):
+            raise ModelConfigurationError(
+                f"{preset.label} 需要 API 密钥；如果使用无密钥私有网关，"
+                "请选择“自定义 OpenAI 兼容接口”。"
+            )
+    except ModelConfigurationError as exc:
+        st.error(str(exc))
+        return
+    context_changed = model_context_changed(current, candidate)
+    if context_changed:
+        clear_assistant_conversation(st.session_state)
+    st.session_state["model_session_config"] = candidate
+    st.session_state["model_settings_notice"] = (
+        "success",
+        f"模型已保存并启用：{preset.label} · {candidate.model}。"
+        + ("已清空旧模型对话。" if context_changed else ""),
+    )
+    try:
+        UsageStore().record_audit(
+            principal,
+            "quick_model_config_saved",
+            {
+                "provider": candidate.provider,
+                "protocol": candidate.protocol,
+                "host": candidate.service_host,
+                "model": candidate.model,
+                "context_cleared": context_changed,
+                "new_key_supplied": bool((api_key or "").strip()),
+            },
+        )
+    except UsageStoreError:
+        pass
+    st.rerun()
+
+
 def render_assistant(
     kb: KnowledgeBase,
     engine: DiagnosisEngine,
@@ -888,6 +1050,7 @@ def render_assistant(
     config_error: str,
     principal: str = "local",
     retriever=None,
+    model_editable: bool = False,
 ) -> None:
     """在控制台融合本地故障诊断与大模型对话。"""
     messages = list(st.session_state["assistant_messages"])
@@ -1209,22 +1372,51 @@ def render_assistant(
                 help="所选模型需要支持图片理解；未配置视觉模型时仍保留文字诊断。",
                 disabled=not model_available,
             )
-        selected_dialog_model = st.selectbox(
-            "对话模型",
-            options=(
-                dialog_model_options
-                if dialog_model_options
-                else [DIALOG_MODEL_EMPTY_LABEL]
-            ),
-            key="assistant_dialog_model",
-            on_change=_apply_dialog_model_change,
-            disabled=not model_available or not dialog_model_options,
-            label_visibility="collapsed",
-            help=(
-                "当前文字对话模型。上传图片时仍优先使用侧边栏配置的"
-                "图像识别模型；切换模型会开启新对话。"
-            ),
+        has_model_config = bool(
+            config.is_ready
+            and not config_error
+            and dialog_model_options
         )
+        selected_dialog_model = config.model
+        if has_model_config:
+            selected_dialog_model = st.selectbox(
+                "对话模型",
+                options=dialog_model_options,
+                key="assistant_dialog_model",
+                on_change=_apply_dialog_model_change,
+                disabled=not model_available,
+                label_visibility="collapsed",
+                help=(
+                    "当前文字对话模型。上传图片时仍优先使用侧边栏配置的"
+                    "图像识别模型；切换模型会开启新对话。"
+                ),
+            )
+            if model_editable:
+                with st.popover(
+                    "模型接口",
+                    icon=":material/tune:",
+                    key="assistant_model_edit_action",
+                    help="快速更换服务商、模型、接口地址或 API 密钥。",
+                ):
+                    render_quick_model_setup(config, principal)
+        elif model_editable:
+            with st.popover(
+                "配置模型",
+                icon=":material/key:",
+                key="assistant_model_setup_action",
+                width="stretch",
+                help="选择常见服务商并填写密钥即可启用大模型。",
+            ):
+                render_quick_model_setup(config, principal)
+        else:
+            selected_dialog_model = st.selectbox(
+                "对话模型",
+                options=[DIALOG_MODEL_EMPTY_LABEL],
+                key="assistant_dialog_model",
+                disabled=True,
+                label_visibility="collapsed",
+                help="请联系管理员在侧边栏配置模型接口。",
+            )
         if uploaded_images:
             st.markdown(
                 f'<div class="assistant-upload-count">{len(uploaded_images)} 张截图已就绪</div>',

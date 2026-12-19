@@ -367,6 +367,63 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
 .st-key-assistant_dialog_model [data-testid="stWidgetLabel"] {
     display: none;
 }
+.st-key-assistant_model_setup_action {
+    position: absolute;
+    right: 58px;
+    bottom: 16px;
+    z-index: 7;
+    width: min(205px, 27vw);
+}
+.stMain .st-key-assistant_model_setup_action button {
+    width: 100% !important;
+    min-height: 36px !important;
+    padding: 0 0.5rem !important;
+    color: #8a4f31 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+.stMain .st-key-assistant_model_setup_action button:hover {
+    background: #f5f5f5 !important;
+}
+.st-key-assistant_model_setup_action button p {
+    color: #8a4f31 !important;
+    font-size: 0.88rem;
+    font-weight: 540;
+}
+.st-key-assistant_model_edit_action {
+    position: absolute;
+    right: 267px;
+    bottom: 15px;
+    z-index: 7;
+    width: 36px;
+}
+.stMain .st-key-assistant_model_edit_action button {
+    width: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    color: #626262 !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    box-shadow: none !important;
+}
+.stMain .st-key-assistant_model_edit_action button:hover {
+    background: #f2f2f2 !important;
+}
+.st-key-assistant_model_edit_action button p {
+    display: none;
+}
+.st-key-assistant_model_edit_action [data-testid="stIconMaterial"] {
+    margin: 0 !important;
+    font-size: 20px !important;
+}
+[data-testid="stPopoverBody"]:has(.st-key-quick_model_provider) {
+    inset: auto 1.25rem 7.5rem auto !important;
+    width: min(420px, calc(100vw - 2rem)) !important;
+    max-height: min(620px, calc(100vh - 8.5rem)) !important;
+    transform: none !important;
+}
 .st-key-assistant_dialog_model .react-aria-ComboBox > [role="group"] {
     min-height: 34px !important;
     padding: 0 0.2rem !important;
@@ -768,6 +825,16 @@ button:disabled {
         right: 50px;
         bottom: 57px;
         width: 148px;
+    }
+    .st-key-assistant_model_setup_action {
+        right: 50px;
+        bottom: 57px;
+        width: 148px;
+    }
+    .st-key-assistant_model_edit_action {
+        right: 200px;
+        bottom: 59px;
+        width: 32px;
     }
     .st-key-assistant_image_upload_action {left: 7px; bottom: 17px;}
     .st-key-assistant_submit {position: absolute; right: 52px; bottom: 14px; z-index: 7; width: 40px;}

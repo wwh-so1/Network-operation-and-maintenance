@@ -148,6 +148,44 @@ class AssistantUITests(unittest.TestCase):
             "deepseek-future-model",
         )
 
+    def test_quick_model_setup_enables_provider_from_dialog(self):
+        self.at.run()
+        self.at.selectbox(key="quick_model_provider").set_value("deepseek")
+        self.at.run()
+        self.at.text_input(key="quick_model_api_key").set_value(
+            "quick-deepseek-key"
+        )
+        save = next(
+            button
+            for button in self.at.button
+            if button.label == "保存并启用"
+        )
+        save.click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        config = self.at.session_state["model_session_config"]
+        self.assertEqual(config.provider, "deepseek")
+        self.assertEqual(config.model, "deepseek-chat")
+        self.assertEqual(
+            config.api_url,
+            "https://api.deepseek.com/chat/completions",
+        )
+        self.assertEqual(config.api_key, "quick-deepseek-key")
+        self.assertEqual(config.auth_mode, "bearer")
+        self.assertEqual(
+            self.at.text_input(key="quick_model_api_key").value,
+            "",
+        )
+        self.assertEqual(
+            self.at.selectbox(key="assistant_dialog_model").value,
+            "deepseek-chat",
+        )
+        self.assertEqual(
+            self.at.selectbox(key="quick_model_provider").value,
+            "deepseek",
+        )
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.saved_env = {key: os.environ.get(key) for key in MODEL_ENV_KEYS}
