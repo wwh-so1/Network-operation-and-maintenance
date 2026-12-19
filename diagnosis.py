@@ -33,13 +33,22 @@ WEIGHT_KEYWORD = 0.18
 WEIGHT_TFIDF_NO_FUZZY = 0.78
 WEIGHT_KEYWORD_NO_FUZZY = 0.22
 DEFAULT_MIN_SCORE = 0.12
-NON_DIAGNOSTIC_MARKERS = (
+CONCEPT_QUERY_MARKERS = (
     "是什么",
     "什么是",
     "工作原理",
+    "怎么工作",
+    "有什么作用",
+)
+PROCUREMENT_QUERY_MARKERS = (
     "多少钱",
     "买什么",
     "怎么摆放",
+    "怎么选",
+    "哪个品牌好",
+    "颜色",
+)
+NON_FAULT_SCENARIO_MARKERS = (
     "更换墨盒",
     "重装系统",
     "没有纸",
@@ -51,6 +60,31 @@ NON_DIAGNOSTIC_MARKERS = (
     "显示器没有信号",
     "数据库连接池",
     "页面颜色",
+)
+FAULT_SIGNAL_MARKERS = (
+    "不通",
+    "不能",
+    "无法",
+    "打不开",
+    "失败",
+    "错误",
+    "异常",
+    "故障",
+    "断网",
+    "掉线",
+    "慢",
+    "丢包",
+    "超时",
+    "冲突",
+    "告警",
+    "不上",
+    "中断",
+    "无响应",
+    "不可用",
+    "不亮",
+    "宕机",
+    "崩溃",
+    "问题",
 )
 
 # 同义词扩展：canonical 为知识库中的规范术语，aliases 为用户常见说法
@@ -279,7 +313,15 @@ class DiagnosisEngine:
 
         expanded_query = expand_query(query)
         raw_query = unicodedata.normalize("NFKC", str(query)).lower()
-        if any(marker in raw_query for marker in NON_DIAGNOSTIC_MARKERS):
+        if any(marker in raw_query for marker in NON_FAULT_SCENARIO_MARKERS):
+            return []
+        has_fault_signal = any(
+            marker in raw_query for marker in FAULT_SIGNAL_MARKERS
+        )
+        if not has_fault_signal and any(
+            marker in raw_query
+            for marker in (*CONCEPT_QUERY_MARKERS, *PROCUREMENT_QUERY_MARKERS)
+        ):
             return []
         query_terms = extract_terms(expanded_query)
         if len(normalized_query) < 6 and not query_terms:

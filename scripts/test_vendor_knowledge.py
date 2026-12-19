@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import sys
+import copy
+import json
 import unittest
 from pathlib import Path
 
@@ -65,6 +67,15 @@ class VendorCatalogTests(unittest.TestCase):
     def test_invalid_catalog_is_rejected(self) -> None:
         with self.assertRaises(VendorKnowledgeError):
             validate_vendor_catalog({})
+        payload = json.loads(
+            (PROJECT_DIR / "data" / "vendor_device_profiles.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        invalid = copy.deepcopy(payload)
+        invalid["vendors"][0]["reference_portal"] = "http://invalid.example"
+        with self.assertRaises(VendorKnowledgeError):
+            validate_vendor_catalog(invalid)
         self.assertTrue(CATEGORY_PROFILE_MAP)
 
     def test_aliases_require_complete_ascii_words(self) -> None:

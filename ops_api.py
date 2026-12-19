@@ -188,6 +188,7 @@ def create_app(
         duration_ms: float,
         *,
         success: bool,
+        client_id: str = "",
     ) -> None:
         try:
             store.record_performance(
@@ -196,6 +197,7 @@ def create_app(
                 operation,
                 duration_ms,
                 success=success,
+                client_id=client_id,
             )
         except UsageStoreError:
             pass
@@ -316,6 +318,7 @@ def create_app(
                 "diagnose.retrieve",
                 (time.perf_counter() - retrieval_started) * 1000,
                 success=True,
+                client_id=str(client["client_id"]),
             )
             success = True
             return JSONResponse(
@@ -369,7 +372,7 @@ def create_app(
             finish_request(reservation.event_id, success=success)
 
     async def operations_trace(request: Request) -> JSONResponse:
-        _, reservation, error = begin_request(
+        client, reservation, error = begin_request(
             request,
             "operations.trace",
             lease_seconds=30,
@@ -383,7 +386,10 @@ def create_app(
                 request.path_params.get("request_id", "")
             )
             try:
-                events = store.performance_trace(request_id)
+                events = store.performance_trace(
+                    request_id,
+                    client_id=str(client["client_id"]),
+                )
             except UsageStoreError:
                 return JSONResponse(
                     {"error": "usage_store_unavailable"},
@@ -457,6 +463,7 @@ def create_app(
                 "assistant.retrieve",
                 (time.perf_counter() - retrieval_started) * 1000,
                 success=True,
+                client_id=str(client["client_id"]),
             )
             try:
                 model_reservation = store.reserve_model_call(
@@ -498,6 +505,7 @@ def create_app(
                     "assistant.complete",
                     router.duration_ms,
                     success=True,
+                    client_id=str(client["client_id"]),
                 )
             except (ModelAPIError, ValueError):
                 if router is not None:
@@ -507,6 +515,7 @@ def create_app(
                         "assistant.complete",
                         router.duration_ms,
                         success=False,
+                        client_id=str(client["client_id"]),
                     )
                 try:
                     store.finish_model_call(
@@ -532,6 +541,7 @@ def create_app(
                         "assistant.complete",
                         router.duration_ms,
                         success=False,
+                        client_id=str(client["client_id"]),
                     )
                 logger.error(
                     "ops_api_model_call_failed request_id=%s stage=complete "
@@ -660,6 +670,7 @@ def create_app(
                 "assistant.stream.retrieve",
                 (time.perf_counter() - retrieval_started) * 1000,
                 success=True,
+                client_id=str(client["client_id"]),
             )
             router = router_factory(model_config)
             messages = build_assistant_messages(
@@ -721,6 +732,7 @@ def create_app(
                     "assistant.stream",
                     router.duration_ms,
                     success=success,
+                    client_id=str(client["client_id"]),
                 )
                 try:
                     store.finish_model_call(model_reservation.event_id, model=router.model_used, duration_ms=router.duration_ms, attempts=max(1, router.total_attempts), success=success, usage=router.usage)

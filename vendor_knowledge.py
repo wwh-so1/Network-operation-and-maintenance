@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+from urllib.parse import urlsplit
 
 PROJECT_DIR = Path(__file__).resolve().parent
 DEFAULT_VENDOR_PATH = PROJECT_DIR / "data" / "vendor_device_profiles.json"
@@ -194,7 +195,13 @@ def validate_vendor_catalog(payload: object) -> dict[str, Any]:
             if not isinstance(vendor[field], str) or not vendor[field].strip():
                 raise VendorKnowledgeError(f"{label}的 {field} 必须是非空文本。")
         portal = str(vendor["reference_portal"]).strip()
-        if not portal.startswith("https://"):
+        parsed_portal = urlsplit(portal)
+        if (
+            parsed_portal.scheme != "https"
+            or not parsed_portal.netloc
+            or parsed_portal.username is not None
+            or parsed_portal.password is not None
+        ):
             raise VendorKnowledgeError(
                 f"{label}的 reference_portal 必须是 HTTPS 地址。"
             )

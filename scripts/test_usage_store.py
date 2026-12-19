@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 import json
+import os
 import sqlite3
 import tempfile
 import threading
@@ -28,6 +29,7 @@ from quality_ui import (  # noqa: E402
 )
 from metrics_policy import evaluate_metric_alerts  # noqa: E402
 from pilot_report import build_pilot_report, render_pilot_markdown  # noqa: E402
+from scripts.check_metrics import env_float  # noqa: E402
 from state_helpers import (  # noqa: E402
     METRICS_WRITE_WARNING,
     finish_model_call_safely,
@@ -158,6 +160,39 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(trace[0]["operation"], "diagnose.retrieve")
         self.assertEqual(self.store.performance_trace("not-found"), [])
 
+    def test_performance_trace_is_scoped_to_authenticated_client(self) -> None:
+        self.store.record_performance(
+            "shared-id",
+            "api",
+            "client-a.retrieve",
+            10,
+            success=True,
+            client_id="client-a",
+            now=1_000,
+        )
+        self.store.record_performance(
+            "shared-id",
+            "api",
+            "client-b.retrieve",
+            20,
+            success=True,
+            client_id="client-b",
+            now=1_001,
+        )
+        trace = self.store.performance_trace(
+            "shared-id",
+            client_id="client-a",
+        )
+        self.assertEqual([item["operation"] for item in trace], ["client-a.retrieve"])
+        self.assertEqual(
+            self.store.performance_trace("shared-id", client_id="client-c"),
+            [],
+        )
+
+    def test_metric_environment_fallback_handles_invalid_number(self) -> None:
+        with patch.dict(os.environ, {"TEST_INVALID_FLOAT": "not-a-number"}):
+            self.assertEqual(env_float("TEST_INVALID_FLOAT", 12.5), 12.5)
+
     def test_metric_alert_policy_detects_model_and_p95_regressions(self) -> None:
         result = evaluate_metric_alerts(
             [
@@ -253,6 +288,44 @@ class UsageStoreTests(unittest.TestCase):
         finally:
             connection.close()
         self.assertEqual(version, SCHEMA_VERSION)
+
+    def test_version_three_database_adds_client_scoped_performance_column(self) -> None:
+        path = Path(self.temp_dir.name) / "version-three.sqlite3"
+        connection = sqlite3.connect(path)
+        try:
+            connection.execute(
+                """
+                CREATE TABLE performance_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_id TEXT NOT NULL,
+                    component TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    duration_ms REAL NOT NULL,
+                    success INTEGER NOT NULL,
+                    created_at REAL NOT NULL
+                )
+                """
+            )
+            connection.execute("PRAGMA user_version = 3")
+            connection.commit()
+        finally:
+            connection.close()
+        store = UsageStore(path)
+        store.record_performance(
+            "trace-v4",
+            "api",
+            "diagnose",
+            20,
+            success=True,
+            client_id="client-a",
+            now=1_000,
+        )
+        trace = store.performance_trace(
+            "trace-v4",
+            client_id="client-a",
+        )
+        self.assertEqual(len(trace), 1)
+        self.assertEqual(trace[0]["operation"], "diagnose")
 
     def test_deleted_database_is_initialized_again(self) -> None:
         path = Path(self.temp_dir.name) / "recreated.sqlite3"

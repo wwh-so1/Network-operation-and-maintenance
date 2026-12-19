@@ -143,6 +143,17 @@ def run() -> int:
     if not ok:
         failures += 1
 
+    # 回归：带“是什么”的真实故障问句不能被概念问题门控误拦截
+    total += 1
+    hits = engine.diagnose("VLAN不通是什么原因", top_k=3)
+    ok = bool(hits)
+    print(
+        f"[{'通过' if ok else '失败'}] 故障问句意图识别："
+        f"VLAN不通是什么原因 -> {len(hits)} 条结果"
+    )
+    if not ok:
+        failures += 1
+
     print()
     passed = total - failures
     print(f"结果：{passed}/{total} 项通过，{failures} 项失败")

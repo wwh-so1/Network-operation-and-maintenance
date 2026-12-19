@@ -16,24 +16,29 @@ from metrics_policy import evaluate_metric_alerts  # noqa: E402
 from usage_store import UsageStore, UsageStoreError  # noqa: E402
 
 
+def env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--min-success-rate",
         type=float,
-        default=float(
-            os.environ.get("MODEL_METRICS_MIN_SUCCESS_RATE", "0.9")
-        ),
+        default=env_float("MODEL_METRICS_MIN_SUCCESS_RATE", 0.9),
     )
     parser.add_argument(
         "--max-average-ms",
         type=float,
-        default=float(os.environ.get("MODEL_METRICS_SLOW_MS", "30000")),
+        default=env_float("MODEL_METRICS_SLOW_MS", 30_000),
     )
     parser.add_argument(
         "--max-p95-ms",
         type=float,
-        default=float(os.environ.get("OPERATION_METRICS_MAX_P95_MS", "30000")),
+        default=env_float("OPERATION_METRICS_MAX_P95_MS", 30_000),
     )
     parser.add_argument("--min-calls", type=int, default=1)
     parser.add_argument("--days", type=int, default=30)
@@ -43,9 +48,9 @@ def main() -> int:
         result = evaluate_metric_alerts(
             store.model_call_metrics(args.days),
             store.performance_summary(args.days),
-            min_success_rate=args.min_success_rate,
-            max_avg_ms=args.max_average_ms,
-            max_p95_ms=args.max_p95_ms,
+            min_success_rate=max(0.0, min(1.0, args.min_success_rate)),
+            max_avg_ms=max(1.0, args.max_average_ms),
+            max_p95_ms=max(1.0, args.max_p95_ms),
             min_calls=max(1, args.min_calls),
         )
     except UsageStoreError as exc:

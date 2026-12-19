@@ -209,6 +209,29 @@ class OpsApiTests(unittest.TestCase):
         )
         self.assertEqual(client_record["active"], 0)
 
+    def test_trace_lookup_is_isolated_by_api_client(self):
+        request_id = "trace-scope-test"
+        with self.request(
+            "/v1/diagnose",
+            {"query": "内网正常但不能访问外网", "top_k": 1},
+            key="api-test-key",
+            headers={"X-Request-Id": request_id},
+        ) as response:
+            self.assertEqual(response.status, 200)
+        with self.assertRaises(urllib.error.HTTPError) as isolated:
+            self.request(
+                f"/v1/operations/traces/{request_id}",
+                key="client-secret",
+            )
+        self.assertEqual(isolated.exception.code, 404)
+        isolated.exception.close()
+        with self.request(
+            f"/v1/operations/traces/{request_id}",
+            key="api-test-key",
+        ) as response:
+            trace = json.load(response)
+        self.assertTrue(trace["events"])
+
     def test_per_client_rate_limit_headers_and_revocation(self):
         record, secret = self.store.create_api_client(
             "限流测试调用方",

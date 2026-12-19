@@ -28,7 +28,7 @@ DEFAULT_DB_PATH = PROJECT_DIR / ".state" / "console.sqlite3"
 DEFAULT_API_REQUESTS_PER_MINUTE = 60
 DEFAULT_API_REQUESTS_PER_HOUR = 1_000
 DEFAULT_API_MAX_CONCURRENCY = 2
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _schema_lock = threading.RLock()
 _initialized_databases: dict[str, tuple[int, int] | None] = {}
@@ -189,6 +189,7 @@ class UsageStore(UsageMaintenanceMixin):
                     CREATE TABLE IF NOT EXISTS performance_events (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         request_id TEXT NOT NULL,
+                        client_id TEXT NOT NULL DEFAULT '',
                         component TEXT NOT NULL,
                         operation TEXT NOT NULL,
                         duration_ms REAL NOT NULL,
@@ -282,6 +283,17 @@ class UsageStore(UsageMaintenanceMixin):
                 connection.execute(
                     "UPDATE knowledge_versions SET review_status = 'published' WHERE is_published = 1"
                 )
+                performance_columns = {
+                    row[1]
+                    for row in connection.execute(
+                        "PRAGMA table_info(performance_events)"
+                    ).fetchall()
+                }
+                if "client_id" not in performance_columns:
+                    connection.execute(
+                        "ALTER TABLE performance_events "
+                        "ADD COLUMN client_id TEXT NOT NULL DEFAULT ''"
+                    )
                 connection.execute(
                     f"PRAGMA user_version = {SCHEMA_VERSION}"
                 )
@@ -1336,6 +1348,7 @@ class UsageStore(UsageMaintenanceMixin):
         operation: str,
         duration_ms: float,
         *,
+        client_id: str = "",
         success: bool,
         now: float | None = None,
     ) -> None:
@@ -1350,12 +1363,13 @@ class UsageStore(UsageMaintenanceMixin):
                 connection.execute(
                     """
                     INSERT INTO performance_events(
-                        request_id, component, operation,
+                        request_id, client_id, component, operation,
                         duration_ms, success, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         safe_request,
+                        str(client_id).strip()[:100],
                         str(component).strip()[:50] or "unknown",
                         str(operation).strip()[:80] or "unknown",
                         max(0.0, float(duration_ms)),
@@ -1432,6 +1446,7 @@ class UsageStore(UsageMaintenanceMixin):
         self,
         request_id: str,
         *,
+        client_id: str | None = None,
         limit: int = 100,
     ) -> list[dict[str, object]]:
         """按安全请求编号返回阶段耗时链路，不包含正文或认证信息。"""
@@ -1449,10 +1464,16 @@ class UsageStore(UsageMaintenanceMixin):
                     SELECT component, operation, duration_ms, success, created_at
                     FROM performance_events
                     WHERE request_id = ?
+                      AND (? IS NULL OR client_id = ?)
                     ORDER BY created_at, id
                     LIMIT ?
                     """,
-                    (safe_request, max(1, min(int(limit), 500))),
+                    (
+                        safe_request,
+                        client_id,
+                        client_id,
+                        max(1, min(int(limit), 500)),
+                    ),
                 ).fetchall()
         except sqlite3.Error as exc:
             raise UsageStoreError(
