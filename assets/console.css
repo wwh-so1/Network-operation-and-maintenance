@@ -293,11 +293,11 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
 }
 .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] {
     align-items: center;
-    min-height: 38px;
+    min-height: 40px;
     margin-top: 0.08rem;
 }
 .st-key-assistant_mode_selector .react-aria-ComboBox > [role="group"] {
-    min-height: 34px !important;
+    min-height: 40px !important;
     padding: 0 0.15rem !important;
     color: #8a4f31 !important;
     background: transparent !important;
@@ -315,26 +315,27 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
 }
 .st-key-assistant_composer > .st-key-assistant_dialog_model {
     position: absolute;
-    right: 58px;
+    right: 92px;
     bottom: 16px;
     z-index: 6;
-    width: min(205px, 27vw);
-    height: 36px;
+    width: min(160px, 22vw);
+    height: 40px;
 }
 .st-key-assistant_dialog_model [data-testid="stWidgetLabel"] {
     display: none;
 }
 .st-key-assistant_model_setup_action {
     position: absolute;
-    right: 58px;
+    right: 92px;
     bottom: 16px;
     z-index: 7;
-    width: min(205px, 27vw);
+    width: min(160px, 22vw);
 }
 .stMain .st-key-assistant_model_setup_action button {
     width: 100% !important;
-    min-height: 36px !important;
+    min-height: 40px !important;
     padding: 0 0.5rem !important;
+    justify-content: flex-end !important;
     color: #8a4f31 !important;
     background: transparent !important;
     border: 0 !important;
@@ -350,14 +351,14 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
 }
 .st-key-assistant_model_edit_action {
     position: absolute;
-    right: 267px;
-    bottom: 15px;
+    right: 265px;
+    bottom: 16px;
     z-index: 7;
-    width: 36px;
+    width: 40px;
 }
 .stMain .st-key-assistant_model_edit_action button {
-    width: 36px !important;
-    min-height: 36px !important;
+    width: 40px !important;
+    min-height: 40px !important;
     padding: 0 !important;
     color: #626262 !important;
     background: transparent !important;
@@ -382,7 +383,7 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     transform: none !important;
 }
 .st-key-assistant_dialog_model .react-aria-ComboBox > [role="group"] {
-    min-height: 34px !important;
+    min-height: 40px !important;
     padding: 0 0.2rem !important;
     color: #292929 !important;
     background: transparent !important;
@@ -401,13 +402,13 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
 .st-key-assistant_image_upload_action {
     position: absolute;
     left: 15px;
-    bottom: 10px;
+    bottom: 16px;
     z-index: 7;
     width: 40px;
 }
 .stMain .st-key-assistant_image_upload_action button {
-    width: 38px !important;
-    min-height: 38px !important;
+    width: 40px !important;
+    min-height: 40px !important;
     padding: 0 !important;
     color: #202020 !important;
     background: transparent !important;
@@ -429,9 +430,9 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     display: none;
 }
 .stMain .st-key-assistant_submit button {
-    width: 36px !important;
-    height: 36px !important;
-    min-height: 36px !important;
+    width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
     padding: 0 !important;
     color: #fff !important;
     background: #8d8d8d !important;
@@ -452,7 +453,7 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
 .assistant-upload-count {
     position: absolute;
     left: 58px;
-    bottom: 17px;
+    bottom: 20px;
     z-index: 7;
     color: #7a4b32;
     font-size: 0.76rem;
@@ -770,29 +771,58 @@ button:disabled {
         border-radius: 22px;
     }
     .st-key-assistant_composer .stTextArea textarea {min-height: 52px !important; height: 52px !important;}
-    .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] {padding-left: 35px;}
+    .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] {
+        height: 0;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        overflow: visible;
+    }
     .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child,
     .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
         display: none;
     }
+    .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2),
+    .st-key-assistant_composer_form [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4) {
+        display: block !important;
+        flex: 0 0 0 !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        padding: 0 !important;
+    }
+    .st-key-assistant_mode_selector {
+        position: absolute;
+        bottom: 14px;
+        left: 55px;
+        z-index: 7;
+        width: 76px;
+    }
     .st-key-assistant_composer > .st-key-assistant_dialog_model {
-        right: 50px;
-        bottom: 57px;
-        width: 148px;
+        right: 100px;
+        bottom: 14px;
+        width: 108px;
     }
     .st-key-assistant_model_setup_action {
-        right: 50px;
-        bottom: 57px;
-        width: 148px;
+        right: 100px;
+        bottom: 14px;
+        width: 116px;
+    }
+    .stMain .st-key-assistant_model_setup_action button {
+        padding: 0 0.1rem !important;
+    }
+    .st-key-assistant_model_setup_action button p {
+        font-size: 0.8rem;
+        white-space: nowrap;
+    }
+    .st-key-assistant_model_setup_action button > div > div[aria-hidden="true"] {
+        display: none;
     }
     .st-key-assistant_model_edit_action {
-        right: 200px;
-        bottom: 59px;
-        width: 32px;
+        display: none;
     }
-    .st-key-assistant_image_upload_action {left: 7px; bottom: 17px;}
+    .st-key-assistant_image_upload_action {left: 7px; bottom: 14px;}
     .st-key-assistant_submit {position: absolute; right: 52px; bottom: 14px; z-index: 7; width: 40px;}
-    .assistant-upload-count {left: 50px; bottom: 67px;}
+    .assistant-upload-count {left: 50px; bottom: 17px;}
     .back-to-top {right: 0.8rem; bottom: 0.8rem; padding: 0.58rem;}
     .back-to-top span {position: absolute; width: 1px; height: 1px; overflow: hidden;}
 }

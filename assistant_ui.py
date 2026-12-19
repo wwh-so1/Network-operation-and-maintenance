@@ -1445,7 +1445,7 @@ def render_assistant(
                     label_visibility="collapsed",
                 )
                 action_cols = st.columns(
-                    [1.45, 4.4, 2.35, 0.58],
+                    [0.45, 1.55, 5.85, 0.58],
                     vertical_alignment="center",
                     gap="small",
                 )
