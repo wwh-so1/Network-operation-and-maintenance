@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 from collections import defaultdict
 from datetime import datetime
 
@@ -12,6 +13,53 @@ import streamlit as st
 
 from time_utils import local_datetime
 from usage_store import UsageStore, UsageStoreError
+
+
+def summarize_model_metrics(
+    records: list[dict[str, object]],
+    *,
+    success_rate_threshold: float = 0.9,
+    slow_duration_ms: float = 30_000,
+) -> dict[str, object]:
+    """汇总模型调用指标并生成可配置的可靠性告警。"""
+    calls = sum(int(item.get("calls", 0)) for item in records)
+    successful = sum(int(item.get("success", 0)) for item in records)
+    total_duration = sum(
+        float(item.get("avg_duration_ms", 0)) * int(item.get("calls", 0))
+        for item in records
+    )
+    total_attempts = sum(
+        float(item.get("avg_attempts", 0)) * int(item.get("calls", 0))
+        for item in records
+    )
+    success_rate = successful / calls if calls else 0.0
+    average_duration = total_duration / calls if calls else 0.0
+    average_attempts = total_attempts / calls if calls else 0.0
+    alerts: list[str] = []
+    if calls and success_rate < success_rate_threshold:
+        alerts.append(
+            f"模型调用成功率 {success_rate:.1%} 低于阈值 "
+            f"{success_rate_threshold:.1%}"
+        )
+    if calls and average_duration > slow_duration_ms:
+        alerts.append(
+            f"模型平均耗时 {average_duration / 1000:.2f} 秒超过阈值 "
+            f"{slow_duration_ms / 1000:.2f} 秒"
+        )
+    return {
+        "calls": calls,
+        "successful": successful,
+        "success_rate": success_rate,
+        "average_duration_ms": average_duration,
+        "average_attempts": average_attempts,
+        "prompt_tokens": sum(
+            int(item.get("prompt_tokens", 0)) for item in records
+        ),
+        "completion_tokens": sum(
+            int(item.get("completion_tokens", 0)) for item in records
+        ),
+        "alerts": alerts,
+    }
 
 
 def state_backup_filename(now: datetime | None = None) -> str:
@@ -440,7 +488,7 @@ def render_state_maintenance(administrator: bool) -> None:
     )
 
 
-def render_model_metrics(administrator: bool) -> None:
+def render_model_metrics(administrator: bool, *, config=None) -> None:
     """显示最近 30 天模型逻辑调用的成功率、延迟和重试指标。"""
     st.markdown("### 模型调用运行指标")
     if not administrator:
@@ -454,16 +502,57 @@ def render_model_metrics(administrator: bool) -> None:
     if not records:
         st.caption("还没有已完成的新版模型调用记录。")
         return
-    calls = sum(int(item["calls"]) for item in records)
-    successful = sum(int(item["success"]) for item in records)
-    total_duration = sum(
-        float(item["avg_duration_ms"]) * int(item["calls"]) for item in records
+    try:
+        success_threshold = float(
+            os.environ.get("MODEL_METRICS_MIN_SUCCESS_RATE", "0.9")
+        )
+        slow_duration = float(
+            os.environ.get("MODEL_METRICS_SLOW_MS", "30000")
+        )
+    except ValueError:
+        success_threshold = 0.9
+        slow_duration = 30_000
+    summary = summarize_model_metrics(
+        records,
+        success_rate_threshold=success_threshold,
+        slow_duration_ms=slow_duration,
     )
+    calls = int(summary["calls"])
     cols = st.columns(4)
     cols[0].metric("逻辑调用", calls)
-    cols[1].metric("成功率", f"{successful / calls:.1%}" if calls else "—")
-    cols[2].metric("平均耗时", f"{total_duration / calls / 1000:.2f} 秒" if calls else "—")
-    cols[3].metric("平均尝试", f"{sum(float(item['avg_attempts']) * int(item['calls']) for item in records) / calls:.2f}" if calls else "—")
+    cols[1].metric(
+        "成功率",
+        f"{float(summary['success_rate']):.1%}" if calls else "—",
+    )
+    cols[2].metric(
+        "平均耗时",
+        f"{float(summary['average_duration_ms']) / 1000:.2f} 秒"
+        if calls
+        else "—",
+    )
+    cols[3].metric(
+        "平均尝试",
+        f"{float(summary['average_attempts']):.2f}" if calls else "—",
+    )
+    for alert in summary["alerts"]:
+        st.warning(str(alert))
+    if config is not None and (
+        float(getattr(config, "input_cost_per_million", 0)) > 0
+        or float(getattr(config, "output_cost_per_million", 0)) > 0
+    ):
+        estimated_cost = (
+            int(summary["prompt_tokens"])
+            / 1_000_000
+            * float(config.input_cost_per_million)
+            + int(summary["completion_tokens"])
+            / 1_000_000
+            * float(config.output_cost_per_million)
+        )
+        st.metric(
+            "按当前单价估算费用",
+            f"{estimated_cost:.2f} {config.cost_currency}",
+        )
+        st.caption("估算费用仅按当前模型单价计算，不代表供应商实际账单。")
     st.dataframe(
         [
             {

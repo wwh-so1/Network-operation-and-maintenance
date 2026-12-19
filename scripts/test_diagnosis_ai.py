@@ -23,6 +23,7 @@ from diagnosis_ai_ui import (  # noqa: E402
     diagnosis_ai_signature,
     diagnosis_report,
 )
+from grounding import validate_answer_grounding  # noqa: E402
 from model_api import ModelAPIError, ModelConfig  # noqa: E402
 from scripts.test_model_api import LocalModelHandler  # noqa: E402
 from usage_store import UsageStore  # noqa: E402
@@ -107,6 +108,10 @@ class DiagnosisAIServiceTests(unittest.TestCase):
         self.assertIn("先检查出口 NAT", result["answer"])
         self.assertEqual(result["references"], ["INET-01", "INET-02", "INET-03"])
         self.assertEqual(result["citation_check"]["valid"], ["INET-01"])
+        self.assertIn(
+            result["grounding_check"]["status"],
+            {"supported", "citations_present"},
+        )
         self.assertEqual(result["missing_sections"], [])
         self.assertEqual(result["model"], "diagnosis-model")
         self.assertEqual(len(partials), 2)
@@ -120,6 +125,7 @@ class DiagnosisAIServiceTests(unittest.TestCase):
         self.assertIn("原始故障：能上内网不能上网", report)
         self.assertIn("[INET-01]", report)
         self.assertIn("引用核验通过：INET-01", report)
+        self.assertIn("证据一致性状态", report)
 
     def test_signature_changes_when_query_or_candidate_changes(self):
         hits = make_hits()
@@ -137,6 +143,15 @@ class DiagnosisAIServiceTests(unittest.TestCase):
         self.assertNotEqual(
             first,
             diagnosis_ai_signature("故障一", changed, self.config),
+        )
+        self.assertNotEqual(
+            first,
+            diagnosis_ai_signature(
+                "故障一",
+                hits,
+                self.config,
+                "interface GigabitEthernet0/0/1 down",
+            ),
         )
 
     def test_quota_and_failure_preserve_usage_accounting(self):
@@ -230,6 +245,29 @@ class DiagnosisAIServiceTests(unittest.TestCase):
             blocked.exception.reason, "token_budget_exhausted"
         )
         self.assertGreater(blocked.exception.retry_after, 80_000)
+
+    def test_grounding_check_distinguishes_supported_and_unrelated_claims(self):
+        candidates = [hit.case for hit in make_hits()]
+        supported = validate_answer_grounding(
+            "出口 NAT 配置错误或默认路由缺失，需要检查 NAT 会话 [INET-01]。",
+            ["INET-01"],
+            candidates,
+        )
+        self.assertEqual(supported["status"], "supported")
+        self.assertGreater(supported["support_rate"], 0)
+        unrelated = validate_answer_grounding(
+            "区块链节点证书轮换失败导致交易签名异常 [INET-01]。",
+            ["INET-01"],
+            candidates,
+        )
+        self.assertEqual(unrelated["status"], "weak_evidence")
+        self.assertEqual(unrelated["unsupported"][0]["case_id"], "INET-01")
+        invalid = validate_answer_grounding(
+            "需要检查 NAT 会话 [DNS-99]。",
+            ["INET-01"],
+            candidates,
+        )
+        self.assertEqual(invalid["status"], "invalid_citations")
 
 
 class DiagnosisAIUITests(unittest.TestCase):

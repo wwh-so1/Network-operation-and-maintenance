@@ -1,0 +1,282 @@
+{"query":"电脑获取不到IP，显示169.254开头的地址","expected":["DHCP-01"],"source":"curated"}
+{"query":"整个部门同一个VLAN都上不了网，网关也ping不通","expected":["VLAN-01"],"source":"curated"}
+{"query":"网络时断时续还伴随广播风暴，交换机CPU很高","expected":["STP-01"],"source":"curated"}
+{"query":"能上内网不能上网，NAT可能有问题","expected":["INET-01"],"source":"curated"}
+{"query":"网页打不开，提示找不到服务器，DNS解析失败","expected":["DNS-01"],"source":"curated"}
+{"query":"交换机登录不上，密码忘记了","expected":["DEV-01"],"source":"curated"}
+{"query":"打印机显示脱机，打印不了","expected":["OFFICE-03"],"source":"curated"}
+{"query":"电脑加不了域，提示找不到域控制器","expected":["OFFICE-05"],"source":"curated"}
+{"query":"IPsec VPN隧道建立不起来，IKE第一阶段失败","expected":["FWVPN-01"],"source":"curated"}
+{"query":"OSPF邻居一直卡在EXSTART状态","expected":["RT-01"],"source":"curated"}
+{"query":"单台电脑无法访问网络","expected":["T-01"],"source":"title"}
+{"query":"同一接入交换机下的其他终端上网正常，仅一台电脑无法访问内网和互联网，可能表现为网卡图标异常、ping 网关不通或时通时断。","expected":["T-01"],"source":"phenomenon"}
+{"query":"只有一台电脑上不了网","expected":["T-01"],"source":"symptom-1"}
+{"query":"电脑右下角网络图标带感叹号","expected":["T-01"],"source":"symptom-2"}
+{"query":"终端提示IP地址冲突","expected":["T-02"],"source":"title"}
+{"query":"电脑弹出“检测到 IP 地址冲突”提示，网络时通时断，交换机日志出现 ARP 冲突或重复地址告警，部分业务访问异常。","expected":["T-02"],"source":"phenomenon"}
+{"query":"提示IP地址冲突","expected":["T-02"],"source":"symptom-1"}
+{"query":"网络时通时断","expected":["T-02"],"source":"symptom-2"}
+{"query":"更换电脑后原工位无法上网","expected":["T-03"],"source":"title"}
+{"query":"员工更换新电脑或新网卡后，原工位无法联网，旧电脑接同一端口正常；交换机端口可能进入 err-disabled 或认证失败状态。","expected":["T-03"],"source":"phenomenon"}
+{"query":"换电脑后网口不能用","expected":["T-03"],"source":"symptom-1"}
+{"query":"新电脑插网线无法上网","expected":["T-03"],"source":"symptom-2"}
+{"query":"整个部门或VLAN无法上网","expected":["VLAN-01"],"source":"title"}
+{"query":"同一 VLAN 内所有终端都无法 ping 通网关，跨网段业务全部中断，其他 VLAN 及互联网访问不受影响。","expected":["VLAN-01"],"source":"phenomenon"}
+{"query":"整个部门都上不了网","expected":["VLAN-01"],"source":"symptom-1"}
+{"query":"同一个VLAN的电脑全断","expected":["VLAN-01"],"source":"symptom-2"}
+{"query":"跨交换机同VLAN不通","expected":["VLAN-02"],"source":"title"}
+{"query":"同一 VLAN 的终端在同一台交换机内可以互通，跨两台交换机互 ping 失败，跨交换机业务中断。","expected":["VLAN-02"],"source":"phenomenon"}
+{"query":"同VLAN跨交换机ping不通","expected":["VLAN-02"],"source":"symptom-1"}
+{"query":"同楼层能通跨楼层不通","expected":["VLAN-02"],"source":"symptom-2"}
+{"query":"VLAN间路由不通","expected":["VLAN-03"],"source":"title"}
+{"query":"各 VLAN 内部互通正常，但跨 VLAN 访问失败；终端能 ping 通本网关，ping 其他网段网关或服务器不通。","expected":["VLAN-03"],"source":"phenomenon"}
+{"query":"不同VLAN之间互相访问不了","expected":["VLAN-03"],"source":"symptom-1"}
+{"query":"跨网段ping不通","expected":["VLAN-03"],"source":"symptom-2"}
+{"query":"链路聚合部分成员不活动","expected":["VLAN-04"],"source":"title"}
+{"query":"交换机之间链路聚合带宽不足、高峰期丢包，show etherchannel summary 显示部分成员端口处于 (I) 独立或 (D) down 状态。","expected":["VLAN-04"],"source":"phenomenon"}
+{"query":"链路聚合带宽不达标","expected":["VLAN-04"],"source":"symptom-1"}
+{"query":"LACP部分端口不活动","expected":["VLAN-04"],"source":"symptom-2"}
+{"query":"网络间歇性中断、延迟极高（二层环路）","expected":["STP-01"],"source":"title"}
+{"query":"整个网络间歇性卡顿、丢包严重甚至短时中断，交换机指示灯高频闪烁，CPU 利用率飙升，ping 网关时通时断。","expected":["STP-01"],"source":"phenomenon"}
+{"query":"全网间歇性断网","expected":["STP-01"],"source":"symptom-1"}
+{"query":"交换机灯狂闪","expected":["STP-01"],"source":"symptom-2"}
+{"query":"STP根桥意外变更","expected":["STP-02"],"source":"title"}
+{"query":"网络短暂中断后恢复，但核心间流量绕行、时延增加；show spanning-tree 显示根桥变为某台接入交换机。","expected":["STP-02"],"source":"phenomenon"}
+{"query":"根桥变了","expected":["STP-02"],"source":"symptom-1"}
+{"query":"STP拓扑变化","expected":["STP-02"],"source":"symptom-2"}
+{"query":"MSTP实例映射错误导致VLAN隔离失效","expected":["STP-03"],"source":"title"}
+{"query":"规划中不同 VLAN 应通过不同实例走不同上行链路实现负载分担，实际全部走同一链路；或某些 VLAN 跨区域不通。","expected":["STP-03"],"source":"phenomenon"}
+{"query":"MSTP负载分担不生效","expected":["STP-03"],"source":"symptom-1"}
+{"query":"所有VLAN走同一条链路","expected":["STP-03"],"source":"symptom-2"}
+{"query":"端口频繁Up/Down引发STP震荡","expected":["STP-04"],"source":"title"}
+{"query":"办公区终端网络时断时续，交换机日志频繁出现端口 up/down 和拓扑变更（topology change），STP 收敛次数异常。","expected":["STP-04"],"source":"phenomenon"}
+{"query":"端口频繁up down","expected":["STP-04"],"source":"symptom-1"}
+{"query":"STP拓扑频繁变化","expected":["STP-04"],"source":"symptom-2"}
+{"query":"ARP欺骗导致断网或网速异常","expected":["ARP-01"],"source":"title"}
+{"query":"部分或全部终端无法上网，网关 MAC 地址异常变化，抓包出现大量 ARP 应答或免费 ARP，交换机安全日志出现 ARP 欺骗告警。","expected":["ARP-01"],"source":"phenomenon"}
+{"query":"网关MAC地址变了","expected":["ARP-01"],"source":"symptom-1"}
+{"query":"内网ARP欺骗","expected":["ARP-01"],"source":"symptom-2"}
+{"query":"MAC地址表抖动或MAC漂移","expected":["ARP-02"],"source":"title"}
+{"query":"交换机 MAC 地址表项频繁在不同端口间迁移，网络抖动，日志出现 MAC flapping 告警，部分终端短时断网。","expected":["ARP-02"],"source":"phenomenon"}
+{"query":"MAC地址漂移","expected":["ARP-02"],"source":"symptom-1"}
+{"query":"mac flapping告警","expected":["ARP-02"],"source":"symptom-2"}
+{"query":"静态ARP或网关虚拟MAC配置错误","expected":["ARP-03"],"source":"title"}
+{"query":"网关切换或设备割接后，部分服务器与业务系统通信异常，ARP 表项仍指向旧 MAC，重启或等待老化后恢复。","expected":["ARP-03"],"source":"phenomenon"}
+{"query":"割接后部分服务器不通","expected":["ARP-03"],"source":"symptom-1"}
+{"query":"ARP表项指向旧网关","expected":["ARP-03"],"source":"symptom-2"}
+{"query":"终端获取不到IP地址","expected":["DHCP-01"],"source":"title"}
+{"query":"电脑网络图标显示感叹号，ipconfig 显示 169.254.x.x 自动私有地址，无法访问内网和互联网，同网段其他终端正常。","expected":["DHCP-01"],"source":"phenomenon"}
+{"query":"电脑获取不到IP","expected":["DHCP-01"],"source":"symptom-1"}
+{"query":"ipconfig显示169.254","expected":["DHCP-01"],"source":"symptom-2"}
+{"query":"DHCP地址池耗尽","expected":["DHCP-02"],"source":"title"}
+{"query":"新接入的终端获取不到地址或拿到 169.254 地址，已有终端正常；DHCP 服务器日志提示地址池利用率接近 100%。","expected":["DHCP-02"],"source":"phenomenon"}
+{"query":"DHCP地址池满了","expected":["DHCP-02"],"source":"symptom-1"}
+{"query":"新电脑无法获取IP","expected":["DHCP-02"],"source":"symptom-2"}
+{"query":"跨VLAN DHCP中继失效","expected":["DHCP-03"],"source":"title"}
+{"query":"网关所在 VLAN 的终端可以获取地址，其他 VLAN 终端全部获取失败；DHCP 服务器日志中没有对应网段的请求记录。","expected":["DHCP-03"],"source":"phenomenon"}
+{"query":"跨VLAN获取不到IP","expected":["DHCP-03"],"source":"symptom-1"}
+{"query":"DHCP中继不生效","expected":["DHCP-03"],"source":"symptom-2"}
+{"query":"私接DHCP服务器导致终端拿到错误网关","expected":["DHCP-04"],"source":"title"}
+{"query":"部分终端能上网但访问内网系统异常，ipconfig 显示网关和 DNS 不是公司规划地址；故障终端随机分布，重启后可能恢复。","expected":["DHCP-04"],"source":"phenomenon"}
+{"query":"网关地址不对","expected":["DHCP-04"],"source":"symptom-1"}
+{"query":"DNS变成192.168.1.1","expected":["DHCP-04"],"source":"symptom-2"}
+{"query":"能ping通IP但打不开网页（DNS解析失败）","expected":["DNS-01"],"source":"title"}
+{"query":"ping 公网 IP 正常，ping 域名失败，浏览器提示找不到服务器或 DNS_PROBE_FINISHED_NXDOMAIN，内网域名同样无法解析。","expected":["DNS-01"],"source":"phenomenon"}
+{"query":"能上QQ打不开网页","expected":["DNS-01"],"source":"symptom-1"}
+{"query":"DNS解析失败","expected":["DNS-01"],"source":"symptom-2"}
+{"query":"DNS解析慢导致上网体验差","expected":["DNS-02"],"source":"title"}
+{"query":"打开网页前有明显停顿，首次访问尤其明显，之后略好；nslookup 显示解析耗时长，ping 域名首包延迟高。","expected":["DNS-02"],"source":"phenomenon"}
+{"query":"打开网页要等很久","expected":["DNS-02"],"source":"symptom-1"}
+{"query":"DNS解析慢","expected":["DNS-02"],"source":"symptom-2"}
+{"query":"特定域名被劫持或解析到错误地址","expected":["DNS-03"],"source":"title"}
+{"query":"访问某网站跳转到广告或钓鱼页面，nslookup 返回地址与权威 DNS 不一致，其他网络访问正常。","expected":["DNS-03"],"source":"phenomenon"}
+{"query":"网站被劫持","expected":["DNS-03"],"source":"symptom-1"}
+{"query":"DNS污染","expected":["DNS-03"],"source":"symptom-2"}
+{"query":"内网域名解析异常","expected":["DNS-04"],"source":"title"}
+{"query":"内网系统用 IP 可访问，用域名访问失败；域内部分网段解析正常，其他网段解析失败。","expected":["DNS-04"],"source":"phenomenon"}
+{"query":"内网域名解析不了","expected":["DNS-04"],"source":"symptom-1"}
+{"query":"用IP能访问用域名不行","expected":["DNS-04"],"source":"symptom-2"}
+{"query":"OSPF邻居无法建立Full状态","expected":["RT-01"],"source":"title"}
+{"query":"show ip ospf neighbor 显示邻居长期停留在 Init、ExStart 或 Exchange 状态，路由学习不全，跨网段业务不通。","expected":["RT-01"],"source":"phenomenon"}
+{"query":"OSPF邻居起不来","expected":["RT-01"],"source":"symptom-1"}
+{"query":"OSPF卡在ExStart","expected":["RT-01"],"source":"symptom-2"}
+{"query":"OSPF邻居频繁Up/Down","expected":["RT-02"],"source":"title"}
+{"query":"日志频繁出现 OSPF 邻居状态变化，路由抖动，业务时断时续，CPU 与日志量升高。","expected":["RT-02"],"source":"phenomenon"}
+{"query":"OSPF邻居反复断开","expected":["RT-02"],"source":"symptom-1"}
+{"query":"OSPF flap","expected":["RT-02"],"source":"symptom-2"}
+{"query":"BGP邻居关系频繁中断","expected":["RT-03"],"source":"title"}
+{"query":"BGP 会话反复在 Established 与 Idle/Active 之间切换，路由大量撤销与重新通告，跨域业务中断。","expected":["RT-03"],"source":"phenomenon"}
+{"query":"BGP邻居中断","expected":["RT-03"],"source":"symptom-1"}
+{"query":"BGP会话flap","expected":["RT-03"],"source":"symptom-2"}
+{"query":"静态路由丢失或被动态路由覆盖","expected":["RT-04"],"source":"title"}
+{"query":"规划中的静态路由在路由表中消失，流量走默认路由导致不通或绕行；或重启后路由未恢复。","expected":["RT-04"],"source":"phenomenon"}
+{"query":"静态路由不生效","expected":["RT-04"],"source":"symptom-1"}
+{"query":"路由表里没有静态路由","expected":["RT-04"],"source":"symptom-2"}
+{"query":"路由环路或次优路径导致延迟大","expected":["RT-05"],"source":"title"}
+{"query":"traceroute 显示数据包在两个节点间来回跳转或明显绕行，访问某段业务延迟异常高甚至超时。","expected":["RT-05"],"source":"phenomenon"}
+{"query":"tracert出现环路","expected":["RT-05"],"source":"symptom-1"}
+{"query":"路由环路","expected":["RT-05"],"source":"symptom-2"}
+{"query":"无线信号弱、覆盖差","expected":["WLAN-01"],"source":"title"}
+{"query":"办公区角落或会议室 Wi-Fi 信号只有一两格，视频会议卡顿，靠近 AP 位置正常。","expected":["WLAN-01"],"source":"phenomenon"}
+{"query":"无线信号弱","expected":["WLAN-01"],"source":"symptom-1"}
+{"query":"Wi-Fi只有一格","expected":["WLAN-01"],"source":"symptom-2"}
+{"query":"能连SSID但无法上网或频繁掉线","expected":["WLAN-02"],"source":"title"}
+{"query":"终端显示已连接 Wi-Fi，但无法打开网页或获取不到 IP，部分终端几分钟掉线一次。","expected":["WLAN-02"],"source":"phenomenon"}
+{"query":"Wi-Fi已连接但无法上网","expected":["WLAN-02"],"source":"symptom-1"}
+{"query":"无线频繁掉线","expected":["WLAN-02"],"source":"symptom-2"}
+{"query":"无线认证失败（802.1X/Portal）","expected":["WLAN-03"],"source":"title"}
+{"query":"用户输入账号密码后仍然无法连接或提示认证失败，部分用户正常，AC 日志显示 RADIUS/Portal 超时。","expected":["WLAN-03"],"source":"phenomenon"}
+{"query":"无线认证失败","expected":["WLAN-03"],"source":"symptom-1"}
+{"query":"802.1X连不上","expected":["WLAN-03"],"source":"symptom-2"}
+{"query":"部分无线终端连接异常（兼容性/漫游）","expected":["WLAN-04"],"source":"title"}
+{"query":"新笔记本连接正常，老设备或部分手机频繁断连；移动办公时漫游明显掉线。","expected":["WLAN-04"],"source":"phenomenon"}
+{"query":"老电脑连不上Wi-Fi","expected":["WLAN-04"],"source":"symptom-1"}
+{"query":"部分手机无线掉线","expected":["WLAN-04"],"source":"symptom-2"}
+{"query":"访客Wi-Fi无法上网","expected":["WLAN-05"],"source":"title"}
+{"query":"访客连接 Guest SSID 后无法打开认证页，或认证成功后仍无法访问互联网。","expected":["WLAN-05"],"source":"phenomenon"}
+{"query":"访客Wi-Fi连上没网","expected":["WLAN-05"],"source":"symptom-1"}
+{"query":"Guest网络打不开认证页","expected":["WLAN-05"],"source":"symptom-2"}
+{"query":"IPsec VPN第一阶段（IKE）失败","expected":["FWVPN-01"],"source":"title"}
+{"query":"VPN 设备日志显示 IKE phase 1 协商失败或 no proposal chosen，隧道无法建立，两端内网完全不通。","expected":["FWVPN-01"],"source":"phenomenon"}
+{"query":"IPsec VPN建不起来","expected":["FWVPN-01"],"source":"symptom-1"}
+{"query":"IKE第一阶段失败","expected":["FWVPN-01"],"source":"symptom-2"}
+{"query":"IPsec隧道已建立但业务不通","expected":["FWVPN-02"],"source":"title"}
+{"query":"IKE 与 IPsec SA 显示已建立，但两端内网互 ping 不通，业务无法访问。","expected":["FWVPN-02"],"source":"phenomenon"}
+{"query":"VPN隧道起来了但业务不通","expected":["FWVPN-02"],"source":"symptom-1"}
+{"query":"IPsec SA建立了ping不通","expected":["FWVPN-02"],"source":"symptom-2"}
+{"query":"SSL VPN连接失败或频繁断开","expected":["FWVPN-03"],"source":"title"}
+{"query":"用户无法登录 SSL VPN 门户，或登录后短时间内掉线并提示会话超时，部分用户正常。","expected":["FWVPN-03"],"source":"phenomenon"}
+{"query":"SSL VPN登录不上","expected":["FWVPN-03"],"source":"symptom-1"}
+{"query":"VPN频繁断开","expected":["FWVPN-03"],"source":"symptom-2"}
+{"query":"VPN用户无法访问部分内部系统","expected":["FWVPN-04"],"source":"title"}
+{"query":"VPN 拨通后可以访问 OA，但无法访问财务、ERP 等部分内部系统，内网终端访问正常。","expected":["FWVPN-04"],"source":"phenomenon"}
+{"query":"VPN能上OA不能上ERP","expected":["FWVPN-04"],"source":"symptom-1"}
+{"query":"VPN访问部分系统失败","expected":["FWVPN-04"],"source":"symptom-2"}
+{"query":"防火墙策略或ACL阻断业务访问","expected":["FWVPN-05"],"source":"title"}
+{"query":"新系统上线或策略调整后互访失败，ping 通但端口不通或全部不通，防火墙日志出现对应的 deny 记录。","expected":["FWVPN-05"],"source":"phenomenon"}
+{"query":"防火墙拦截业务","expected":["FWVPN-05"],"source":"symptom-1"}
+{"query":"端口不通ping通","expected":["FWVPN-05"],"source":"symptom-2"}
+{"query":"网络时延高、ping值不稳定","expected":["LINK-01"],"source":"title"}
+{"query":"高峰期全公司上网卡顿，ping 网关时延从 1ms 升到几十毫秒且抖动大，视频会议卡顿。","expected":["LINK-01"],"source":"phenomenon"}
+{"query":"ping值不稳定","expected":["LINK-01"],"source":"symptom-1"}
+{"query":"网络延迟高","expected":["LINK-01"],"source":"symptom-2"}
+{"query":"间歇性丢包（光模块/光纤/端口错误）","expected":["LINK-02"],"source":"title"}
+{"query":"业务偶发丢包重传，连续 ping 丢包 1%～5%，交换机端口 CRC、输入错误计数持续增长。","expected":["LINK-02"],"source":"phenomenon"}
+{"query":"网络间歇性丢包","expected":["LINK-02"],"source":"symptom-1"}
+{"query":"ping偶尔丢包","expected":["LINK-02"],"source":"symptom-2"}
+{"query":"速率/双工不匹配导致性能下降","expected":["LINK-03"],"source":"title"}
+{"query":"链路可以通信但速度明显变慢、丢包，show interface 显示半双工或 late collisions 计数持续增长。","expected":["LINK-03"],"source":"phenomenon"}
+{"query":"双工不匹配","expected":["LINK-03"],"source":"symptom-1"}
+{"query":"链路速度慢","expected":["LINK-03"],"source":"symptom-2"}
+{"query":"MTU不匹配导致大包不通","expected":["LINK-04"],"source":"title"}
+{"query":"ping 小包正常、大包失败，网页能打开但大文件传输、视频或 VPN 访问卡住，SSH 登录后操作卡死。","expected":["LINK-04"],"source":"phenomenon"}
+{"query":"ping大包不通","expected":["LINK-04"],"source":"symptom-1"}
+{"query":"大文件传输卡住","expected":["LINK-04"],"source":"symptom-2"}
+{"query":"能访问内网但无法访问互联网","expected":["INET-01"],"source":"title"}
+{"query":"内网系统访问正常，ping 公网 IP 失败或超时，浏览器无法打开外网页面，出口设备可能有 NAT 或路由告警。","expected":["INET-01"],"source":"phenomenon"}
+{"query":"内网正常上不了外网","expected":["INET-01"],"source":"symptom-1"}
+{"query":"能上内网不能上外网","expected":["INET-01"],"source":"symptom-2"}
+{"query":"访问特定网站或服务慢","expected":["INET-02"],"source":"title"}
+{"query":"国内常用网站正常，访问境外站点或特定 SaaS 服务很慢，其他办公室或手机热点访问正常。","expected":["INET-02"],"source":"phenomenon"}
+{"query":"特定网站很慢","expected":["INET-02"],"source":"symptom-1"}
+{"query":"国外网站访问慢","expected":["INET-02"],"source":"symptom-2"}
+{"query":"高峰期上网慢（出口带宽拥塞）","expected":["INET-03"],"source":"title"}
+{"query":"每天上午和下午高峰时段网页打开慢、下载速度低，ping 外网时延明显升高，非高峰恢复。","expected":["INET-03"],"source":"phenomenon"}
+{"query":"高峰期上网慢","expected":["INET-03"],"source":"symptom-1"}
+{"query":"上班时间网络卡","expected":["INET-03"],"source":"symptom-2"}
+{"query":"运营商线路故障或路由黑洞","expected":["INET-04"],"source":"title"}
+{"query":"全网访问互联网中断，出口设备接口告警或光信号丢失，ping 运营商网关不通，多业务同时受影响。","expected":["INET-04"],"source":"phenomenon"}
+{"query":"宽带断了","expected":["INET-04"],"source":"symptom-1"}
+{"query":"运营商线路故障","expected":["INET-04"],"source":"symptom-2"}
+{"query":"设备登录失败或密码错误","expected":["DEV-01"],"source":"title"}
+{"query":"SSH/Telnet/Console 登录提示认证失败，或管理员遗忘密码无法登录，业务可能不受影响但无法运维。","expected":["DEV-01"],"source":"phenomenon"}
+{"query":"交换机登录不上","expected":["DEV-01"],"source":"symptom-1"}
+{"query":"设备密码忘了","expected":["DEV-01"],"source":"symptom-2"}
+{"query":"设备配置丢失或重启后配置未生效","expected":["DEV-02"],"source":"title"}
+{"query":"设备重启后配置恢复到旧版本，接口、VLAN 或路由配置缺失，业务中断，startup-config 与 running-config 不一致。","expected":["DEV-02"],"source":"phenomenon"}
+{"query":"重启后配置丢失","expected":["DEV-02"],"source":"symptom-1"}
+{"query":"配置没保存","expected":["DEV-02"],"source":"symptom-2"}
+{"query":"设备CPU或内存利用率过高","expected":["DEV-03"],"source":"title"}
+{"query":"设备响应慢，SSH 登录卡顿，路由协议邻居抖动，show processes cpu 显示持续超过 80%，业务时延增大。","expected":["DEV-03"],"source":"phenomenon"}
+{"query":"交换机CPU高","expected":["DEV-03"],"source":"symptom-1"}
+{"query":"设备内存占用高","expected":["DEV-03"],"source":"symptom-2"}
+{"query":"HSRP/VRRP虚拟IP无法访问","expected":["DEV-04"],"source":"title"}
+{"query":"终端无法 ping 通网关虚拟 IP，主备设备各自显示正常但出现双主，或切换后业务不恢复。","expected":["DEV-04"],"source":"phenomenon"}
+{"query":"VRRP虚拟IP不通","expected":["DEV-04"],"source":"symptom-1"}
+{"query":"HSRP双主","expected":["DEV-04"],"source":"symptom-2"}
+{"query":"设备时间不同步导致日志时间错乱","expected":["DEV-05"],"source":"title"}
+{"query":"多台设备日志时间不一致，故障排查的时间线混乱，证书校验、计费或审计记录异常。","expected":["DEV-05"],"source":"phenomenon"}
+{"query":"设备时间不对","expected":["DEV-05"],"source":"symptom-1"}
+{"query":"日志时间错乱","expected":["DEV-05"],"source":"symptom-2"}
+{"query":"网络设备配置备份失败","expected":["DEV-06"],"source":"title"}
+{"query":"自动备份任务失败或超时，备份服务器上缺少最新配置，故障恢复时没有可用备份。","expected":["DEV-06"],"source":"phenomenon"}
+{"query":"配置备份失败","expected":["DEV-06"],"source":"symptom-1"}
+{"query":"备份服务器连不上","expected":["DEV-06"],"source":"symptom-2"}
+{"query":"服务器访问缓慢或无响应","expected":["SRV-01"],"source":"title"}
+{"query":"业务系统访问转圈或超时，ping 服务器时延高或丢包，同机柜其他服务器正常。","expected":["SRV-01"],"source":"phenomenon"}
+{"query":"服务器访问慢","expected":["SRV-01"],"source":"symptom-1"}
+{"query":"业务系统打不开","expected":["SRV-01"],"source":"symptom-2"}
+{"query":"SAN存储访问性能下降","expected":["SRV-02"],"source":"title"}
+{"query":"数据库 IO 延迟升高，虚拟机卡顿，存储前端端口带宽拥塞或磁盘处于重建状态。","expected":["SRV-02"],"source":"phenomenon"}
+{"query":"存储IO延迟高","expected":["SRV-02"],"source":"symptom-1"}
+{"query":"SAN性能下降","expected":["SRV-02"],"source":"symptom-2"}
+{"query":"NAS文件共享访问速度慢","expected":["SRV-03"],"source":"title"}
+{"query":"共享文件夹打开缓慢，大文件复制速度低，客户端显示 SMB 协商版本较低。","expected":["SRV-03"],"source":"phenomenon"}
+{"query":"共享文件夹打开慢","expected":["SRV-03"],"source":"symptom-1"}
+{"query":"NAS拷贝速度慢","expected":["SRV-03"],"source":"symptom-2"}
+{"query":"物理服务器PXE网络启动失败","expected":["SRV-04"],"source":"title"}
+{"query":"新服务器无法通过网络引导安装系统，界面卡在 DHCP 获取地址或 TFTP 下载阶段，无法获取启动文件。","expected":["SRV-04"],"source":"phenomenon"}
+{"query":"PXE启动失败","expected":["SRV-04"],"source":"symptom-1"}
+{"query":"网络装机卡住","expected":["SRV-04"],"source":"symptom-2"}
+{"query":"负载均衡后端健康检查失败","expected":["SRV-05"],"source":"title"}
+{"query":"负载均衡器将部分或全部后端标记为 down，业务返回 502 或无法访问，但直接访问后端服务器正常。","expected":["SRV-05"],"source":"phenomenon"}
+{"query":"负载均衡健康检查失败","expected":["SRV-05"],"source":"symptom-1"}
+{"query":"后端服务器全部down","expected":["SRV-05"],"source":"symptom-2"}
+{"query":"语音/视频会议卡顿、掉线","expected":["OFFICE-01"],"source":"title"}
+{"query":"会议中声音断续、画面马赛克，多人同时开会更严重，普通网页访问正常。","expected":["OFFICE-01"],"source":"phenomenon"}
+{"query":"视频会议卡顿","expected":["OFFICE-01"],"source":"symptom-1"}
+{"query":"语音断续","expected":["OFFICE-01"],"source":"symptom-2"}
+{"query":"IP电话无法注册或分机互拨失败","expected":["OFFICE-02"],"source":"title"}
+{"query":"IP 话机显示注册失败，或分机之间无法互拨，通话单通、无声音，部分话机正常。","expected":["OFFICE-02"],"source":"phenomenon"}
+{"query":"IP电话注册失败","expected":["OFFICE-02"],"source":"symptom-1"}
+{"query":"分机打不通","expected":["OFFICE-02"],"source":"symptom-2"}
+{"query":"网络打印机无法连接或打印队列堵塞","expected":["OFFICE-03"],"source":"title"}
+{"query":"电脑显示打印机脱机，打印任务排队不动或打印一半卡住，重启打印机后短暂恢复。","expected":["OFFICE-03"],"source":"phenomenon"}
+{"query":"打印机脱机","expected":["OFFICE-03"],"source":"symptom-1"}
+{"query":"打印队列堵塞","expected":["OFFICE-03"],"source":"symptom-2"}
+{"query":"扫描到文件夹功能失败","expected":["OFFICE-04"],"source":"title"}
+{"query":"一体机扫描时提示无法连接文件夹或登录失败，复印打印正常，目标共享文件夹可被电脑访问。","expected":["OFFICE-04"],"source":"phenomenon"}
+{"query":"扫描到文件夹失败","expected":["OFFICE-04"],"source":"symptom-1"}
+{"query":"扫描仪连不上共享","expected":["OFFICE-04"],"source":"symptom-2"}
+{"query":"新员工电脑无法加入域或加域缓慢","expected":["OFFICE-05"],"source":"title"}
+{"query":"加域时提示找不到域控制器或网络路径找不到，或加入过程耗时很久，登录域账户失败。","expected":["OFFICE-05"],"source":"phenomenon"}
+{"query":"电脑加不了域","expected":["OFFICE-05"],"source":"symptom-1"}
+{"query":"加域提示找不到域控","expected":["OFFICE-05"],"source":"symptom-2"}
+{"query":"会议室无线投屏或投影无法连接","expected":["OFFICE-06"],"source":"title"}
+{"query":"会议室投屏器搜索不到、连接后黑屏，或会议室网络端口不可用，影响会议进行。","expected":["OFFICE-06"],"source":"phenomenon"}
+{"query":"无线投屏连不上","expected":["OFFICE-06"],"source":"symptom-1"}
+{"query":"会议室投影没网","expected":["OFFICE-06"],"source":"symptom-2"}
+{"query":"网络遭受病毒或勒索软件攻击","expected":["SEC-01"],"source":"title"}
+{"query":"多台终端异常外联或文件被加密，共享目录出现异常文件，网络明显变慢，安全设备产生大量告警。","expected":["SEC-01"],"source":"phenomenon"}
+{"query":"电脑中病毒","expected":["SEC-01"],"source":"symptom-1"}
+{"query":"勒索软件加密文件","expected":["SEC-01"],"source":"symptom-2"}
+{"query":"防火墙日志出现大量异常连接尝试","expected":["SEC-02"],"source":"title"}
+{"query":"防火墙日志出现大量 deny、端口扫描或 SSH/RDP 暴力破解尝试，出口带宽被占用，登录日志异常增多。","expected":["SEC-02"],"source":"phenomenon"}
+{"query":"防火墙大量告警","expected":["SEC-02"],"source":"symptom-1"}
+{"query":"服务器被暴力破解","expected":["SEC-02"],"source":"symptom-2"}
+{"query":"安全设备产生大量误报","expected":["SEC-03"],"source":"title"}
+{"query":"IDS/IPS 每天产生大量告警，安全团队被淹没，真实威胁容易被忽略，业务偶发被误阻断。","expected":["SEC-03"],"source":"phenomenon"}
+{"query":"安全设备误报多","expected":["SEC-03"],"source":"symptom-1"}
+{"query":"IDS告警太多","expected":["SEC-03"],"source":"symptom-2"}
+{"query":"网站SSL证书过期","expected":["SEC-04"],"source":"title"}
+{"query":"浏览器提示证书已过期或不受信任，API 调用失败，用户无法正常访问系统。","expected":["SEC-04"],"source":"phenomenon"}
+{"query":"证书过期","expected":["SEC-04"],"source":"symptom-1"}
+{"query":"浏览器提示不安全","expected":["SEC-04"],"source":"symptom-2"}
+{"query":"监控告警遗漏或大屏数据不更新","expected":["SEC-05"],"source":"title"}
+{"query":"故障发生时未收到告警，或监控大屏数据停留在旧时间点，值班人员无法及时发现异常。","expected":["SEC-05"],"source":"phenomenon"}
+{"query":"监控没有告警","expected":["SEC-05"],"source":"symptom-1"}
+{"query":"大屏数据不更新","expected":["SEC-05"],"source":"symptom-2"}
+{"query":"网络变更后业务中断","expected":["SEC-06"],"source":"title"}
+{"query":"配置变更或设备割接后部分业务不可用，排查发现路由、ACL 或环路问题，缺乏快速回滚手段。","expected":["SEC-06"],"source":"phenomenon"}
+{"query":"变更后业务中断","expected":["SEC-06"],"source":"symptom-1"}
+{"query":"割接后部分系统不可用","expected":["SEC-06"],"source":"symptom-2"}

@@ -40,7 +40,7 @@ def evaluate(engine: DiagnosisEngine, cases: list[dict], use_fuzzy: bool, top_k:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset", type=Path, default=PROJECT_DIR / "evaluation" / "retrieval_cases.jsonl")
+    parser.add_argument("--dataset", type=Path, default=PROJECT_DIR / "evaluation" / "diagnosis_benchmark.jsonl")
     parser.add_argument("--top-k", type=int, default=3)
     args = parser.parse_args()
     cases = [json.loads(line) for line in args.dataset.read_text(encoding="utf-8").splitlines() if line.strip()]

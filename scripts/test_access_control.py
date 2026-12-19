@@ -21,6 +21,8 @@ from access_control import (  # noqa: E402
     proxy_identity,
     proxy_listener_allowed,
     login_policy_keys,
+    permission_granted,
+    proxy_permission_granted,
 )
 import access_control  # noqa: E402
 
@@ -142,6 +144,55 @@ class AccessControlTests(unittest.TestCase):
         self.assertTrue(source.startswith("session:"))
         self.assertIn("error_type=RuntimeError", output)
         self.assertNotIn("sensitive-client-address", output)
+
+    def test_proxy_permissions_support_separate_editor_reviewer_and_auditor_roles(
+        self,
+    ) -> None:
+        self.assertTrue(
+            proxy_permission_granted(
+                "knowledge_editor",
+                {"knowledge-editor"},
+            )
+        )
+        self.assertFalse(
+            proxy_permission_granted(
+                "knowledge_reviewer",
+                {"knowledge-editor"},
+            )
+        )
+        self.assertTrue(
+            proxy_permission_granted(
+                "knowledge_reviewer",
+                {"knowledge-reviewer"},
+            )
+        )
+        self.assertTrue(
+            proxy_permission_granted(
+                "audit_viewer",
+                {"auditor"},
+            )
+        )
+        self.assertTrue(
+            proxy_permission_granted(
+                "state_admin",
+                {"admin"},
+            )
+        )
+        self.assertTrue(
+            permission_granted(
+                "api_admin",
+                False,
+                proxy_mode=True,
+                groups={"api-admin"},
+            )
+        )
+        self.assertTrue(
+            permission_granted(
+                "api_admin",
+                True,
+                proxy_mode=False,
+            )
+        )
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ from starlette.responses import StreamingResponse
 from starlette.routing import Route
 
 from diagnosis import DiagnosisEngine
+from device_evidence import DeviceEvidenceError, sanitize_api_evidence
 from hybrid_retrieval import HybridRetriever
 from knowledge_base import KnowledgeBase
 from model_api import ModelAPIError, ModelConfig, ModelRouter, build_assistant_messages, load_model_config, validate_case_citations
@@ -329,6 +330,15 @@ def create_app(
             if not content or len(content) > 4_000:
                 return JSONResponse({"error": "history_invalid"}, status_code=422)
             clean_history.append({"role": item["role"], "content": content})
+        try:
+            evidence_context = sanitize_api_evidence(
+                str(body.get("evidence", "") or "")
+            )
+        except DeviceEvidenceError as exc:
+            return JSONResponse(
+                {"error": "evidence_invalid", "detail": str(exc)},
+                status_code=422,
+            )
         client, api_reservation, error = begin_request(
             request,
             "assistant.query",
@@ -372,6 +382,7 @@ def create_app(
                     hits,
                     clean_history,
                     max_input_chars=model_config.max_input_chars,
+                    evidence_context=evidence_context,
                 )
                 answer = await run_in_threadpool(router.complete, messages)
             except (ModelAPIError, ValueError):
@@ -468,6 +479,15 @@ def create_app(
             if not content or len(content) > 4_000:
                 return JSONResponse({"error": "history_invalid"}, status_code=422)
             clean_history.append({"role": item["role"], "content": content})
+        try:
+            evidence_context = sanitize_api_evidence(
+                str(body.get("evidence", "") or "")
+            )
+        except DeviceEvidenceError as exc:
+            return JSONResponse(
+                {"error": "evidence_invalid", "detail": str(exc)},
+                status_code=422,
+            )
         client, api_reservation, error = begin_request(
             request,
             "assistant.stream",
@@ -509,6 +529,7 @@ def create_app(
                 hits,
                 clean_history,
                 max_input_chars=model_config.max_input_chars,
+                evidence_context=evidence_context,
             )
             references = [hit.case["id"] for hit in hits]
         except Exception as exc:

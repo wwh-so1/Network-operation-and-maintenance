@@ -45,6 +45,22 @@ class KnowledgeBaseValidationTests(unittest.TestCase):
         self.assertEqual(loaded.case_count, builtin.case_count)
         self.assertEqual(DiagnosisEngine(loaded).engine_info()["case_count"], builtin.case_count)
 
+    def test_diagnosis_benchmark_covers_all_cases_with_valid_references(self) -> None:
+        kb = load_knowledge_base()
+        path = PROJECT_DIR / "evaluation" / "diagnosis_benchmark.jsonl"
+        rows = [
+            json.loads(line)
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertGreaterEqual(len(rows), 100)
+        self.assertLessEqual(len(rows), 500)
+        for row in rows:
+            self.assertGreaterEqual(len(str(row["query"])), 2)
+            self.assertTrue(row["expected"])
+            for case_id in row["expected"]:
+                self.assertIsNotNone(kb.get_case(str(case_id)))
+
     def test_list_elements_and_text_fields_must_be_strings(self) -> None:
         payload = copy.deepcopy(self.valid_payload)
         payload["faults"][0]["symptoms"] = [123]

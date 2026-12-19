@@ -24,6 +24,15 @@ MAX_LOGIN_FAILURES = 5
 MAX_GLOBAL_LOGIN_FAILURES = 50
 LOCK_SECONDS = 60
 
+ROLE_PERMISSIONS: dict[str, set[str]] = {
+    "model_admin": {"admin", "platform-admin", "model-admin"},
+    "knowledge_editor": {"admin", "platform-admin", "knowledge-editor"},
+    "knowledge_reviewer": {"admin", "knowledge-reviewer"},
+    "api_admin": {"admin", "platform-admin", "api-admin"},
+    "audit_viewer": {"admin", "auditor", "security-auditor"},
+    "state_admin": {"admin", "platform-admin"},
+}
+
 logger = logging.getLogger("access_control")
 logger.setLevel(logging.INFO)
 
@@ -113,6 +122,43 @@ def configuration_access_allowed(
     )
 
 
+def proxy_permission_granted(
+    permission: str,
+    groups: set[str] | frozenset[str],
+) -> bool:
+    """按受信代理提供的角色组判断是否具备指定管理权限。"""
+    required = ROLE_PERMISSIONS.get(str(permission), set())
+    normalized = {
+        str(group).strip().lower()
+        for group in groups
+        if str(group).strip()
+    }
+    return bool(required & normalized)
+
+
+def permission_granted(
+    permission: str,
+    base_access: bool,
+    *,
+    proxy_mode: bool | None = None,
+    groups: set[str] | frozenset[str] | None = None,
+) -> bool:
+    """代理模式按细粒度角色授权；其他模式沿用已解锁的管理能力。"""
+    is_proxy = (
+        configured_auth_mode() == "proxy"
+        if proxy_mode is None
+        else bool(proxy_mode)
+    )
+    if is_proxy:
+        return proxy_permission_granted(
+            permission,
+            groups
+            if groups is not None
+            else st.session_state.get("console_roles", set()),
+        )
+    return bool(base_access)
+
+
 def _capture_and_clear_admin_password() -> None:
     st.session_state["console_admin_submitted_password"] = st.session_state.get(
         "console_admin_password_input", ""
@@ -160,7 +206,10 @@ def render_model_admin_access(secrets_path: Path) -> bool:
     """远程监听时在侧边栏验证模型配置管理员。"""
     address = st.get_option("server.address")
     if configured_auth_mode() == "proxy":
-        return "admin" in st.session_state.get("console_roles", set())
+        return proxy_permission_granted(
+            "model_admin",
+            st.session_state.get("console_roles", set()),
+        )
     if not requires_access_gate(address):
         return True
     secret_values = st.secrets if secrets_path.exists() else {}

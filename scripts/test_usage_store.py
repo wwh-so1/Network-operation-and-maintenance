@@ -7,6 +7,7 @@ import sys
 import json
 import sqlite3
 import tempfile
+import threading
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +17,11 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from usage_store import UsageStore, UsageStoreError  # noqa: E402
-from quality_ui import feedback_csv, state_backup_filename  # noqa: E402
+from quality_ui import (  # noqa: E402
+    feedback_csv,
+    state_backup_filename,
+    summarize_model_metrics,
+)
 from state_helpers import (  # noqa: E402
     METRICS_WRITE_WARNING,
     finish_model_call_safely,
@@ -65,6 +70,27 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(warning, METRICS_WRITE_WARNING)
         self.assertIn("error_type=UsageStoreError", output)
         self.assertNotIn("database locked", output)
+
+    def test_model_metrics_summary_emits_success_and_latency_alerts(self) -> None:
+        summary = summarize_model_metrics(
+            [
+                {
+                    "calls": 10,
+                    "success": 7,
+                    "avg_duration_ms": 40_000,
+                    "avg_attempts": 2,
+                    "prompt_tokens": 1000,
+                    "completion_tokens": 500,
+                }
+            ],
+            success_rate_threshold=0.9,
+            slow_duration_ms=30_000,
+        )
+        self.assertEqual(summary["calls"], 10)
+        self.assertAlmostEqual(float(summary["success_rate"]), 0.7)
+        self.assertEqual(len(summary["alerts"]), 2)
+        self.assertIn("成功率", summary["alerts"][0])
+        self.assertIn("平均耗时", summary["alerts"][1])
 
     def test_schema_migration_runs_once_per_database_path(self) -> None:
         path = Path(self.temp_dir.name) / "migration-once.sqlite3"
@@ -118,6 +144,33 @@ class UsageStoreTests(unittest.TestCase):
             "user-a", 1, "chat", now=4601
         )
         self.assertTrue(after_window.allowed)
+
+    def test_concurrent_reservations_do_not_exceed_quota(self) -> None:
+        barrier = threading.Barrier(12)
+        allowed: list[bool] = []
+        lock = threading.Lock()
+
+        def reserve() -> None:
+            barrier.wait()
+            result = self.store.reserve_model_call(
+                "concurrent-user",
+                5,
+                "chat",
+                now=1_000,
+            )
+            with lock:
+                allowed.append(result.allowed)
+
+        threads = [
+            threading.Thread(target=reserve)
+            for _ in range(12)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(sum(allowed), 5)
 
     def test_test_call_has_cooldown_and_counts_toward_quota(self) -> None:
         first = self.store.reserve_model_call(

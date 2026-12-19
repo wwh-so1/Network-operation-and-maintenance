@@ -20,7 +20,11 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from access_control import render_model_admin_access, require_console_access
+from access_control import (
+    permission_granted,
+    render_model_admin_access,
+    require_console_access,
+)
 from assistant_ui import (
     load_model_settings,
     render_assistant,
@@ -29,6 +33,12 @@ from assistant_ui import (
 )
 from diagnosis import DEFAULT_MIN_SCORE, DiagnosisEngine, DiagnosisHit
 from diagnosis_ai_ui import render_diagnosis_ai
+from device_evidence import (
+    MAX_EVIDENCE_FILES,
+    DeviceEvidenceError,
+    build_device_evidence_context,
+    prepare_device_evidence_files,
+)
 from embedding_api import load_embedding_config
 from hybrid_retrieval import EmbeddingVectorCache, HybridRetriever
 from knowledge_base import (
@@ -555,6 +565,34 @@ def main() -> None:
         st.markdown("---")
         render_model_status(model_config, model_config_error)
         model_admin_access = render_model_admin_access(SECRETS_PATH)
+        console_roles = set(
+            st.session_state.get("console_roles", set())
+        )
+        knowledge_editor_access = permission_granted(
+            "knowledge_editor",
+            model_admin_access,
+            groups=console_roles,
+        )
+        knowledge_review_access = permission_granted(
+            "knowledge_reviewer",
+            model_admin_access,
+            groups=console_roles,
+        )
+        api_admin_access = permission_granted(
+            "api_admin",
+            model_admin_access,
+            groups=console_roles,
+        )
+        audit_viewer_access = permission_granted(
+            "audit_viewer",
+            model_admin_access,
+            groups=console_roles,
+        )
+        state_admin_access = permission_granted(
+            "state_admin",
+            model_admin_access,
+            groups=console_roles,
+        )
         render_model_settings(
             model_config,
             bool(model_config_error),
@@ -585,7 +623,7 @@ def main() -> None:
             if retriever else "混合检索：未配置，当前使用本地综合相似度算法。"
         )
         render_knowledge_versions(
-            model_admin_access,
+            knowledge_editor_access,
             console_principal,
             active_kb_bytes,
             active_kb_filename,
@@ -593,6 +631,7 @@ def main() -> None:
             kb.category_count,
             uploaded is not None,
             effective_kb_bytes,
+            reviewer=knowledge_review_access,
         )
 
         st.markdown("---")
@@ -684,6 +723,48 @@ def main() -> None:
             placeholder="例如：办公室整片区域上不了网，交换机灯狂闪，怀疑有环路……",
             label_visibility="collapsed",
         )
+        with st.expander("只读现场证据（可选）", expanded=False):
+            evidence_files = st.file_uploader(
+                "上传配置片段、接口状态或日志",
+                type=["txt", "log", "cfg", "conf", "json"],
+                accept_multiple_files=True,
+                key="diagnosis_evidence_files",
+                help=(
+                    f"最多 {MAX_EVIDENCE_FILES} 份、单份 500 KB。"
+                    "内容只在当前服务端进程内读取，发送模型前会脱敏口令、密钥和团体字。"
+                ),
+            )
+            st.caption(
+                "现场证据仅用于研判，不会连接设备，也不会执行文件中的任何命令。"
+                "JSON 可使用 device.vendor、device.model、device.version 和 content 字段。"
+            )
+        evidence_context = ""
+        if evidence_files:
+            try:
+                prepared_evidence = prepare_device_evidence_files(
+                    [
+                        (
+                            str(getattr(item, "name", "evidence.txt")),
+                            item.getvalue(),
+                        )
+                        for item in evidence_files
+                    ]
+                )
+                evidence_context = build_device_evidence_context(
+                    prepared_evidence,
+                    str(st.session_state.get("query_input", "")),
+                )
+                redacted = sum(item.redacted_count for item in prepared_evidence)
+                mutating = sum(
+                    item.mutating_line_count for item in prepared_evidence
+                )
+                st.caption(
+                    f"已加载 {len(prepared_evidence)} 份只读证据，"
+                    f"脱敏 {redacted} 处；检测到 {mutating} 行变更类命令，"
+                    "仅作为证据保留，不会自动执行。"
+                )
+            except DeviceEvidenceError as exc:
+                st.error(f"现场证据无法使用：{exc}")
 
         st.markdown("示例：")
         example_cols = st.columns(3)
@@ -763,6 +844,7 @@ def main() -> None:
                 console_principal,
                 str(st.session_state["diagnosis_query"]),
                 results,
+                evidence_context,
             )
             for rank, hit in enumerate(results, start=1):
                 render_hit(hit, kb, rank)
@@ -1020,18 +1102,18 @@ def main() -> None:
               文件不得超过 2 MB、案例不得超过 1000 条；系统会自动回退到内置知识库。
             """
         )
-        render_feedback_dashboard(model_admin_access)
-        render_audit_dashboard(model_admin_access)
-        render_model_metrics(model_admin_access)
-        render_api_client_dashboard(model_admin_access, console_principal)
-        render_evaluation_samples(model_admin_access)
+        render_feedback_dashboard(audit_viewer_access)
+        render_audit_dashboard(audit_viewer_access)
+        render_model_metrics(audit_viewer_access, config=model_config)
+        render_api_client_dashboard(api_admin_access, console_principal)
+        render_evaluation_samples(audit_viewer_access)
         render_case_editor(
-            model_admin_access,
+            knowledge_editor_access,
             console_principal,
             kb,
             effective_kb_bytes,
         )
-        render_state_maintenance(model_admin_access)
+        render_state_maintenance(state_admin_access)
 
     if active_view == "运维控制台":
         render_console_page()

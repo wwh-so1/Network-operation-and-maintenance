@@ -180,6 +180,10 @@ def main() -> int:
     check(not at.exception, "故障诊断页执行无异常")
     check("OFFICE-03" in markdown_text(at), "故障诊断页回归用例命中 OFFICE-03")
     check(
+        "只读现场证据（可选）" in "\n".join(item.label for item in at.expander),
+        "故障诊断页提供只读现场证据入口",
+    )
+    check(
         "动态排障向导" in "\n".join(item.label for item in at.expander),
         "故障诊断展示动态排障向导",
     )

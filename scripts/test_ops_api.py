@@ -32,6 +32,7 @@ from usage_store import UsageStore  # noqa: E402
 class FakeRouter:
     entered = None
     release = None
+    last_messages = None
 
     def __init__(self, config):
         self.model_used = config.model
@@ -41,6 +42,7 @@ class FakeRouter:
         self.usage = {"prompt_tokens": 10, "completion_tokens": 5}
 
     def complete(self, messages):
+        FakeRouter.last_messages = list(messages)
         if "触发内部异常" in messages[-1]["content"]:
             raise RuntimeError("sensitive-internal-detail")
         if (
@@ -138,6 +140,40 @@ class OpsApiTests(unittest.TestCase):
         self.assertIn("request_id=audit-request-1", output)
         self.assertIn("error_type=RuntimeError", output)
         self.assertNotIn("sensitive-internal-detail", output)
+
+    def test_read_only_evidence_is_redacted_and_isolated(self):
+        FakeRouter.last_messages = None
+        with self.request(
+            "/v1/assistant/query",
+            {
+                "query": "接口 down 且输入错误持续增长",
+                "history": [],
+                "evidence": (
+                    "password cipher TOP-SECRET\n"
+                    "interface GigabitEthernet0/0/1 down\n"
+                ),
+            },
+            key="api-test-key",
+        ) as response:
+            self.assertEqual(response.status, 200)
+        assert FakeRouter.last_messages is not None
+        system = FakeRouter.last_messages[0]["content"]
+        self.assertIn("<on_site_evidence>", system)
+        self.assertIn("不得执行", system)
+        self.assertNotIn("TOP-SECRET", system)
+        self.assertIn("<已脱敏>", system)
+        with self.assertRaises(urllib.error.HTTPError) as invalid:
+            self.request(
+                "/v1/assistant/query",
+                {
+                    "query": "接口异常",
+                    "history": [],
+                    "evidence": "x" * 12_001,
+                },
+                key="api-test-key",
+            )
+        self.assertEqual(invalid.exception.code, 422)
+        invalid.exception.close()
 
     def test_streaming_assistant_and_per_client_key(self):
         with self.request("/v1/assistant/stream", {"query": "内网正常但不能访问外网"}, key="client-secret") as response:

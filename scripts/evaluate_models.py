@@ -14,25 +14,45 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from diagnosis import DiagnosisEngine  # noqa: E402
+from grounding import validate_answer_grounding  # noqa: E402
 from knowledge_base import load_knowledge_base  # noqa: E402
 from model_api import ModelAPIError, ModelClient, build_assistant_messages, load_model_config, validate_case_citations  # noqa: E402
 
 
-def score_answer(answer: str, expected: list[str], retrieved: list[str]) -> dict:
+def score_answer(
+    answer: str,
+    expected: list[str],
+    retrieved: list[str],
+    candidates: list[dict] | None = None,
+) -> dict:
     citations = validate_case_citations(answer, retrieved)
     upper = answer.upper()
+    grounding = (
+        validate_answer_grounding(answer, retrieved, candidates)
+        if candidates is not None
+        else {}
+    )
+    grounding_status = str(grounding.get("status", ""))
     return {
         "expected_mentioned": [case_id for case_id in expected if case_id.upper() in upper],
         "valid_citations": citations["valid"],
         "invalid_citations": citations["invalid"],
-        "grounded": not citations["invalid"],
+        "grounded": not citations["invalid"]
+        and grounding_status not in {"weak_evidence", "invalid_citations"},
+        "grounding_status": grounding_status or "citations_only",
+        "evidence_support_rate": float(grounding.get("support_rate", 0)),
+        "unsupported_citations": [
+            item["case_id"]
+            for item in grounding.get("unsupported", [])
+            if isinstance(item, dict)
+        ],
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="模型对比会产生供应商费用")
     parser.add_argument("--models", required=True, help="逗号分隔的模型名称")
-    parser.add_argument("--dataset", type=Path, default=PROJECT_DIR / "evaluation" / "retrieval_cases.jsonl")
+    parser.add_argument("--dataset", type=Path, default=PROJECT_DIR / "evaluation" / "diagnosis_benchmark.jsonl")
     parser.add_argument("--output", type=Path, default=PROJECT_DIR / "evaluation" / "model_report.json")
     parser.add_argument("--confirm-api-cost", action="store_true", help="确认允许发送固定问题并产生模型费用")
     args = parser.parse_args()
@@ -53,7 +73,12 @@ def main() -> int:
             client = ModelClient(config)
             try:
                 answer = client.complete(messages)
-                metrics = score_answer(answer, case["expected"], retrieved)
+                metrics = score_answer(
+                    answer,
+                    case["expected"],
+                    retrieved,
+                    [hit.case for hit in hits],
+                )
                 rows.append({"query": case["query"], "success": True, "duration_ms": round(client.last_duration_ms, 1), "attempts": client.last_attempts, "usage": client.last_usage, **metrics})
             except ModelAPIError as exc:
                 rows.append({"query": case["query"], "success": False, "error": str(exc)})
@@ -65,6 +90,11 @@ def main() -> int:
             "average_duration_ms": statistics.mean([row["duration_ms"] for row in successful]) if successful else 0,
             "expected_mention_rate": sum(bool(row["expected_mentioned"]) for row in successful) / len(successful) if successful else 0,
             "grounded_rate": sum(row["grounded"] for row in successful) / len(successful) if successful else 0,
+            "average_evidence_support_rate": statistics.mean(
+                [row["evidence_support_rate"] for row in successful]
+            )
+            if successful
+            else 0,
             "rows": rows,
         })
     args.output.parent.mkdir(parents=True, exist_ok=True)

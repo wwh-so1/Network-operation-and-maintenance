@@ -28,11 +28,15 @@ def render_knowledge_versions(
     category_count: int,
     uploaded_present: bool,
     comparison_bytes: bytes | None = None,
+    *,
+    reviewer: bool | None = None,
 ) -> None:
     """版本库默认不自动收集上传内容，只有管理员明确保存时才持久化。"""
+    can_edit = bool(administrator)
+    can_review = can_edit if reviewer is None else bool(reviewer)
     with st.expander("知识库版本", expanded=False):
-        if not administrator:
-            st.info("知识库版本仅管理员可见，普通用户仍可下载当前会话中的知识库。")
+        if not (can_edit or can_review):
+            st.info("知识库版本仅编辑或审核人员可见，普通用户仍可下载当前会话中的知识库。")
             return
         if st.session_state.get("kb_version_notice"):
             st.info(st.session_state["kb_version_notice"])
@@ -43,7 +47,7 @@ def render_knowledge_versions(
             st.error(str(exc))
             return
 
-        if active_bytes is not None:
+        if active_bytes is not None and can_edit:
             note = st.text_input(
                 "版本说明",
                 key="kb_version_note",
@@ -157,7 +161,7 @@ def render_knowledge_versions(
             st.success(
                 f"当前为服务端默认版本，由 {selected['published_by']} 发布。"
             )
-            if st.button(
+            if can_review and st.button(
                 "取消服务端默认发布",
                 key="kb_version_unpublish",
                 width="stretch",
@@ -181,8 +185,12 @@ def render_knowledge_versions(
             review_note = st.text_input(
                 "审核或提交说明", key="kb_review_note", max_chars=500
             )
-            if review_status in {"draft", "rejected"} and st.button(
+            if (
+                can_edit
+                and review_status in {"draft", "rejected"}
+                and st.button(
                 "提交审核", key="kb_version_submit", width="stretch"
+                )
             ):
                 try:
                     submitted = store.submit_knowledge_version(
@@ -198,8 +206,10 @@ def render_knowledge_versions(
                     else:
                         st.error("当前状态不能提交审核。")
             elif review_status == "review":
+                if not can_review:
+                    st.caption("该版本等待审核员处理；当前账号没有审核发布权限。")
                 approve_col, reject_col = st.columns(2)
-                if approve_col.button(
+                if can_review and approve_col.button(
                     "审核通过并发布", key="kb_version_approve", type="primary", width="stretch"
                 ):
                     try:
@@ -216,7 +226,7 @@ def render_knowledge_versions(
                             _audit(store, principal, "knowledge_version_published", {"digest": selected_digest[:12]})
                             st.session_state["kb_version_notice"] = "审核通过，已发布为服务端默认版本。"
                             st.rerun()
-                if reject_col.button("退回修改", key="kb_version_reject", width="stretch"):
+                if can_review and reject_col.button("退回修改", key="kb_version_reject", width="stretch"):
                     try:
                         rejected = store.review_knowledge_version(
                             selected_digest,
@@ -241,6 +251,8 @@ def render_knowledge_versions(
         )
         if uploaded_present:
             st.caption("请先移除当前上传文件，再将已保存版本载入当前会话。")
+        elif not can_edit:
+            st.caption("载入版本到当前会话需要知识库编辑权限。")
         else:
             if st.button(
                 "载入所选版本到当前会话",

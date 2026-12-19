@@ -18,6 +18,7 @@ from model_api import (
     token_usage_summary,
     validate_case_citations,
 )
+from grounding import validate_answer_grounding
 from usage_store import UsageStore, UsageStoreError
 
 logger = logging.getLogger("diagnosis_ai_ui")
@@ -42,7 +43,12 @@ class DiagnosisAIQuotaError(RuntimeError):
         self.retry_after = max(0, int(retry_after))
 
 
-def diagnosis_ai_signature(query: str, hits, config: ModelConfig) -> str:
+def diagnosis_ai_signature(
+    query: str,
+    hits,
+    config: ModelConfig,
+    evidence_context: str = "",
+) -> str:
     """生成不包含密钥的会话结果标识。"""
     payload = {
         "query": str(query),
@@ -55,6 +61,9 @@ def diagnosis_ai_signature(query: str, hits, config: ModelConfig) -> str:
         ],
         "api_url": config.api_url,
         "model": config.model,
+        "evidence_digest": hashlib.sha256(
+            str(evidence_context or "").encode("utf-8")
+        ).hexdigest()[:24],
     }
     canonical = json.dumps(
         payload,
@@ -83,6 +92,7 @@ def analyze_diagnosis(
     usage_store: UsageStore | None = None,
     router_factory=ModelRouter,
     on_delta=None,
+    evidence_context: str = "",
 ) -> dict[str, object]:
     """执行一次受额度保护的故障综合研判。"""
     if not config.is_ready:
@@ -124,6 +134,7 @@ def analyze_diagnosis(
             query,
             hits,
             max_input_chars=config.max_input_chars,
+            evidence_context=evidence_context,
         )
         for delta in router.stream(messages):
             if not delta:
@@ -149,6 +160,11 @@ def analyze_diagnosis(
         str(hit.case["id"]) for hit in list(hits)[:3]
     ]
     citation_check = validate_case_citations(answer, references)
+    grounding_check = validate_answer_grounding(
+        answer,
+        references,
+        [hit.case for hit in list(hits)[:3]],
+    )
     try:
         store.finish_model_call(
             reservation.event_id,
@@ -166,9 +182,11 @@ def analyze_diagnosis(
         "fallback_used": router.fallback_used,
         "references": references,
         "citation_check": citation_check,
+        "grounding_check": grounding_check,
         "missing_sections": missing_diagnosis_sections(answer),
         "duration_ms": round(router.duration_ms, 1),
         "attempts": router.total_attempts,
+        "evidence_used": bool(str(evidence_context or "").strip()),
     }
 
 
@@ -186,6 +204,12 @@ def diagnosis_report(
     citation = result.get("citation_check", {})
     valid = "、".join(citation.get("valid", [])) or "无"
     invalid = "、".join(citation.get("invalid", [])) or "无"
+    grounding = result.get("grounding_check", {})
+    unsupported = "、".join(
+        str(item.get("case_id", ""))
+        for item in grounding.get("unsupported", [])
+        if isinstance(item, dict)
+    ) or "无"
     missing_sections = "、".join(
         str(item) for item in result.get("missing_sections", [])
     ) or "无"
@@ -198,7 +222,11 @@ def diagnosis_report(
         f"- 调用耗时：{result.get('duration_ms', 0)} 毫秒",
         f"- 引用核验通过：{valid}",
         f"- 引用核验异常：{invalid}",
+        f"- 证据一致性状态：{grounding.get('status', '未检查')}",
+        f"- 证据支撑率：{float(grounding.get('support_rate', 0)):.1%}",
+        f"- 证据偏弱引用：{unsupported}",
         f"- 缺失章节：{missing_sections}",
+        f"- 已使用只读现场证据：{'是' if result.get('evidence_used') else '否'}",
         "",
         "## 本地候选案例",
         "",
@@ -217,6 +245,7 @@ def render_diagnosis_ai(
     principal: str,
     query: str,
     hits,
+    evidence_context: str = "",
 ) -> None:
     """在故障诊断结果中渲染大模型综合研判入口和结果。"""
     hit_list = list(hits)
@@ -226,6 +255,8 @@ def render_diagnosis_ai(
             "本地案例排序完成后，可调用当前模型生成综合判断。"
             "发送内容包含故障描述和本地前 3 条候选案例，调用计入同一小时额度。"
         )
+        if evidence_context:
+            st.caption("已接入脱敏后的只读现场证据；其中的命令不会自动执行。")
         if not hit_list:
             st.info("当前没有候选案例，暂不生成综合研判。")
             return
@@ -240,7 +271,12 @@ def render_diagnosis_ai(
             )
             return
 
-        signature = diagnosis_ai_signature(query, hit_list, config)
+        signature = diagnosis_ai_signature(
+            query,
+            hit_list,
+            config,
+            evidence_context,
+        )
         if st.session_state.get("diagnosis_ai_signature") != signature:
             st.session_state["diagnosis_ai_signature"] = signature
             st.session_state.pop("diagnosis_ai_result", None)
@@ -323,6 +359,7 @@ def render_diagnosis_ai(
                     hit_list,
                     usage_store=store,
                     on_delta=show_partial,
+                    evidence_context=evidence_context,
                 )
             except DiagnosisAIQuotaError as exc:
                 streaming_placeholder.empty()
@@ -383,6 +420,22 @@ def render_diagnosis_ai(
                 + "、".join(missing_sections)
             )
         fallback = "，已使用备用模型" if result.get("fallback_used") else ""
+        grounding = result.get("grounding_check", {})
+        grounding_status = str(grounding.get("status", ""))
+        if grounding_status == "weak_evidence":
+            st.warning(
+                "部分带引用的结论与案例证据重合较弱，请人工核对原始案例："
+                + "、".join(
+                    str(item.get("case_id", ""))
+                    for item in grounding.get("unsupported", [])
+                    if isinstance(item, dict)
+                )
+            )
+        elif grounding_status in {"supported", "citations_present"}:
+            st.caption(
+                "证据一致性："
+                + f"支撑率 {float(grounding.get('support_rate', 0)):.1%}"
+            )
         st.caption(
             f"模型：{result.get('model', '')}{fallback}　｜　"
             f"耗时：{result.get('duration_ms', 0)} ms　｜　"
