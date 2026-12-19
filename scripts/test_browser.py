@@ -14,6 +14,62 @@ URL = os.environ.get("CONSOLE_TEST_URL", "http://127.0.0.1:8765")
 OUTPUT = PROJECT_DIR / "artifacts"
 
 
+def _visible_box(page, selector: str):
+    """返回选择器中第一个可见元素的边界框。"""
+    for locator in page.locator(selector).all():
+        if locator.is_visible():
+            box = locator.bounding_box()
+            if box is not None:
+                return box
+    raise AssertionError(f"未找到可见元素：{selector}")
+
+
+def _assert_tool_row_alignment(page, *, compact: bool = False) -> None:
+    """验证加号、回答方式、模型入口和发送按钮处于同一水平中线。"""
+    plus = _visible_box(
+        page,
+        ".st-key-assistant_image_upload_action button",
+    )
+    mode = _visible_box(
+        page,
+        '.st-key-assistant_mode_selector .react-aria-ComboBox > [role="group"]',
+    )
+    model = _visible_box(
+        page,
+        ".st-key-assistant_model_setup_action button",
+    )
+    submit = _visible_box(
+        page,
+        ".st-key-assistant_submit button",
+    )
+    centers = [
+        box["y"] + box["height"] / 2
+        for box in (plus, mode, model, submit)
+    ]
+    assert max(centers) - min(centers) <= 1.0, (
+        f"底部工具行未水平对齐：{centers}"
+    )
+    assert all(abs(box["height"] - 40) <= 1.0 for box in (plus, mode, model, submit))
+    left_gap = mode["x"] - (plus["x"] + plus["width"])
+    right_gap = submit["x"] - (model["x"] + model["width"])
+    assert 0 < left_gap <= (16 if compact else 35), (
+        f"加号与回答方式间距异常：{left_gap}"
+    )
+    assert 0 < right_gap <= (16 if compact else 25), (
+        f"模型入口与发送按钮间距异常：{right_gap}"
+    )
+    arrow = _visible_box(
+        page,
+        '.st-key-assistant_submit [data-testid="stIconMaterial"]',
+    )
+    submit_cx = submit["x"] + submit["width"] / 2
+    submit_cy = submit["y"] + submit["height"] / 2
+    arrow_cx = arrow["x"] + arrow["width"] / 2
+    arrow_cy = arrow["y"] + arrow["height"] / 2
+    assert abs(submit_cx - arrow_cx) <= 1.0, "发送箭头未水平居中"
+    assert abs(submit_cy - arrow_cy) <= 1.0, "发送箭头未垂直居中"
+
+
 def main() -> int:
     OUTPUT.mkdir(exist_ok=True)
     with sync_playwright() as playwright:
@@ -41,6 +97,7 @@ def main() -> int:
             "document.documentElement.scrollWidth - innerWidth"
         )
         assert desktop_overflow <= 0, f"桌面页面横向溢出 {desktop_overflow}px"
+        _assert_tool_row_alignment(page)
         page.screenshot(path=str(OUTPUT / "desktop-console.png"), full_page=False)
         upload_trigger = page.locator(
             ".st-key-assistant_image_upload_action button"
@@ -66,6 +123,7 @@ def main() -> int:
         if collapse_sidebar.count() and collapse_sidebar.first.is_visible():
             collapse_sidebar.first.click()
         mobile.wait_for_timeout(500)
+        _assert_tool_row_alignment(mobile, compact=True)
         mobile.get_by_text("故障诊断", exact=True).click()
         mobile.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
         example_labels = (

@@ -54,6 +54,22 @@ streamlit run app.py
 streamlit run app.py --server.port 8502
 ```
 
+### 依赖锁定与安全审计
+
+`requirements.txt` 只声明直接依赖及最低版本，实际部署、启动脚本和容器统一使用
+`requirements.lock` 的精确版本。`dependency_policy.py` 会检查所有直接依赖均已锁定、
+锁定文件不存在重复或范围版本、Dockerfile 使用锁定文件；对应测试为
+`scripts/test_dependency_policy.py`。
+
+仓库启用两层自动维护：
+
+- Dependabot 每周检查 Python 依赖与 GitHub Actions，按组创建升级 Pull Request。
+- “依赖安全审计”工作流每周运行依赖策略测试，并使用 `pip-audit` 检查锁定依赖的已知漏洞，
+  也可在 GitHub Actions 页面手动触发。
+
+涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 17 个测试脚本、Chromium 浏览器
+测试和容器构建后再合并。
+
 主题配置同时把服务默认绑定到 `127.0.0.1`，只有本机能访问。若确需让局域网设备访问，
 应显式增加 `--server.address 0.0.0.0` 并设置 `CONSOLE_ACCESS_PASSWORD`。非本机监听且未设置
 口令时，业务页面会拒绝显示；已验证会话可退出访问。远程模式下，普通访问用户不能修改模型
@@ -393,7 +409,13 @@ docker compose --profile api up --build -d
 ├── wizard_routes.py                # 高频案例的声明式诊断分支
 ├── diagnosis.py                    # 诊断核心：预处理、同义词、TF-IDF、模糊匹配、术语加权
 ├── knowledge_base.py               # 知识库加载与校验、统一搜索文本组装
-├── model_api.py                    # 模型配置校验、兼容接口调用与检索上下文组装
+├── model_api.py                    # 模型配置校验、协议适配、流式调用与主备路由
+├── model_context.py                # 系统提示词、回答协议、厂商资料与案例上下文组装
+├── model_config_helpers.py         # 网页模型表单与服务端配置解析器共享校验
+├── quick_model_ui.py               # 对话输入区快速模型配置与连接测试
+├── dialog_model_state.py           # 对话模型选择、同步与上下文隔离
+├── usage_maintenance.py            # 状态数据库备份、清理、统计与评测样本
+├── dependency_policy.py            # 依赖声明、锁定文件与 Dockerfile 一致性检查
 ├── vendor_knowledge.py             # 厂商配置知识包校验、厂商识别与故障分类映射
 ├── vendor_ui.py                    # 诊断结果中的厂商设备配置建议界面
 ├── requirements.txt                # 运行依赖

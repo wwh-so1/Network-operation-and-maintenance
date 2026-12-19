@@ -40,6 +40,8 @@ class FakeRouter:
         self.usage = {"prompt_tokens": 10, "completion_tokens": 5}
 
     def complete(self, messages):
+        if "触发内部异常" in messages[-1]["content"]:
+            raise RuntimeError("sensitive-internal-detail")
         if (
             FakeRouter.entered is not None
             and "并发阻塞测试" in messages[-1]["content"]
@@ -81,8 +83,11 @@ class OpsApiTests(unittest.TestCase):
         cls.socket.close()
         cls.temp.cleanup()
 
-    def request(self, path, data=None, key=None):
-        headers = {"Content-Type": "application/json"}
+    def request(self, path, data=None, key=None, headers=None):
+        headers = {
+            "Content-Type": "application/json",
+            **(headers or {}),
+        }
         if key:
             headers["Authorization"] = f"Bearer {key}"
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=None if data is None else json.dumps(data).encode(), headers=headers, method="GET" if data is None else "POST")
@@ -111,15 +116,33 @@ class OpsApiTests(unittest.TestCase):
     def test_assistant_query_returns_grounded_answer(self):
         with self.request("/v1/assistant/query", {"query": "内网正常但不能访问外网", "history": []}, key="api-test-key") as response:
             body = json.load(response)
+            self.assertTrue(response.headers["X-Request-Id"])
         self.assertEqual(body["model"], "api-model")
         self.assertEqual(body["references"][0], "INET-01")
         self.assertIn("INET-01", body["citation_check"]["valid"])
         self.assertEqual(body["attempts"], 1)
 
+    def test_unexpected_model_error_is_logged_without_sensitive_detail(self):
+        with self.assertLogs("ops_api", level="ERROR") as logs:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.request(
+                    "/v1/assistant/query",
+                    {"query": "触发内部异常", "history": []},
+                    key="api-test-key",
+                    headers={"X-Request-Id": "audit-request-1"},
+                )
+        self.assertEqual(caught.exception.code, 500)
+        caught.exception.close()
+        output = "\n".join(logs.output)
+        self.assertIn("request_id=audit-request-1", output)
+        self.assertIn("error_type=RuntimeError", output)
+        self.assertNotIn("sensitive-internal-detail", output)
+
     def test_streaming_assistant_and_per_client_key(self):
         with self.request("/v1/assistant/stream", {"query": "内网正常但不能访问外网"}, key="client-secret") as response:
             text = response.read().decode("utf-8")
             self.assertEqual(response.headers["X-RateLimit-Limit-Minute"], "60")
+            self.assertTrue(response.headers["X-Request-Id"])
         self.assertIn("event: delta", text)
         self.assertIn("请参考 [INET-01]", text)
         self.assertIn("event: done", text)

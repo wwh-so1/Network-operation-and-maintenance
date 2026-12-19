@@ -11,6 +11,12 @@ from pathlib import Path
 import streamlit as st
 
 from diagnosis import DiagnosisEngine, DiagnosisHit
+from dialog_model_state import (
+    DIALOG_MODEL_EMPTY_LABEL,
+    apply_dialog_model_change as _apply_dialog_model_change,
+    dialog_model_options as _dialog_model_options,
+    synchronize_dialog_model as _synchronize_dialog_model,
+)
 from image_input import (
     MAX_IMAGE_COUNT,
     ImageInputError,
@@ -20,6 +26,7 @@ from image_input import (
 )
 from knowledge_base import KnowledgeBase
 from model_providers import PROVIDERS, ProviderPreset, provider_preset
+from model_config_helpers import _validated_web_config
 from model_api import (
     ASSISTANT_MODE_LABELS,
     ASSISTANT_MODE_OPTIONS,
@@ -34,9 +41,12 @@ from model_api import (
     diagnosis_confidence,
     load_model_config,
     model_context_changed,
-    model_origin_changed,
     token_usage_summary,
     validate_case_citations,
+)
+from quick_model_ui import (
+    MODEL_TEST_COOLDOWN_SECONDS,
+    render_quick_model_setup,
 )
 from session_state import clear_assistant_conversation
 from usage_store import UsageReservation, UsageStore, UsageStoreError
@@ -45,9 +55,7 @@ from vendor_ui import render_vendor_guidance
 
 MAX_ASSISTANT_QUESTION_CHARS = 2_000
 MAX_STORED_ASSISTANT_MESSAGES = 16
-MODEL_TEST_COOLDOWN_SECONDS = 60
 DEFAULT_IMAGE_QUESTION = "请识别图片中的故障内容，说明故障现象、可能原因和下一步验证方法。"
-DIALOG_MODEL_EMPTY_LABEL = "请先配置文字模型"
 MODE_LABEL_TO_KEY = {
     label: key for key, label, _ in ASSISTANT_MODE_OPTIONS
 }
@@ -77,108 +85,6 @@ def render_model_status(config: ModelConfig, config_error: str) -> None:
     else:
         missing = "、".join(config.missing_fields)
         st.info(f"尚未配置：{missing}。请在下方“模型接口设置”中填写。")
-
-
-def _validated_web_config(
-    current: ModelConfig,
-    api_url: str,
-    model: str,
-    api_key: str,
-    clear_api_key: bool,
-    vision_model: str | None = None,
-    daily_token_limit: int | None = None,
-    input_cost_per_million: float | None = None,
-    output_cost_per_million: float | None = None,
-    cost_currency: str | None = None,
-    auth_mode: str | None = None,
-    provider_id: str | None = None,
-) -> ModelConfig:
-    """用环境配置解析器校验网页输入，保留当前会话的高级参数。"""
-    supplied_key = api_key.strip()
-    effective_vision = (
-        current.vision_model
-        if vision_model is None
-        else vision_model.strip()
-    )
-    effective_daily_tokens = (
-        current.daily_token_limit
-        if daily_token_limit is None
-        else int(daily_token_limit)
-    )
-    effective_input_cost = (
-        current.input_cost_per_million
-        if input_cost_per_million is None
-        else float(input_cost_per_million)
-    )
-    effective_output_cost = (
-        current.output_cost_per_million
-        if output_cost_per_million is None
-        else float(output_cost_per_million)
-    )
-    effective_currency = (
-        current.cost_currency
-        if cost_currency is None
-        else str(cost_currency).strip().upper()
-    )
-    effective_provider = (
-        current.provider.strip().lower()
-        if provider_id is None
-        else str(provider_id).strip().lower()
-    )
-    preset = provider_preset(effective_provider)
-    effective_auth_mode = (
-        (
-            preset.auth_mode
-            if provider_id is not None
-            and preset.id != current.provider
-            else current.auth_mode
-        )
-        if auth_mode is None
-        else str(auth_mode).strip().lower()
-    )
-    proposed = ModelConfig(
-        api_url=api_url.strip(),
-        model=model.strip(),
-        vision_model=effective_vision,
-        provider=preset.id,
-        protocol=preset.protocol,
-    )
-    origin_changed = model_origin_changed(current, proposed) if current.api_url else False
-    if current.api_key and origin_changed and not supplied_key and not clear_api_key:
-        raise ModelConfigurationError(
-            "模型服务来源已变化，必须重新输入新服务的 API 密钥；"
-            "如果新服务无需密钥，请勾选清除当前会话密钥。"
-        )
-    effective_key = (
-        ""
-        if clear_api_key
-        else (supplied_key or ("" if origin_changed else current.api_key))
-    )
-    return load_model_config(
-        environ={
-            "LLM_API_URL": api_url.strip(),
-            "LLM_PROVIDER": preset.id,
-            "LLM_MODEL": model.strip(),
-            "LLM_VISION_MODEL": effective_vision,
-            "LLM_DAILY_TOKEN_LIMIT": str(effective_daily_tokens),
-            "LLM_INPUT_COST_PER_MILLION": str(effective_input_cost),
-            "LLM_OUTPUT_COST_PER_MILLION": str(effective_output_cost),
-            "LLM_COST_CURRENCY": effective_currency,
-            "LLM_AUTH_MODE": effective_auth_mode,
-            "LLM_API_KEY": effective_key,
-            "LLM_TIMEOUT_SECONDS": str(current.timeout_seconds),
-            "LLM_MAX_TOKENS": str(current.max_tokens),
-            "LLM_TEMPERATURE": str(current.temperature),
-            "LLM_MAX_REQUESTS_PER_HOUR": str(current.max_requests_per_hour),
-            "LLM_MAX_INPUT_CHARS": str(current.max_input_chars),
-            "LLM_MAX_RETRIES": str(current.max_retries),
-            "LLM_TOTAL_TIMEOUT_SECONDS": str(current.total_timeout_seconds),
-            "LLM_FALLBACK_MODELS": ",".join(current.fallback_models),
-            "LLM_ALLOW_INSECURE_HTTP": (
-                "true" if current.allow_insecure_http else "false"
-            ),
-        }
-    )
 
 
 def _apply_provider_preset() -> None:
@@ -249,63 +155,12 @@ def _model_name_controls(
     return custom_model.strip() or selected
 
 
-def _dialog_model_options(config: ModelConfig) -> list[str]:
-    """组合当前模型与供应商常用模型，供每轮对话自由切换。"""
-    if not config.model:
-        return []
-    preset = provider_preset(config.provider)
-    return list(dict.fromkeys((config.model, *preset.models)))
-
-
-def _apply_dialog_model_change() -> None:
-    """对话模型变化时丢弃旧上下文，防止不同模型交叉解释历史回答。"""
-    selected = str(st.session_state.get("assistant_dialog_model", ""))
-    previous = str(st.session_state.get("assistant_active_model", ""))
-    if previous and selected and previous != selected:
-        clear_assistant_conversation(st.session_state)
-    if selected:
-        st.session_state["assistant_active_model"] = selected
-
-
-def _synchronize_dialog_model(config: ModelConfig) -> None:
-    """模型配置变化时恢复默认选择，并避免旧控件值落到新服务商。"""
-    signature = (
-        config.api_url.rstrip("/"),
-        config.provider,
-        config.protocol,
-        config.model,
-        config.vision_model,
-    )
-    previous_signature = st.session_state.get("assistant_model_signature")
-    if previous_signature is not None and previous_signature != signature:
-        clear_assistant_conversation(st.session_state)
-    st.session_state["assistant_model_signature"] = signature
-    options = _dialog_model_options(config)
-    selected = str(st.session_state.get("assistant_dialog_model", ""))
-    if not options:
-        st.session_state["assistant_dialog_model"] = (
-            DIALOG_MODEL_EMPTY_LABEL
-        )
-        st.session_state["assistant_active_model"] = ""
-    elif previous_signature != signature or selected not in options:
-        st.session_state["assistant_dialog_model"] = options[0]
-        st.session_state["assistant_active_model"] = options[0]
-
-
 def _capture_and_clear_web_key() -> None:
     """表单提交时暂存密钥并立即清空密码控件，避免密钥继续驻留页面状态。"""
     st.session_state["model_settings_submitted_key"] = st.session_state.get(
         "model_settings_key", ""
     )
     st.session_state["model_settings_key"] = ""
-
-
-def _capture_and_clear_quick_model_key() -> None:
-    """快速配置提交时转存密钥并立即清空会话中的输入控件。"""
-    st.session_state["quick_model_submitted_key"] = st.session_state.get(
-        "quick_model_api_key", ""
-    )
-    st.session_state["quick_model_api_key"] = ""
 
 
 def _prepare_chat_images(uploaded_files) -> list[PreparedImage]:
@@ -887,281 +742,6 @@ def render_model_settings(
             st.session_state.pop("model_session_config", None)
             st.rerun()
     return current
-
-
-def _reset_quick_model_form() -> None:
-    """切换服务商时清除快速表单中的地址、模型和临时密钥。"""
-    for key in (
-        "quick_model_name",
-        "quick_model_choice",
-        "quick_model_api_url",
-        "quick_model_api_key",
-        "quick_model_submitted_key",
-    ):
-        st.session_state.pop(key, None)
-
-
-def _test_quick_model_connection(
-    candidate: ModelConfig,
-    principal: str,
-) -> tuple[bool, str]:
-    """用一次极小的受额度保护调用验证快速配置的模型接口。"""
-    try:
-        store = UsageStore()
-        reservation = store.reserve_model_call(
-            principal,
-            candidate.max_requests_per_hour,
-            "test",
-            cooldown_seconds=MODEL_TEST_COOLDOWN_SECONDS,
-            daily_token_limit=candidate.daily_token_limit,
-            now=time.time(),
-        )
-    except UsageStoreError as exc:
-        return False, f"模型状态库暂不可用，未执行连接测试：{exc}"
-    if not reservation.allowed:
-        if reservation.reason == "test_cooldown":
-            reason = f"连接测试冷却中，请等待 {reservation.retry_after} 秒。"
-        elif reservation.reason == "quota_exhausted":
-            reason = (
-                "本账号最近一小时模型调用额度已用完，"
-                f"约 {max(1, (reservation.retry_after + 59) // 60)} 分钟后恢复。"
-            )
-        elif reservation.reason == "token_budget_exhausted":
-            reason = "最近 24 小时令牌预算已用完，未执行连接测试。"
-        else:
-            reason = reservation.reason or "当前无法执行连接测试。"
-        return False, reason
-    probe_config = replace(
-        candidate,
-        max_tokens=min(16, candidate.max_tokens),
-        temperature=0,
-        max_requests_per_hour=0,
-    )
-    client = ModelClient(probe_config)
-    success = False
-    try:
-        reply = client.complete(
-            [
-                {
-                    "role": "user",
-                    "content": "这是接口连通性测试，请只回复：连接成功",
-                }
-            ]
-        )
-        success = True
-        return True, f"连接测试成功（{probe_config.model}）：{reply[:80]}"
-    except (ModelAPIError, ModelConfigurationError, ValueError) as exc:
-        return False, f"连接测试失败：{exc}"
-    finally:
-        try:
-            store.finish_model_call(
-                reservation.event_id,
-                model=probe_config.model,
-                duration_ms=client.last_duration_ms,
-                attempts=client.last_attempts,
-                success=success,
-                usage=client.last_usage,
-            )
-        except UsageStoreError:
-            pass
-
-
-def render_quick_model_setup(
-    current: ModelConfig,
-    principal: str,
-) -> None:
-    """在对话输入区直接配置常见模型服务商，无需展开侧边栏。"""
-    provider_ids = [item.id for item in PROVIDERS]
-    config_signature = (
-        current.provider,
-        current.api_url,
-        current.model,
-    )
-    if st.session_state.get("quick_model_config_signature") != config_signature:
-        st.session_state["quick_model_provider"] = (
-            current.provider
-            if current.provider in provider_ids
-            else "openai-compatible"
-        )
-        st.session_state["quick_model_config_signature"] = config_signature
-    provider_id = st.selectbox(
-        "模型服务商",
-        options=provider_ids,
-        format_func=lambda value: provider_preset(value).label,
-        key="quick_model_provider",
-        on_change=_reset_quick_model_form,
-        help="选择常用服务商后，模型和接口地址都可留空并使用推荐默认值。",
-    )
-    preset = provider_preset(str(provider_id))
-    model_options = list(preset.models)
-    selected_common_model = ""
-    if model_options:
-        selected_common_model = st.selectbox(
-            "常用模型",
-            options=model_options,
-            index=(
-                model_options.index(current.model)
-                if current.provider == preset.id
-                and current.model in model_options
-                else 0
-            ),
-            key="quick_model_choice",
-            help="优先选择服务商常用模型；需要其他版本时可在下方填写自定义名称。",
-        )
-    with st.form(
-        "quick_model_settings_form",
-        clear_on_submit=True,
-        border=True,
-    ):
-        st.caption(
-            "选择服务商并填写密钥即可启用。接口地址留空时自动使用推荐值；"
-            "预算、视觉模型等高级项仍在侧边栏设置。"
-        )
-        api_key = st.text_input(
-            "API 密钥",
-            value="",
-            type="password",
-            key="quick_model_api_key",
-            placeholder=(
-                "无需密钥，可留空"
-                if preset.id == "ollama"
-                else (
-                    "已配置时可留空"
-                    if current.api_key
-                    and current.provider == preset.id
-                    else "粘贴服务商 API 密钥"
-                )
-            ),
-            autocomplete="off",
-        )
-        with st.expander(
-            "自定义模型与接口地址（高级，可选）",
-            expanded=(
-                preset.id == "openai-compatible"
-                or not model_options
-            ),
-        ):
-            model = st.text_input(
-                "自定义模型（可选）",
-                value=(
-                    current.model
-                    if current.provider == preset.id
-                    and current.model not in model_options
-                    else ""
-                ),
-                key="quick_model_name",
-                placeholder=(
-                    "留空使用上方所选模型"
-                    if model_options
-                    else "填写模型 ID"
-                ),
-            )
-            api_url = st.text_input(
-                "模型接口地址",
-                value=(
-                    current.api_url
-                    if current.provider == preset.id
-                    else ""
-                ),
-                key="quick_model_api_url",
-                placeholder=(
-                    f"留空使用 {preset.api_url}"
-                    if preset.api_url
-                    else "https://模型服务域名/v1/chat/completions"
-                ),
-                help="只有私有网关或非默认地址才需要填写。",
-            )
-        action_columns = st.columns(2, gap="small")
-        with action_columns[0]:
-            save_clicked = st.form_submit_button(
-                "保存并启用",
-                type="primary",
-                width="stretch",
-                on_click=_capture_and_clear_quick_model_key,
-            )
-        with action_columns[1]:
-            test_clicked = st.form_submit_button(
-                "保存并测试",
-                width="stretch",
-                on_click=_capture_and_clear_quick_model_key,
-            )
-    if not save_clicked and not test_clicked:
-        return
-    api_key = str(
-        st.session_state.pop("quick_model_submitted_key", "")
-    )
-    selected_model = (
-        (model or "").strip()
-        or selected_common_model
-        or (model_options[0] if model_options else "")
-    )
-    try:
-        candidate = _validated_web_config(
-            current,
-            (api_url or "").strip(),
-            selected_model,
-            api_key or "",
-            False,
-            auth_mode=preset.auth_mode,
-            provider_id=preset.id,
-        )
-        if (
-            preset.id not in {"ollama", "openai-compatible"}
-            and not candidate.api_key
-        ):
-            raise ModelConfigurationError(
-                f"{preset.label} 需要 API 密钥；如果使用无密钥私有网关，"
-                "请选择“自定义 OpenAI 兼容接口”。"
-            )
-    except ModelConfigurationError as exc:
-        st.error(str(exc))
-        return
-    context_changed = model_context_changed(current, candidate)
-    if context_changed:
-        clear_assistant_conversation(st.session_state)
-    st.session_state["model_session_config"] = candidate
-    notice_level = "success"
-    notice_text = (
-        f"模型已保存并启用：{preset.label} · {candidate.model}。"
-        + ("已清空旧模型对话。" if context_changed else "")
-    )
-    test_success: bool | None = None
-    if test_clicked:
-        test_success, test_text = _test_quick_model_connection(
-            candidate,
-            principal,
-        )
-        if test_success:
-            notice_text = f"模型已保存并启用；{test_text}。"
-        else:
-            notice_level = "error"
-            notice_text = f"模型已保存并启用，但{test_text}。"
-    st.session_state["model_settings_notice"] = (
-        notice_level,
-        notice_text,
-    )
-    st.session_state["assistant_quick_model_notice"] = (
-        notice_level,
-        notice_text,
-    )
-    try:
-        UsageStore().record_audit(
-            principal,
-            "quick_model_config_saved",
-            {
-                "provider": candidate.provider,
-                "protocol": candidate.protocol,
-                "host": candidate.service_host,
-                "model": candidate.model,
-                "context_cleared": context_changed,
-                "new_key_supplied": bool((api_key or "").strip()),
-                "tested": bool(test_clicked),
-                "test_success": test_success,
-            },
-        )
-    except UsageStoreError:
-        pass
-    st.rerun()
 
 
 def render_assistant(

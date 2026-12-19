@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
+import uuid
 from typing import Any
 
 from starlette.applications import Starlette
@@ -20,6 +22,26 @@ from hybrid_retrieval import HybridRetriever
 from knowledge_base import KnowledgeBase
 from model_api import ModelAPIError, ModelConfig, ModelRouter, build_assistant_messages, load_model_config, validate_case_citations
 from usage_store import ApiReservation, UsageStore, UsageStoreError
+
+logger = logging.getLogger("ops_api")
+logger.setLevel(logging.INFO)
+
+
+def _request_log_id(request: Request) -> str:
+    """为独立 API 请求生成安全的关联编号，不记录请求正文或认证信息。"""
+    existing = getattr(request.state, "ops_request_id", "")
+    if existing:
+        return str(existing)
+    supplied = (
+        request.headers.get("x-request-id", "")
+        or request.headers.get("x-client-request-id", "")
+    )
+    safe = "".join(
+        char for char in supplied if char.isalnum() or char in "-_."
+    )[:64]
+    request_id = safe or uuid.uuid4().hex[:16]
+    request.state.ops_request_id = request_id
+    return request_id
 
 
 def serialise_hit(hit, category_name: str) -> dict[str, Any]:
@@ -90,8 +112,11 @@ def create_app(
             max_concurrency=default_max_concurrency,
         )
 
-    def rate_headers(reservation: ApiReservation) -> dict[str, str]:
-        return {
+    def rate_headers(
+        reservation: ApiReservation,
+        request_id: str = "",
+    ) -> dict[str, str]:
+        headers = {
             "X-RateLimit-Limit-Minute": str(reservation.minute_limit),
             "X-RateLimit-Remaining-Minute": str(reservation.minute_remaining),
             "X-RateLimit-Limit-Hour": str(reservation.hour_limit),
@@ -101,6 +126,9 @@ def create_app(
                 reservation.concurrency_remaining
             ),
         }
+        if request_id:
+            headers["X-Request-Id"] = request_id
+        return headers
 
     def limited_response(reservation: ApiReservation) -> JSONResponse:
         headers = rate_headers(reservation)
@@ -262,6 +290,7 @@ def create_app(
     async def assistant(request: Request) -> JSONResponse:
         if model_config is None or not model_config.is_ready:
             return JSONResponse({"error": "model_unavailable"}, status_code=503)
+        request_id = _request_log_id(request)
         body, error = await read_json_object(request, 40_000)
         if error is not None:
             return error
@@ -308,7 +337,7 @@ def create_app(
                     {"error": "usage_store_unavailable"}, status_code=503
                 )
             if not model_reservation.allowed:
-                headers = rate_headers(api_reservation)
+                headers = rate_headers(api_reservation, request_id)
                 headers["Retry-After"] = str(model_reservation.retry_after)
                 return JSONResponse(
                     {
@@ -344,9 +373,15 @@ def create_app(
                 return JSONResponse(
                     {"error": "model_call_failed"},
                     status_code=502,
-                    headers=rate_headers(api_reservation),
+                    headers=rate_headers(api_reservation, request_id),
                 )
-            except Exception:
+            except Exception as exc:
+                logger.error(
+                    "ops_api_model_call_failed request_id=%s stage=complete "
+                    "error_type=%s",
+                    request_id,
+                    type(exc).__name__,
+                )
                 try:
                     store.finish_model_call(
                         model_reservation.event_id,
@@ -358,7 +393,11 @@ def create_app(
                     )
                 except UsageStoreError:
                     pass
-                raise
+                return JSONResponse(
+                    {"error": "assistant_request_failed"},
+                    status_code=500,
+                    headers=rate_headers(api_reservation, request_id),
+                )
             try:
                 store.finish_model_call(
                     model_reservation.event_id,
@@ -372,7 +411,7 @@ def create_app(
                 return JSONResponse(
                     {"error": "usage_store_unavailable"},
                     status_code=503,
-                    headers=rate_headers(api_reservation),
+                    headers=rate_headers(api_reservation, request_id),
                 )
             success = True
             references = [hit.case["id"] for hit in hits]
@@ -386,7 +425,7 @@ def create_app(
                     "duration_ms": round(router.duration_ms, 1),
                     "attempts": router.total_attempts,
                 },
-                headers=rate_headers(api_reservation),
+                headers=rate_headers(api_reservation, request_id),
             )
         finally:
             finish_request(api_reservation.event_id, success=success)
@@ -394,6 +433,7 @@ def create_app(
     async def assistant_stream(request: Request):
         if model_config is None or not model_config.is_ready:
             return JSONResponse({"error": "model_unavailable"}, status_code=503)
+        request_id = _request_log_id(request)
         body, error = await read_json_object(request, 40_000)
         if error is not None:
             return error
@@ -433,7 +473,7 @@ def create_app(
             return JSONResponse({"error": "usage_store_unavailable"}, status_code=503)
         if not model_reservation.allowed:
             finish_request(api_reservation.event_id, success=False)
-            headers = rate_headers(api_reservation)
+            headers = rate_headers(api_reservation, request_id)
             headers["Retry-After"] = str(model_reservation.retry_after)
             return JSONResponse(
                 {
@@ -459,7 +499,12 @@ def create_app(
                 max_input_chars=model_config.max_input_chars,
             )
             references = [hit.case["id"] for hit in hits]
-        except Exception:
+        except Exception as exc:
+            logger.error(
+                "ops_api_stream_prepare_failed request_id=%s error_type=%s",
+                request_id,
+                type(exc).__name__,
+            )
             try:
                 store.finish_model_call(
                     model_reservation.event_id,
@@ -491,7 +536,12 @@ def create_app(
                     "attempts": router.total_attempts,
                 }
                 yield "event: done\ndata: " + json.dumps(done, ensure_ascii=False) + "\n\n"
-            except Exception:
+            except Exception as exc:
+                logger.error(
+                    "ops_api_stream_failed request_id=%s error_type=%s",
+                    request_id,
+                    type(exc).__name__,
+                )
                 yield 'event: error\ndata: {"error":"model_call_failed"}\n\n'
             finally:
                 try:
@@ -500,7 +550,7 @@ def create_app(
                     pass
                 finish_request(api_reservation.event_id, success=success)
 
-        headers = rate_headers(api_reservation)
+        headers = rate_headers(api_reservation, request_id)
         headers.update({"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
         return StreamingResponse(
             events(),
@@ -527,7 +577,11 @@ def app_from_environment() -> Starlette:
     retriever = HybridRetriever(engine, kb, config) if config.is_ready else None
     try:
         model_config = load_model_config()
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "ops_api_model_config_invalid error_type=%s",
+            type(exc).__name__,
+        )
         model_config = None
     key = os.environ.get("OPS_API_KEY", "").strip()
     api_keys = {}
