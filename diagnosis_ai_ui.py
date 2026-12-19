@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 
 import streamlit as st
 
@@ -18,6 +19,9 @@ from model_api import (
     validate_case_citations,
 )
 from usage_store import UsageStore, UsageStoreError
+
+logger = logging.getLogger("diagnosis_ai_ui")
+logger.setLevel(logging.INFO)
 
 DIAGNOSIS_AI_KIND = "diagnosis"
 DIAGNOSIS_REQUIRED_SECTIONS = (
@@ -133,7 +137,11 @@ def analyze_diagnosis(
     except (ModelAPIError, ModelConfigurationError, ValueError):
         finish_failed()
         raise
-    except Exception:
+    except Exception as exc:
+        logger.error(
+            "diagnosis_analysis_failed error_type=%s",
+            type(exc).__name__,
+        )
         finish_failed()
         raise
 

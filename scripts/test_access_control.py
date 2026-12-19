@@ -125,6 +125,24 @@ class AccessControlTests(unittest.TestCase):
             self.assertEqual(access_control._login_source(), fallback)
             self.assertTrue(fallback.startswith("session:"))
 
+    def test_login_source_fallback_logs_only_error_type(self) -> None:
+        class BrokenContext:
+            @property
+            def ip_address(self):
+                raise RuntimeError("sensitive-client-address")
+
+        fake_st = SimpleNamespace(
+            context=BrokenContext(),
+            session_state={},
+        )
+        with self.assertLogs("access_control", level="DEBUG") as logs:
+            with patch.object(access_control, "st", fake_st):
+                source = access_control._login_source()
+        output = "\n".join(logs.output)
+        self.assertTrue(source.startswith("session:"))
+        self.assertIn("error_type=RuntimeError", output)
+        self.assertNotIn("sensitive-client-address", output)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

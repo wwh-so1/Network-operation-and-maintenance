@@ -73,6 +73,12 @@ class FailingDiagnosisRouter(FakeDiagnosisRouter):
         yield ""
 
 
+class UnexpectedDiagnosisRouter(FakeDiagnosisRouter):
+    def stream(self, messages):
+        raise RuntimeError("sensitive-diagnosis-detail")
+        yield ""
+
+
 class DiagnosisAIServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -176,6 +182,26 @@ class DiagnosisAIServiceTests(unittest.TestCase):
         metrics = self.store.model_call_metrics(30)
         self.assertEqual(sum(int(item["calls"]) for item in metrics), 2)
         self.assertEqual(sum(int(item["success"]) for item in metrics), 1)
+
+    def test_unexpected_error_logs_only_type_and_records_failure(self):
+        with self.assertLogs("diagnosis_ai_ui", level="ERROR") as logs:
+            with self.assertRaisesRegex(
+                RuntimeError, "sensitive-diagnosis-detail"
+            ):
+                analyze_diagnosis(
+                    self.config,
+                    "carol",
+                    "故障排查时出现意外异常",
+                    make_hits(),
+                    usage_store=self.store,
+                    router_factory=UnexpectedDiagnosisRouter,
+                )
+        output = "\n".join(logs.output)
+        self.assertIn("error_type=RuntimeError", output)
+        self.assertNotIn("sensitive-diagnosis-detail", output)
+        metrics = self.store.model_call_metrics(30)
+        self.assertEqual(sum(int(item["calls"]) for item in metrics), 1)
+        self.assertEqual(sum(int(item["success"]) for item in metrics), 0)
 
     def test_daily_token_budget_blocks_secondary_analysis_call(self):
         config = ModelConfig(

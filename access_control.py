@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
 import secrets
 from collections.abc import Mapping
@@ -22,6 +23,9 @@ from usage_store import UsageStore, UsageStoreError
 MAX_LOGIN_FAILURES = 5
 MAX_GLOBAL_LOGIN_FAILURES = 50
 LOCK_SECONDS = 60
+
+logger = logging.getLogger("access_control")
+logger.setLevel(logging.INFO)
 
 
 def configured_auth_mode(environ: Mapping[str, str] | None = None) -> str:
@@ -137,7 +141,11 @@ def _login_source() -> str:
     """优先使用 Streamlit 提供的客户端地址，缺失时退回随机会话标识。"""
     try:
         address = str(getattr(st.context, "ip_address", "") or "").strip()
-    except Exception:
+    except Exception as exc:
+        logger.debug(
+            "login_source_fallback error_type=%s",
+            type(exc).__name__,
+        )
         address = ""
     if address:
         return address
@@ -240,7 +248,11 @@ def require_console_access(secrets_path: Path) -> str | None:
             return None
         try:
             identity = proxy_identity(st.context.headers)
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "proxy_identity_rejected error_type=%s",
+                type(exc).__name__,
+            )
             identity = None
         if identity is None:
             st.error("未收到受信代理提供的用户身份头，已拒绝访问。")
