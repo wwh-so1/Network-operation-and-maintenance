@@ -16,14 +16,26 @@ OUTPUT = PROJECT_DIR / "artifacts"
 
 
 def _visible_box(page, selector: str, timeout_ms: int = 30_000):
-    """等待并返回选择器中第一个可见元素的边界框。"""
+    """等待并返回连续稳定后的首个可见元素边界框。"""
     deadline = time.monotonic() + timeout_ms / 1000
+    previous = None
     while time.monotonic() < deadline:
         for locator in page.locator(selector).all():
             if locator.is_visible():
                 box = locator.bounding_box()
                 if box is not None:
-                    return box
+                    if (
+                        previous is not None
+                        and all(
+                            abs(float(box[key]) - float(previous[key])) <= 0.1
+                            for key in ("x", "y", "width", "height")
+                        )
+                    ):
+                        return box
+                    previous = box
+                    break
+        else:
+            previous = None
         page.wait_for_timeout(100)
     raise AssertionError(f"在 {timeout_ms} 毫秒内未找到可见元素：{selector}")
 
@@ -82,6 +94,7 @@ def main() -> int:
         browser = playwright.chromium.launch(**launch_options)
         page = browser.new_page(viewport={"width": 1440, "height": 1024})
         page.goto(URL, wait_until="networkidle")
+        page.evaluate("() => document.fonts.ready")
         page.get_by_text(
             "你想让我们在 运维手册 中诊断什么？",
             exact=True,
