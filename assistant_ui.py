@@ -890,39 +890,48 @@ def render_assistant(
     retriever=None,
 ) -> None:
     """在控制台融合本地故障诊断与大模型对话。"""
-    st.caption("本地检索 + 大模型研判")
-    st.markdown("### 智能故障诊断")
-    st.caption(
-        "每次先匹配本地知识库前 3 条案例，再由大模型综合研判；可继续追问或点击快捷操作。"
-        "模型未配置、额度用尽或调用失败时，仍保留本地诊断结果。"
+    messages = list(st.session_state["assistant_messages"])
+    has_conversation = bool(
+        messages
+        or st.session_state["assistant_pending"]
+        or st.session_state.get("assistant_pending_images")
     )
-
-    header_col, clear_col = st.columns([5, 1])
-    header_col.markdown("**对话记录**")
-    clear_clicked = clear_col.button(
-        "新建诊断",
-        key="assistant_clear",
-        disabled=not (
-            st.session_state["assistant_messages"]
-            or st.session_state["assistant_pending"]
-            or st.session_state.get("assistant_pending_images")
-        ),
-        width="stretch",
-    )
+    clear_clicked = False
+    if has_conversation:
+        header_col, clear_col = st.columns([5, 1])
+        header_col.markdown("**智能故障诊断**")
+        clear_clicked = clear_col.button(
+            "新建诊断",
+            key="assistant_clear",
+            width="stretch",
+        )
     if clear_clicked:
         st.session_state["assistant_messages"] = []
         st.session_state["assistant_pending"] = ""
         st.session_state["assistant_pending_images"] = []
         st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
         st.session_state["assistant_error"] = ""
-
-    messages = list(st.session_state["assistant_messages"])
+        messages = []
     if (
         not messages
         and not st.session_state["assistant_pending"]
         and not st.session_state.get("assistant_pending_images")
     ):
-        st.info("描述故障现象或上传截图开始诊断；模型不可用时仍会返回本地匹配结果。")
+        st.markdown(
+            """
+            <section class="assistant-welcome" aria-label="开始智能故障诊断">
+                <div class="assistant-welcome-mark" aria-hidden="true">
+                    <span class="material-symbols-rounded">cloud</span>
+                    <span class="material-symbols-rounded assistant-welcome-prompt">chevron_right</span>
+                    <span class="material-symbols-rounded assistant-welcome-rule">horizontal_rule</span>
+                </div>
+                <div class="assistant-welcome-title">
+                    你想让我们在 <span>运维手册</span><br class="assistant-welcome-break"> 中诊断什么？
+                </div>
+            </section>
+            """,
+            unsafe_allow_html=True,
+        )
     for message_index, message in enumerate(messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
@@ -1110,13 +1119,6 @@ def render_assistant(
     if st.session_state.get("assistant_feedback_error"):
         st.error(st.session_state["assistant_feedback_error"])
 
-    if config_error:
-        st.error(f"模型配置无效：{config_error}。当前仍可使用本地故障诊断。")
-    elif not config.is_ready:
-        missing = "、".join(config.missing_fields)
-        st.info(
-            f"尚未配置 {missing}；本地知识库诊断仍可使用，配置后会自动增加大模型研判。"
-        )
     now = time.time()
     usage_error = ""
     try:
@@ -1144,6 +1146,109 @@ def render_assistant(
             )
         )
     )
+    model_available = bool(
+        config.is_ready
+        and not config_error
+        and not usage_error
+        and not quota_blocked
+    )
+    _synchronize_dialog_model(config)
+    dialog_model_options = _dialog_model_options(config)
+    with st.container(key="assistant_composer"):
+        st.markdown(
+            """
+            <div class="assistant-context-strip" aria-label="当前诊断范围">
+                <span><span class="material-symbols-rounded" aria-hidden="true">laptop_mac</span>此计算机</span>
+                <span><span class="material-symbols-rounded" aria-hidden="true">folder</span>运维手册</span>
+                <span class="assistant-context-more" aria-hidden="true">···</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.container(key="assistant_composer_form"):
+            with st.form("assistant_form", clear_on_submit=True, border=False):
+                question = st.text_area(
+                    "描述故障现象或继续追问",
+                    key="assistant_question",
+                    height=72,
+                    max_chars=MAX_ASSISTANT_QUESTION_CHARS,
+                    placeholder="随心意输入",
+                    label_visibility="collapsed",
+                )
+                action_cols = st.columns(
+                    [1.45, 4.4, 2.35, 0.58],
+                    vertical_alignment="center",
+                    gap="small",
+                )
+                action_cols[0].empty()
+                with action_cols[1]:
+                    selected_mode_label = st.selectbox(
+                        "回答方式",
+                        options=list(ASSISTANT_MODE_LABELS.values()),
+                        index=list(ASSISTANT_MODE_LABELS).index(
+                            DEFAULT_ASSISTANT_MODE
+                        ),
+                        key="assistant_mode_selector",
+                        label_visibility="collapsed",
+                        disabled=not model_available,
+                        help="快速定位、标准分析、深入排障或变更方案。",
+                    )
+                action_cols[2].empty()
+                with action_cols[3]:
+                    submitted = st.form_submit_button(
+                        "发送",
+                        icon=":material/arrow_upward:",
+                        type="primary",
+                        key="assistant_submit",
+                        width="stretch",
+                    )
+        with st.popover(
+            "添加故障截图",
+            icon=":material/add:",
+            key="assistant_image_upload_action",
+            help=(
+                f"最多 {MAX_IMAGE_COUNT} 张；单张不超过 6 MB，最长边会压缩到 2048 像素，"
+                "并自动移除 EXIF、GPS 等原始元数据。"
+            ),
+        ):
+            uploaded_images = st.file_uploader(
+                "添加故障截图（可选）",
+                type=["png", "jpg", "jpeg", "webp"],
+                accept_multiple_files=True,
+                key="assistant_image_upload",
+                help="所选模型需要支持图片理解；未配置视觉模型时仍保留文字诊断。",
+                disabled=not model_available,
+            )
+        selected_dialog_model = st.selectbox(
+            "对话模型",
+            options=(
+                dialog_model_options
+                if dialog_model_options
+                else [DIALOG_MODEL_EMPTY_LABEL]
+            ),
+            key="assistant_dialog_model",
+            on_change=_apply_dialog_model_change,
+            disabled=not model_available or not dialog_model_options,
+            label_visibility="collapsed",
+            help=(
+                "当前文字对话模型。上传图片时仍优先使用侧边栏配置的"
+                "图像识别模型；切换模型会开启新对话。"
+            ),
+        )
+        if uploaded_images:
+            st.markdown(
+                f'<div class="assistant-upload-count">{len(uploaded_images)} 张截图已就绪</div>',
+                unsafe_allow_html=True,
+            )
+
+    # 状态信息放在输入卡之后，首屏保持与参考图一致；配置或额度异常仍完整提示。
+    if config_error:
+        st.error(f"模型配置无效：{config_error}。当前仍可使用本地故障诊断。")
+    elif not config.is_ready:
+        missing = "、".join(config.missing_fields)
+        st.info(
+            f"尚未配置 {missing}；本地知识库诊断仍可使用，配置后会自动增加大模型研判。"
+        )
     if config.is_ready and config.max_requests_per_hour > 0:
         remaining = max(0, snapshot["remaining"])
         st.caption(
@@ -1153,93 +1258,29 @@ def render_assistant(
         st.caption(token_usage_summary(config, snapshot))
     if usage_error:
         st.error(usage_error)
-    if quota_blocked:
-        if not usage_error:
-            token_exhausted = bool(
-                config.daily_token_limit > 0
-                and snapshot["daily_token_remaining"] == 0
+    if quota_blocked and not usage_error:
+        token_exhausted = bool(
+            config.daily_token_limit > 0
+            and snapshot["daily_token_remaining"] == 0
+        )
+        if token_exhausted:
+            retry_hours = max(
+                1,
+                (int(snapshot["daily_token_retry_after"]) + 3_599)
+                // 3_600,
             )
-            if token_exhausted:
-                retry_hours = max(
-                    1,
-                    (int(snapshot["daily_token_retry_after"]) + 3_599)
-                    // 3_600,
-                )
-                st.warning(
-                    f"最近 24 小时令牌预算已用完，约 {retry_hours} 小时后恢复；"
-                    "当前仍可进行本地故障诊断。"
-                )
-            else:
-                retry_minutes = max(
-                    1, (snapshot["quota_retry_after"] + 59) // 60
-                )
-                st.warning(
-                    f"当前账号最近一小时的模型调用额度已用完，约 {retry_minutes} 分钟"
-                    "后恢复；"
-                    "当前仍可进行本地故障诊断。"
-                )
-    model_available = bool(
-        config.is_ready
-        and not config_error
-        and not usage_error
-        and not quota_blocked
-    )
-    _synchronize_dialog_model(config)
-    dialog_model_options = _dialog_model_options(config)
-    selected_dialog_model = st.selectbox(
-        "对话模型",
-        options=(
-            dialog_model_options
-            if dialog_model_options
-            else [DIALOG_MODEL_EMPTY_LABEL]
-        ),
-        key="assistant_dialog_model",
-        on_change=_apply_dialog_model_change,
-        disabled=not model_available or not dialog_model_options,
-        help=(
-            "这里只影响后续文字对话；上传图片时仍优先使用侧边栏配置的"
-            "图像识别模型。切换模型会开启新对话，避免历史上下文串用。"
-        ),
-    )
-
-    st.caption(
-        "文字诊断可离线使用；使用模型时，当前问题、候选案例、最近对话和本轮图片"
-        "会发送到所配置的模型服务。"
-    )
-    with st.form("assistant_form", clear_on_submit=True, border=False):
-        selected_mode_label = st.segmented_control(
-            "回答方式",
-            options=list(ASSISTANT_MODE_LABELS.values()),
-            default=ASSISTANT_MODE_LABELS[DEFAULT_ASSISTANT_MODE],
-            selection_mode="single",
-            key="assistant_mode_selector",
-            disabled=not model_available,
-        )
-        question = st.text_area(
-            "描述故障现象或继续追问",
-            key="assistant_question",
-            height=90,
-            max_chars=MAX_ASSISTANT_QUESTION_CHARS,
-            placeholder="例如：内网正常但无法上网，NAT可能有问题；也可以继续追问上一轮结果。",
-            label_visibility="collapsed",
-        )
-        uploaded_images = st.file_uploader(
-            "添加故障截图（可选）",
-            type=["png", "jpg", "jpeg", "webp"],
-            accept_multiple_files=True,
-            key="assistant_image_upload",
-            help=(
-                f"最多 {MAX_IMAGE_COUNT} 张；单张不超过 6 MB，最长边会压缩到 2048 像素，"
-                "并自动移除 EXIF、GPS 等原始元数据。所选模型需要支持图片理解。"
-            ),
-            disabled=not model_available,
-        )
-        submitted = st.form_submit_button(
-            "开始智能诊断",
-            type="primary",
-            key="assistant_submit",
-            width="stretch",
-        )
+            st.warning(
+                f"最近 24 小时令牌预算已用完，约 {retry_hours} 小时后恢复；"
+                "当前仍可进行本地故障诊断。"
+            )
+        else:
+            retry_minutes = max(
+                1, (snapshot["quota_retry_after"] + 59) // 60
+            )
+            st.warning(
+                f"当前账号最近一小时的模型调用额度已用完，约 {retry_minutes} 分钟"
+                "后恢复；当前仍可进行本地故障诊断。"
+            )
 
     if submitted:
         cleaned_question = (question or "").strip()

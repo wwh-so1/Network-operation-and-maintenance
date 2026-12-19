@@ -218,8 +218,21 @@ class AssistantUITests(unittest.TestCase):
         self.assertFalse(self.at.exception)
         field = self.at.text_area(key="assistant_question")
         self.assertFalse(field.disabled)
+        self.assertEqual(field.placeholder, "随心意输入")
         submit = self.at.button(key="assistant_submit")
         self.assertFalse(submit.disabled)
+        self.assertEqual(
+            self.at.selectbox(key="assistant_mode_selector").value,
+            "标准分析",
+        )
+        welcome_markup = "\n".join(
+            element.value for element in self.at.markdown
+        )
+        self.assertIn("assistant-welcome-title", welcome_markup)
+        self.assertIn("你想让我们在", welcome_markup)
+        self.assertIn("assistant-context-strip", welcome_markup)
+        self.assertIn("此计算机", welcome_markup)
+        self.assertIn("运维手册", welcome_markup)
         image_uploader = next(
             item
             for item in self.at.get("file_uploader")
@@ -262,11 +275,7 @@ class AssistantUITests(unittest.TestCase):
         ).encode("utf-8")
         self.at.run()
 
-        mode = next(
-            item
-            for item in self.at.get("segmented_control")
-            if item.key == "assistant_mode_selector"
-        )
+        mode = self.at.selectbox(key="assistant_mode_selector")
         mode.set_value("深入排障")
         self.at.text_area(key="assistant_question").set_value(
             "能上内网不能上网，NAT可能有问题，请帮我排查"

@@ -20,9 +20,12 @@ def main() -> int:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 1024})
         page.goto(URL, wait_until="networkidle")
-        page.get_by_role("heading", name="智能网络故障诊断系统").wait_for()
-        page.locator(".workspace-hero").wait_for()
+        page.get_by_text(
+            "你想让我们在 运维手册 中诊断什么？",
+            exact=True,
+        ).wait_for()
         page.locator(".st-key-unified_diagnosis_panel").wait_for()
+        page.locator(".st-key-assistant_composer").wait_for()
         assert page.locator("main code").count() == 0, "主题 HTML 被渲染成代码块"
         caption_color = page.locator(
             '[data-testid="stCaptionContainer"] p'
@@ -30,8 +33,6 @@ def main() -> int:
         assert caption_color == "rgb(111, 111, 107)", (
             f"说明文字对比度颜色不符：{caption_color}"
         )
-        page.get_by_role("button", name="选择文件").wait_for()
-        page.get_by_role("button", name="选择图片").wait_for()
         background_image = page.locator(".stApp").evaluate(
             "element => getComputedStyle(element).backgroundImage"
         )
@@ -41,6 +42,13 @@ def main() -> int:
         )
         assert desktop_overflow <= 0, f"桌面页面横向溢出 {desktop_overflow}px"
         page.screenshot(path=str(OUTPUT / "desktop-console.png"), full_page=False)
+        upload_trigger = page.locator(
+            ".st-key-assistant_image_upload_action button"
+        ).first
+        upload_trigger.click()
+        page.get_by_role("button", name="选择文件").wait_for()
+        page.get_by_role("button", name="选择图片").wait_for()
+        upload_trigger.click()
         page.locator("main").evaluate("element => element.scrollTop = element.scrollHeight")
         page.locator("a.back-to-top").click()
         page.wait_for_function("document.querySelector('main').scrollTop === 0")

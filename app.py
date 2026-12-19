@@ -294,7 +294,7 @@ def render_console(
     high_severity = int(severity_df.loc[severity_df["等级"] == "高", "案例数"].iloc[0])
     high_frequency = int(frequency_df.loc[frequency_df["等级"] == "高", "案例数"].iloc[0])
 
-    with st.container(border=True, key="unified_diagnosis_panel"):
+    with st.container(border=False, key="unified_diagnosis_panel"):
         render_assistant(
             kb,
             engine,
@@ -623,8 +623,6 @@ def main() -> None:
             f"关键词覆盖（0.18），内置 {info['synonym_groups']} 组口语化同义词扩展。"
         )
 
-    render_hero(kb, model_config, model_config_error)
-
     active_view = st.radio(
         "功能页面",
         ["运维控制台", "故障诊断", "知识库浏览", "使用说明"],
@@ -633,6 +631,9 @@ def main() -> None:
         label_visibility="collapsed",
         width="stretch",
     )
+    # 控制台以截图式的居中诊断入口为主，不再用品牌大标题挤占首屏。
+    if active_view != "运维控制台":
+        render_hero(kb, model_config, model_config_error)
 
     # ---------- 运维控制台 ----------
     def render_console_page() -> None:

@@ -13,6 +13,9 @@ __pycache__/
 Thumbs.db
 .DS_Store
 
+# 浏览器与视觉验收自动生成的截图
+artifacts/
+
 # 服务端会话额度、登录锁定与反馈数据库
 .state/
 
