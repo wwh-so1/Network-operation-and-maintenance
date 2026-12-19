@@ -27,6 +27,7 @@ from quality_ui import (  # noqa: E402
     summarize_model_metrics,
 )
 from metrics_policy import evaluate_metric_alerts  # noqa: E402
+from pilot_report import build_pilot_report, render_pilot_markdown  # noqa: E402
 from state_helpers import (  # noqa: E402
     METRICS_WRITE_WARNING,
     finish_model_call_safely,
@@ -152,6 +153,10 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(item["p50_ms"], 50.0)
         self.assertEqual(item["p95_ms"], 95.0)
         self.assertEqual(item["max_ms"], 100.0)
+        trace = self.store.performance_trace("request-42")
+        self.assertEqual(len(trace), 1)
+        self.assertEqual(trace[0]["operation"], "diagnose.retrieve")
+        self.assertEqual(self.store.performance_trace("not-found"), [])
 
     def test_metric_alert_policy_detects_model_and_p95_regressions(self) -> None:
         result = evaluate_metric_alerts(
@@ -177,6 +182,29 @@ class UsageStoreTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(len(result["alerts"]), 3)
         self.assertIn("P95", result["alerts"][2])
+
+    def test_pilot_report_aggregates_metadata_without_content(self) -> None:
+        self.store.record_verification(
+            "DNS-01",
+            "alice",
+            "rejected",
+            "现场并未发现 DNS 问题",
+            now=1_000,
+        )
+        self.store.record_performance(
+            "request-1",
+            "api",
+            "diagnose.retrieve",
+            120,
+            success=True,
+            now=1_001,
+        )
+        report = build_pilot_report(self.store)
+        self.assertIn("DNS-01", report["review_priority"])
+        markdown = render_pilot_markdown(report)
+        self.assertIn("# 团队试运行汇总", markdown)
+        self.assertIn("DNS-01", markdown)
+        self.assertNotIn("现场并未发现", markdown)
 
     def test_schema_migration_runs_once_per_database_path(self) -> None:
         path = Path(self.temp_dir.name) / "migration-once.sqlite3"

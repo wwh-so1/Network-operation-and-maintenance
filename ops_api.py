@@ -331,7 +331,7 @@ def create_app(
                         for hit in hits
                     ],
                 },
-                headers=rate_headers(reservation),
+                headers=rate_headers(reservation, request_id),
             )
         finally:
             finish_request(reservation.event_id, success=success)
@@ -363,6 +363,45 @@ def create_app(
             success = True
             return JSONResponse(
                 payload,
+                headers=rate_headers(reservation),
+            )
+        finally:
+            finish_request(reservation.event_id, success=success)
+
+    async def operations_trace(request: Request) -> JSONResponse:
+        _, reservation, error = begin_request(
+            request,
+            "operations.trace",
+            lease_seconds=30,
+        )
+        if error is not None:
+            return error
+        assert reservation is not None
+        success = False
+        try:
+            request_id = str(
+                request.path_params.get("request_id", "")
+            )
+            try:
+                events = store.performance_trace(request_id)
+            except UsageStoreError:
+                return JSONResponse(
+                    {"error": "usage_store_unavailable"},
+                    status_code=503,
+                    headers=rate_headers(reservation),
+                )
+            if not events:
+                return JSONResponse(
+                    {"error": "trace_not_found"},
+                    status_code=404,
+                    headers=rate_headers(reservation),
+                )
+            success = True
+            return JSONResponse(
+                {
+                    "request_id": request_id,
+                    "events": events,
+                },
                 headers=rate_headers(reservation),
             )
         finally:
@@ -702,6 +741,11 @@ def create_app(
         Route("/v1/knowledge/stats", stats, methods=["GET"]),
         Route("/v1/diagnose", diagnose, methods=["POST"]),
         Route("/v1/operations/metrics", operations_metrics, methods=["GET"]),
+        Route(
+            "/v1/operations/traces/{request_id}",
+            operations_trace,
+            methods=["GET"],
+        ),
         Route("/v1/assistant/query", assistant, methods=["POST"]),
         Route("/v1/assistant/stream", assistant_stream, methods=["POST"]),
     ])

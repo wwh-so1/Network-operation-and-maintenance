@@ -258,6 +258,8 @@ python scripts/evaluate_grounding.py --report evaluation/model_report.json --mod
 
 多轮追问基准位于 `evaluation/followup_cases.jsonl`，覆盖 15 组“上一轮故障主题 + 继续、下一步、风险是什么、详细说说”等追问。当前 Top1 为 93.33%、Top3 为 100%，可通过 `python scripts/evaluate_followups.py` 复核。
 
+无答案与弱问题基准位于 `evaluation/no_answer_cases.jsonl`，包含 20 条概念咨询、采购、非网络故障、信息不足和域外问题。系统增加诊断意图门控后，当前误返回率为 0%，可通过 `python scripts/evaluate_no_answer.py` 复核。
+
 管理员可在侧边栏「知识库版本」中把当前自定义知识库显式保存为版本。系统不会自动收集
 上传文件；只有点击保存后才写入服务端 SQLite。相同正文按 SHA-256 摘要去重，可更新名称与
 说明。版本库支持下载 JSON、载入当前会话和返回内置知识库。管理员可将某个版本发布为唯一
@@ -378,6 +380,16 @@ docker compose --profile api up --build -d
 ```powershell
 python scripts/check_metrics.py --min-success-rate 0.9 --max-average-ms 30000 --max-p95-ms 30000
 ```
+
+`GET /v1/operations/traces/{request_id}` 可查询某个 `X-Request-Id` 对应的检索、模型等阶段耗时链路；只返回组件、操作、耗时、成功状态和时间，不保存问题、回答或现场证据正文。
+
+团队试运行结束后，可生成不含问答正文的复盘摘要：
+
+```powershell
+python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_report.md
+```
+
+报告汇总模型成功率、延迟、反馈、现场确认/排除结果、性能 P95 和优先复审案例，适合作为下一轮知识修订与模型选择依据。
 
 多调用方部署可使用 `OPS_API_KEYS='{"client-a":"secret-a","client-b":"secret-b"}'` 配置独立
 密钥，旧的 `OPS_API_KEY` 仍可同时使用。也可在控制台“使用说明”的管理员区域创建调用方：

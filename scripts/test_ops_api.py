@@ -107,6 +107,7 @@ class OpsApiTests(unittest.TestCase):
             self.assertEqual(json.load(response)["cases"], 68)
         with self.request("/v1/diagnose", {"query": "能上内网不能上网，NAT有问题", "top_k": 3}, key="api-test-key") as response:
             body = json.load(response)
+            diagnose_request_id = response.headers["X-Request-Id"]
         self.assertEqual(body["results"][0]["case"]["id"], "INET-01")
         self.assertFalse(body["retrieval"]["semantic_enabled"])
         with self.request("/v1/operations/metrics", key="api-test-key") as response:
@@ -115,6 +116,17 @@ class OpsApiTests(unittest.TestCase):
         self.assertIn("performance", metrics)
         self.assertIn("state", metrics)
         self.assertIn("verification", metrics)
+        with self.request(
+            f"/v1/operations/traces/{diagnose_request_id}",
+            key="api-test-key",
+        ) as response:
+            trace = json.load(response)
+        self.assertEqual(trace["request_id"], diagnose_request_id)
+        self.assertTrue(trace["events"])
+        self.assertEqual(
+            trace["events"][0]["operation"],
+            "diagnose.retrieve",
+        )
 
     def test_invalid_requests_are_rejected(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:

@@ -96,6 +96,22 @@ class KnowledgeBaseValidationTests(unittest.TestCase):
             for case_id in row["expected"]:
                 self.assertIsNotNone(kb.get_case(str(case_id)))
 
+    def test_no_answer_benchmark_contains_only_non_diagnostic_queries(self) -> None:
+        path = PROJECT_DIR / "evaluation" / "no_answer_cases.jsonl"
+        rows = [
+            json.loads(line)
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertGreaterEqual(len(rows), 20)
+        self.assertEqual(
+            len({str(row["query"]) for row in rows}),
+            len(rows),
+        )
+        for row in rows:
+            self.assertNotIn("expected", row)
+            self.assertTrue(row["category"])
+
     def test_list_elements_and_text_fields_must_be_strings(self) -> None:
         payload = copy.deepcopy(self.valid_payload)
         payload["faults"][0]["symptoms"] = [123]

@@ -33,6 +33,25 @@ WEIGHT_KEYWORD = 0.18
 WEIGHT_TFIDF_NO_FUZZY = 0.78
 WEIGHT_KEYWORD_NO_FUZZY = 0.22
 DEFAULT_MIN_SCORE = 0.12
+NON_DIAGNOSTIC_MARKERS = (
+    "是什么",
+    "什么是",
+    "工作原理",
+    "多少钱",
+    "买什么",
+    "怎么摆放",
+    "更换墨盒",
+    "重装系统",
+    "没有纸",
+    "空调",
+    "午饭",
+    "周报",
+    "忘记开机密码",
+    "硬盘空间不足",
+    "显示器没有信号",
+    "数据库连接池",
+    "页面颜色",
+)
 
 # 同义词扩展：canonical 为知识库中的规范术语，aliases 为用户常见说法
 SYNONYM_GROUPS: Sequence[tuple] = (
@@ -259,10 +278,14 @@ class DiagnosisEngine:
             return []
 
         expanded_query = expand_query(query)
+        raw_query = unicodedata.normalize("NFKC", str(query)).lower()
+        if any(marker in raw_query for marker in NON_DIAGNOSTIC_MARKERS):
+            return []
+        query_terms = extract_terms(expanded_query)
+        if len(normalized_query) < 6 and not query_terms:
+            return []
         query_vector = self.vectorizer.transform([expanded_query])
         tfidf_scores = cosine_similarity(query_vector, self.matrix).ravel()
-
-        query_terms = extract_terms(expanded_query)
 
         hits: List[DiagnosisHit] = []
         for index, case in enumerate(self.cases):

@@ -1428,6 +1428,47 @@ class UsageStore(UsageMaintenanceMixin):
             )
         return summary
 
+    def performance_trace(
+        self,
+        request_id: str,
+        *,
+        limit: int = 100,
+    ) -> list[dict[str, object]]:
+        """按安全请求编号返回阶段耗时链路，不包含正文或认证信息。"""
+        safe_request = "".join(
+            char
+            for char in str(request_id or "")
+            if char.isalnum() or char in "-_."
+        )[:64]
+        if not safe_request:
+            return []
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT component, operation, duration_ms, success, created_at
+                    FROM performance_events
+                    WHERE request_id = ?
+                    ORDER BY created_at, id
+                    LIMIT ?
+                    """,
+                    (safe_request, max(1, min(int(limit), 500))),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise UsageStoreError(
+                f"无法读取请求性能链路：{exc}"
+            ) from exc
+        return [
+            {
+                "component": row[0],
+                "operation": row[1],
+                "duration_ms": round(float(row[2]), 2),
+                "success": bool(row[3]),
+                "created_at": row[4],
+            }
+            for row in rows
+        ]
+
     def save_knowledge_version(
         self,
         content: bytes,
