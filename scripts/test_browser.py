@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -14,14 +15,17 @@ URL = os.environ.get("CONSOLE_TEST_URL", "http://127.0.0.1:8765")
 OUTPUT = PROJECT_DIR / "artifacts"
 
 
-def _visible_box(page, selector: str):
-    """返回选择器中第一个可见元素的边界框。"""
-    for locator in page.locator(selector).all():
-        if locator.is_visible():
-            box = locator.bounding_box()
-            if box is not None:
-                return box
-    raise AssertionError(f"未找到可见元素：{selector}")
+def _visible_box(page, selector: str, timeout_ms: int = 30_000):
+    """等待并返回选择器中第一个可见元素的边界框。"""
+    deadline = time.monotonic() + timeout_ms / 1000
+    while time.monotonic() < deadline:
+        for locator in page.locator(selector).all():
+            if locator.is_visible():
+                box = locator.bounding_box()
+                if box is not None:
+                    return box
+        page.wait_for_timeout(100)
+    raise AssertionError(f"在 {timeout_ms} 毫秒内未找到可见元素：{selector}")
 
 
 def _assert_tool_row_alignment(page, *, compact: bool = False) -> None:
@@ -73,7 +77,9 @@ def _assert_tool_row_alignment(page, *, compact: bool = False) -> None:
 def main() -> int:
     OUTPUT.mkdir(exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        channel = os.environ.get("CONSOLE_BROWSER_CHANNEL", "").strip()
+        launch_options = {"channel": channel} if channel else {}
+        browser = playwright.chromium.launch(**launch_options)
         page = browser.new_page(viewport={"width": 1440, "height": 1024})
         page.goto(URL, wait_until="networkidle")
         page.get_by_text(
