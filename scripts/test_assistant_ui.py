@@ -230,8 +230,8 @@ class AssistantUITests(unittest.TestCase):
         )
         self.assertIn("assistant-welcome-title", welcome_markup)
         self.assertIn("你想让我们在", welcome_markup)
-        self.assertIn("assistant-context-strip", welcome_markup)
-        self.assertIn("此计算机", welcome_markup)
+        self.assertNotIn("assistant-context-strip", welcome_markup)
+        self.assertNotIn("此计算机", welcome_markup)
         self.assertIn("运维手册", welcome_markup)
         image_uploader = next(
             item

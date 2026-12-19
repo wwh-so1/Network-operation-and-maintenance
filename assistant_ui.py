@@ -1155,16 +1155,6 @@ def render_assistant(
     _synchronize_dialog_model(config)
     dialog_model_options = _dialog_model_options(config)
     with st.container(key="assistant_composer"):
-        st.markdown(
-            """
-            <div class="assistant-context-strip" aria-label="当前诊断范围">
-                <span><span class="material-symbols-rounded" aria-hidden="true">laptop_mac</span>此计算机</span>
-                <span><span class="material-symbols-rounded" aria-hidden="true">folder</span>运维手册</span>
-                <span class="assistant-context-more" aria-hidden="true">···</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
         with st.container(key="assistant_composer_form"):
             with st.form("assistant_form", clear_on_submit=True, border=False):
                 question = st.text_area(
