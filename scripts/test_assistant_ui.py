@@ -186,6 +186,46 @@ class AssistantUITests(unittest.TestCase):
             "deepseek",
         )
 
+    def test_quick_model_setup_can_save_and_test_local_connection(self):
+        self.at.run()
+        self.at.text_input(key="quick_model_name").set_value(
+            "quick-local-model"
+        )
+        self.at.text_input(key="quick_model_api_url").set_value(
+            f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
+        )
+        self.at.text_input(key="quick_model_api_key").set_value(
+            "quick-local-key"
+        )
+        test = next(
+            button
+            for button in self.at.button
+            if button.label == "保存并测试"
+        )
+        test.click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        config = self.at.session_state["model_session_config"]
+        self.assertEqual(config.model, "quick-local-model")
+        self.assertEqual(config.api_key, "quick-local-key")
+        self.assertEqual(len(self.server.requests), 1)
+        request = self.server.requests[0]
+        self.assertEqual(request["body"]["model"], "quick-local-model")
+        self.assertEqual(
+            request["headers"]["Authorization"],
+            "Bearer quick-local-key",
+        )
+        self.assertEqual(
+            self.at.text_input(key="quick_model_api_key").value,
+            "",
+        )
+        success = "\n".join(
+            element.value for element in self.at.success
+        )
+        self.assertIn("连接测试成功", success)
+        self.assertIn("quick-local-model", success)
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.saved_env = {key: os.environ.get(key) for key in MODEL_ENV_KEYS}
