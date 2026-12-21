@@ -31,6 +31,10 @@ from vendor_knowledge import (  # noqa: E402
     validate_vendor_catalog,
     vendor_guidance,
 )
+from vendor_commands import (  # noqa: E402
+    collect_vendor_commands,
+    command_catalog_summary,
+)
 
 
 def vendor_panel_fixture() -> None:
@@ -62,6 +66,19 @@ class VendorCatalogTests(unittest.TestCase):
         self.assertEqual(
             catalog_summary(),
             {"vendor_count": 5, "scenario_count": 45},
+        )
+
+    def test_vendor_command_catalog_is_read_only_and_source_traceable(self) -> None:
+        entries = collect_vendor_commands()
+        summary = command_catalog_summary(entries)
+        self.assertEqual(summary["total"], 223)
+        self.assertEqual(summary["automatic_execution_count"], 0)
+        self.assertEqual(set(summary["by_risk"]), {"read_only"})
+        self.assertTrue(
+            all(item.source_url.startswith("https://") for item in entries)
+        )
+        self.assertTrue(
+            all(item.version_scope for item in entries)
         )
 
     def test_invalid_catalog_is_rejected(self) -> None:

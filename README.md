@@ -239,6 +239,7 @@ python scripts/evaluate_retrieval.py --dataset evaluation/diagnosis_benchmark.js
 - `evaluation/expert_queries_template.csv`、`scripts/import_expert_queries.py` 和 `scripts/evaluate_expert_queries.py` 用于专家独立标注、平均 Jaccard 一致性、多数票共识和按难度评测；
 - `evaluation/user_study_template.csv` 和 `scripts/analyze_user_study.py` 用于汇总完成率、正确率、危险命令率、完成时间、SUS 分数、配对胜负、精确 McNemar 检验、Wilcoxon 符号秩检验和配对秩二列效应量；
 - 证据一致性结果增加断言级最强证据匹配、0～1 得分和 strong、medium、weak、none 强度；`scripts/evaluate_grounding_calibration.py` 可扫描阈值并输出精确率、召回率和 F1。
+- `scripts/export_vendor_commands.py` 导出厂商命令风险、执行方式、版本范围和官方入口；`scripts/check_pilot_readiness.py` 检查专家标注与用户实验是否达到论文分析门槛。
 
 比较多个真实模型时，必须显式确认接口费用：
 

@@ -1,0 +1,2252 @@
+{
+  "summary": {
+    "total": 223,
+    "by_vendor": {
+      "华为": 46,
+      "H3C": 47,
+      "锐捷": 47,
+      "思科": 47,
+      "深信服": 36
+    },
+    "by_risk": {
+      "read_only": 223
+    },
+    "by_execution_mode": {
+      "cli_read_only": 187,
+      "console_review": 36
+    },
+    "automatic_execution_count": 0
+  },
+  "commands": [
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "address_security",
+      "command": "display mac-address",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "address_security",
+      "command": "display mac-address flapping record",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "address_security",
+      "command": "display arp all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "address_security",
+      "command": "display dhcp snooping configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "address_security",
+      "command": "display current-configuration interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "device",
+      "command": "display cpu-usage",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "device",
+      "command": "display memory-usage",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "device",
+      "command": "display alarm active",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "device",
+      "command": "display users",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "device",
+      "command": "display ntp status",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "device",
+      "command": "display logbuffer",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "device",
+      "command": "display current-configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "dhcp",
+      "command": "display ip pool name <地址池名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "dhcp",
+      "command": "display ip pool name <地址池名> used",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "dhcp",
+      "command": "display dhcp relay statistics",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "dhcp",
+      "command": "display dhcp snooping user-bind all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "dhcp",
+      "command": "display ip interface brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "link",
+      "command": "display interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "link",
+      "command": "display counters error interface",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "link",
+      "command": "display transceiver interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "link",
+      "command": "display transceiver diagnosis interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "routing",
+      "command": "display ip routing-table",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "routing",
+      "command": "display ip routing-table protocol static",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "routing",
+      "command": "display ospf peer brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "routing",
+      "command": "display ospf interface",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "routing",
+      "command": "display bgp peer",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "routing",
+      "command": "display current-configuration | include nat",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "security_gateway",
+      "command": "display current-configuration | include security-policy",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "security_gateway",
+      "command": "display firewall session table",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "security_gateway",
+      "command": "display ipsec sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "security_gateway",
+      "command": "display ike sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "security_gateway",
+      "command": "display current-configuration | include nat",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "spanning_tree",
+      "command": "display stp brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "spanning_tree",
+      "command": "display stp region-configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "spanning_tree",
+      "command": "display stp instance 0",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "spanning_tree",
+      "command": "display stp abnormal-port",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "switching",
+      "command": "display vlan",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "switching",
+      "command": "display port vlan",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "switching",
+      "command": "display interface brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "switching",
+      "command": "display eth-trunk",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "switching",
+      "command": "display current-configuration interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "wireless",
+      "command": "display ap all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "wireless",
+      "command": "display ap-run-info",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "wireless",
+      "command": "display station all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "wireless",
+      "command": "display vap all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "huawei",
+      "vendor_name": "华为",
+      "profile_key": "wireless",
+      "command": "display radius-server configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "VRP 命令行；不同版本的部分 display 参数可能不同",
+      "source_url": "https://support.huawei.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "address_security",
+      "command": "display mac-address",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "address_security",
+      "command": "display mac-address mac-move",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "address_security",
+      "command": "display arp",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "address_security",
+      "command": "display dhcp snooping binding",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "address_security",
+      "command": "display current-configuration interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "device",
+      "command": "display cpu-usage",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "device",
+      "command": "display memory",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "device",
+      "command": "display alarm",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "device",
+      "command": "display users",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "device",
+      "command": "display ntp-service status",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "device",
+      "command": "display logbuffer",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "device",
+      "command": "display current-configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "dhcp",
+      "command": "display dhcp server pool",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "dhcp",
+      "command": "display dhcp server ip-in-use",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "dhcp",
+      "command": "display dhcp relay statistics",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "dhcp",
+      "command": "display dhcp snooping binding",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "dhcp",
+      "command": "display ip interface brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "link",
+      "command": "display interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "link",
+      "command": "display counters inbound interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "link",
+      "command": "display counters outbound interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "link",
+      "command": "display transceiver interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "link",
+      "command": "display transceiver diagnosis interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "routing",
+      "command": "display ip routing-table",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "routing",
+      "command": "display ip routing-table protocol static",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "routing",
+      "command": "display ospf peer",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "routing",
+      "command": "display ospf interface",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "routing",
+      "command": "display bgp peer ipv4",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "routing",
+      "command": "display nat session",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "security_gateway",
+      "command": "display security-policy ip",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "security_gateway",
+      "command": "display session table",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "security_gateway",
+      "command": "display ike sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "security_gateway",
+      "command": "display ipsec sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "security_gateway",
+      "command": "display nat session",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "spanning_tree",
+      "command": "display stp brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "spanning_tree",
+      "command": "display stp region-configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "spanning_tree",
+      "command": "display stp instance 0",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "spanning_tree",
+      "command": "display stp abnormal-port",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "switching",
+      "command": "display vlan",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "switching",
+      "command": "display interface brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "switching",
+      "command": "display link-aggregation summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "switching",
+      "command": "display link-aggregation verbose",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "switching",
+      "command": "display current-configuration interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "wireless",
+      "command": "display wlan ap all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "wireless",
+      "command": "display wlan client",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "wireless",
+      "command": "display wlan service-template",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "wireless",
+      "command": "display wlan radius scheme",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "h3c",
+      "vendor_name": "H3C",
+      "profile_key": "wireless",
+      "command": "display wlan ap statistics",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Comware 命令行；Comware V5 与 V7 的个别命令层级不同",
+      "source_url": "https://www.h3c.com/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "address_security",
+      "command": "show mac-address-table",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "address_security",
+      "command": "show mac-address-table move",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "address_security",
+      "command": "show arp",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "address_security",
+      "command": "show ip dhcp snooping binding",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "address_security",
+      "command": "show running-config interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "device",
+      "command": "show cpu",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "device",
+      "command": "show memory",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "device",
+      "command": "show alarm",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "device",
+      "command": "show users",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "device",
+      "command": "show ntp status",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "device",
+      "command": "show logging",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "device",
+      "command": "show running-config",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "dhcp",
+      "command": "show ip dhcp pool",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "dhcp",
+      "command": "show ip dhcp binding",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "dhcp",
+      "command": "show ip dhcp relay",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "dhcp",
+      "command": "show ip dhcp snooping binding",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "dhcp",
+      "command": "show ip interface brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "link",
+      "command": "show interfaces status",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "link",
+      "command": "show interfaces <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "link",
+      "command": "show interfaces counters errors",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "link",
+      "command": "show interfaces transceiver",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "link",
+      "command": "show interfaces transceiver diagnosis",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "routing",
+      "command": "show ip route",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "routing",
+      "command": "show ip route static",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "routing",
+      "command": "show ip ospf neighbor",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "routing",
+      "command": "show ip ospf interface",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "routing",
+      "command": "show ip bgp summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "routing",
+      "command": "show ip nat translations",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "security_gateway",
+      "command": "show security policy",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "security_gateway",
+      "command": "show session",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "security_gateway",
+      "command": "show crypto isakmp sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "security_gateway",
+      "command": "show crypto ipsec sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "security_gateway",
+      "command": "show nat translations",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree mst configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "switching",
+      "command": "show vlan",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "switching",
+      "command": "show interfaces status",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "switching",
+      "command": "show interfaces switchport",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "switching",
+      "command": "show aggregatePort summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "switching",
+      "command": "show running-config interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "wireless",
+      "command": "show ap-config summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "wireless",
+      "command": "show wireless client",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "wireless",
+      "command": "show wlan ssid",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "wireless",
+      "command": "show wlan security",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "ruijie",
+      "vendor_name": "锐捷",
+      "profile_key": "wireless",
+      "command": "show radius statistics",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "RGOS 命令行；不同系列的具体参数和保存命令可能不同",
+      "source_url": "https://www.ruijie.com.cn/"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "address_security",
+      "command": "show mac address-table",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "address_security",
+      "command": "show mac address-table move update",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "address_security",
+      "command": "show ip arp",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "address_security",
+      "command": "show ip dhcp snooping binding",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "address_security",
+      "command": "show running-config interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "device",
+      "command": "show processes cpu sorted",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "device",
+      "command": "show processes memory sorted",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "device",
+      "command": "show environment all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "device",
+      "command": "show users",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "device",
+      "command": "show ntp status",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "device",
+      "command": "show logging",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "device",
+      "command": "show running-config",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "dhcp",
+      "command": "show ip dhcp pool",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "dhcp",
+      "command": "show ip dhcp binding",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "dhcp",
+      "command": "show ip dhcp snooping",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "dhcp",
+      "command": "show ip interface brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "dhcp",
+      "command": "show running-config | section helper-address",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "link",
+      "command": "show interfaces <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "link",
+      "command": "show interfaces counters errors",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "link",
+      "command": "show interfaces transceiver detail",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "link",
+      "command": "show interfaces transceiver",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "link",
+      "command": "show queueing interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "routing",
+      "command": "show ip route",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "routing",
+      "command": "show ip route static",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "routing",
+      "command": "show ip ospf neighbor",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "routing",
+      "command": "show ip ospf interface brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "routing",
+      "command": "show bgp summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "routing",
+      "command": "show ip nat translations",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "security_gateway",
+      "command": "show access-lists",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "security_gateway",
+      "command": "show crypto isakmp sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "security_gateway",
+      "command": "show crypto ipsec sa",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "security_gateway",
+      "command": "show ip nat translations",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "security_gateway",
+      "command": "show conn all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree mst configuration",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "spanning_tree",
+      "command": "show spanning-tree interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "switching",
+      "command": "show vlan brief",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "switching",
+      "command": "show interfaces status",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "switching",
+      "command": "show interfaces trunk",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "switching",
+      "command": "show etherchannel summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "switching",
+      "command": "show running-config interface <接口名>",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "wireless",
+      "command": "show ap summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "wireless",
+      "command": "show client summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "wireless",
+      "command": "show wlan summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "wireless",
+      "command": "show radius summary",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "cisco",
+      "vendor_name": "思科",
+      "profile_key": "wireless",
+      "command": "show ap join stats summary all",
+      "risk": "read_only",
+      "execution_mode": "cli_read_only",
+      "version_scope": "Cisco IOS/IOS-XE、NX-OS 与 ASA；命令因平台而不同",
+      "source_url": "https://www.cisco.com/c/en/us/support/index.html"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "address_security",
+      "command": "控制台核对 ARP 防护、防欺骗和终端绑定相关功能",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "address_security",
+      "command": "查看安全日志中的 ARP 异常、扫描和冒充网关记录",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "address_security",
+      "command": "核对用户/IP/MAC 认证绑定是否与实际终端一致",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "address_security",
+      "command": "检查 NAT 后仅看到网关地址时如何关联到真实用户",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "device",
+      "command": "控制台查看系统资源、版本、告警、磁盘和日志",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "device",
+      "command": "核对管理员账号、认证方式、管理来源限制和审计日志",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "device",
+      "command": "查看 HA 角色、心跳、配置同步和主备切换记录",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "device",
+      "command": "核对许可证、特征库、时间同步与升级记录",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "dhcp",
+      "command": "控制台核对内置 DHCP 服务、地址池、排除地址和租约",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "dhcp",
+      "command": "核对 DHCP 中继与服务器地址及回程路由",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "dhcp",
+      "command": "查看 DHCP 请求、响应和丢弃日志",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "dhcp",
+      "command": "确认用户接入认证不会阻断 DHCP 必需报文",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "link",
+      "command": "控制台核对接口速率、双工、链路状态和错误统计",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "link",
+      "command": "查看接口流量、丢包、连接数、CPU 和内存历史",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "link",
+      "command": "核对 AF/AC/AD 是否旁路或串联以及实际流量方向",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "link",
+      "command": "必要时在镜像端口抓包验证物理链路与重传",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "routing",
+      "command": "控制台查看路由表、接口地址和默认路由",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "routing",
+      "command": "核对目的网段、下一跳、出接口和回程路由",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "routing",
+      "command": "查看安全策略、NAT 规则及应用控制日志",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "routing",
+      "command": "核对 DNS 代理、转发和解析测试记录",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "security_gateway",
+      "command": "控制台按源/目的/用户/应用/时间查询策略命中",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "security_gateway",
+      "command": "使用会话查询或抓包核实实际入出接口与区域",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "security_gateway",
+      "command": "查看 NAT 规则、路由、安全策略及应用控制日志",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "security_gateway",
+      "command": "VPN 场景核对账号、隧道状态、虚拟地址、路由和资源授权",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "spanning_tree",
+      "command": "确认故障设备实际是交换机、防火墙还是无线控制器",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "spanning_tree",
+      "command": "AF/AC 作为旁路或网关时核对主备链路和部署模式",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "spanning_tree",
+      "command": "如涉及纯二层环路，先在接入交换机侧查 STP 与私接设备",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "spanning_tree",
+      "command": "核对安全设备日志中的 ARP、广播和丢包告警",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "switching",
+      "command": "控制台核对网络接口、区域、VLAN/网桥与链路状态",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "switching",
+      "command": "核对接口地址、网关、路由及接口所属安全区域",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "switching",
+      "command": "如设备不是交换型号，不套用交换机 VLAN/Trunk 命令",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "switching",
+      "command": "通过接口流量和会话日志确认业务实际入出接口",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "wireless",
+      "command": "AC 控制台核对 AP 在线、供电、版本和注册状态",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "wireless",
+      "command": "查看 AP 射频、信道、干扰和终端信号记录",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "wireless",
+      "command": "核对 SSID、VLAN、转发模式、认证和用户组策略",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    },
+    {
+      "vendor_id": "sangfor",
+      "vendor_name": "深信服",
+      "profile_key": "wireless",
+      "command": "查看 RADIUS/Portal 认证日志与地址池使用情况",
+      "risk": "read_only",
+      "execution_mode": "console_review",
+      "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
+      "source_url": "https://www.sangfor.com.cn/"
+    }
+  ]
+}

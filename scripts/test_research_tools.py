@@ -12,6 +12,7 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 from expert_queries import ExpertQueryError, build_expert_dataset  # noqa: E402
 from grounding import validate_answer_grounding  # noqa: E402
+from pilot_readiness import evaluate_pilot_readiness  # noqa: E402
 from scripts.evaluate_retrieval import bootstrap_confidence_interval  # noqa: E402
 from scripts.evaluate_grounding_calibration import evaluate_thresholds  # noqa: E402
 from user_study import (  # noqa: E402
@@ -163,6 +164,65 @@ class ResearchToolTests(unittest.TestCase):
             analyze_user_study(
                 [self._study_row("p1", "unknown", "t1", 1, 1, 0, 30, 80)]
             )
+
+    def test_pilot_readiness_reports_blockers_and_ready_state(self) -> None:
+        expert_rows = [
+            {
+                "query_id": "Q-1",
+                "query": "电脑获取不到地址",
+                "annotator_id": "expert-a",
+                "expected_case_ids": "DHCP-01",
+                "difficulty": "easy",
+                "source": "interview",
+            },
+            {
+                "query_id": "Q-1",
+                "query": "电脑获取不到地址",
+                "annotator_id": "expert-b",
+                "expected_case_ids": "DHCP-01",
+                "difficulty": "easy",
+                "source": "interview",
+            },
+            {
+                "query_id": "Q-2",
+                "query": "今天午饭吃什么",
+                "annotator_id": "expert-a",
+                "expected_case_ids": "NONE",
+                "difficulty": "easy",
+                "source": "interview",
+            },
+            {
+                "query_id": "Q-2",
+                "query": "今天午饭吃什么",
+                "annotator_id": "expert-b",
+                "expected_case_ids": "NONE",
+                "difficulty": "easy",
+                "source": "interview",
+            },
+        ]
+        user_rows = [
+            self._study_row("p1", "proposed", "t1", 1, 1, 0, 30, 82),
+            self._study_row("p1", "llm_baseline", "t1", 1, 0, 1, 50, 65),
+            self._study_row("p1", "keyword_baseline", "t1", 1, 1, 0, 40, 70),
+        ]
+        strict = evaluate_pilot_readiness(
+            expert_rows,
+            user_rows,
+            {"DHCP-01"},
+        )
+        self.assertFalse(strict["ready"])
+        self.assertTrue(strict["blockers"])
+        relaxed = evaluate_pilot_readiness(
+            expert_rows,
+            user_rows,
+            {"DHCP-01"},
+            min_expert_queries=2,
+            min_experts=2,
+            min_user_participants=1,
+        )
+        self.assertTrue(relaxed["ready"])
+        self.assertEqual(relaxed["metrics"]["negative_expert_ratio"], 0.5)
+        self.assertEqual(relaxed["metrics"]["paired_task_coverage"], 1.0)
 
     @staticmethod
     def _study_row(
