@@ -279,6 +279,7 @@ class ModelConfigTests(unittest.TestCase):
         config = load_model_config({"LLM_MODEL": "demo"}, {})
         self.assertFalse(config.is_ready)
         self.assertEqual(config.missing_fields, ["LLM_API_URL"])
+        self.assertEqual(config.missing_field_labels, ["模型接口地址"])
         with self.assertRaises(ModelConfigurationError):
             load_model_config({"LLM_API_URL": "file:///tmp/model", "LLM_MODEL": "demo"}, {})
         with self.assertRaises(ModelConfigurationError) as caught:

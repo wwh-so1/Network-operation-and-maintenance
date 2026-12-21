@@ -337,11 +337,16 @@ class AssistantUITests(unittest.TestCase):
         self.assertTrue(image_uploader.disabled)
         notices = "\n".join(
             element.value
-            for element in [*self.at.info, *self.at.warning]
+            for element in [
+                *self.at.info,
+                *self.at.warning,
+                *self.at.caption,
+            ]
         )
-        self.assertIn("LLM_API_URL", notices)
-        self.assertIn("LLM_MODEL", notices)
-        self.assertIn("本地知识库诊断仍可使用", notices)
+        self.assertIn("模型接口地址", notices)
+        self.assertIn("模型名称", notices)
+        self.assertIn("当前使用本地知识库诊断", notices)
+        self.assertNotIn("LLM_API_URL", notices)
 
     def test_question_retrieves_case_and_renders_model_reply(self) -> None:
         self.at.run()

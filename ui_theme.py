@@ -3,12 +3,68 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import streamlit as st
 
 PROJECT_DIR = Path(__file__).resolve().parent
 STYLE_PATH = PROJECT_DIR / "assets" / "console.css"
+_ANCHOR_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+
+
+def _anchor_id(value: str) -> str:
+    anchor = str(value or "").strip().lower()
+    if not _ANCHOR_PATTERN.fullmatch(anchor):
+        raise ValueError("滚动定位标识格式无效")
+    return anchor
+
+
+def queue_scroll_to_anchor(anchor: str) -> None:
+    """在下一次页面重绘后滚动到指定业务锚点。"""
+    st.session_state["pending_scroll_anchor"] = _anchor_id(anchor)
+
+
+def render_scroll_anchor(anchor: str) -> None:
+    """输出无视觉占位的滚动锚点。"""
+    clean = _anchor_id(anchor)
+    st.markdown(
+        f'<span id="{clean}" class="ux-scroll-anchor" aria-hidden="true"></span>',
+        unsafe_allow_html=True,
+    )
+
+
+def apply_pending_scroll(anchor: str) -> None:
+    """目标内容已渲染时执行一次定位，避免结果写入后停留在长回答末尾。"""
+    clean = _anchor_id(anchor)
+    if st.session_state.get("pending_scroll_anchor") != clean:
+        return
+    st.session_state.pop("pending_scroll_anchor", None)
+    st.iframe(
+        f"""
+        <script>
+        (() => {{
+            const anchorId = {json.dumps(clean)};
+            const parentWindow = window.parent;
+            const target = parentWindow.document.getElementById(anchorId);
+            if (!target) return;
+            const reduceMotion = parentWindow.matchMedia(
+                "(prefers-reduced-motion: reduce)"
+            ).matches;
+            parentWindow.setTimeout(() => {{
+                target.scrollIntoView({{
+                    behavior: reduceMotion ? "auto" : "smooth",
+                    block: "start"
+                }});
+            }}, 120);
+        }})();
+        </script>
+        """,
+        height=1,
+        tab_index=-1,
+        alt="页面结果定位",
+    )
 
 
 def apply_console_theme() -> None:

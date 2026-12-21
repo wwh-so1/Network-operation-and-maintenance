@@ -60,6 +60,11 @@ from quick_model_ui import (
 )
 from session_state import clear_assistant_conversation
 from state_helpers import finish_model_call_safely
+from ui_theme import (
+    apply_pending_scroll,
+    queue_scroll_to_anchor,
+    render_scroll_anchor,
+)
 from usage_store import UsageReservation, UsageStore, UsageStoreError
 from vendor_ui import render_vendor_guidance
 
@@ -93,7 +98,7 @@ def render_model_status(config: ModelConfig, config_error: str) -> None:
         if config.vision_model:
             st.caption(f"图像识别模型：{config.vision_model}")
     else:
-        missing = "、".join(config.missing_fields)
+        missing = "、".join(config.missing_field_labels)
         st.info(f"尚未配置：{missing}。请在下方“模型接口设置”中填写。")
 
 
@@ -228,7 +233,7 @@ def render_model_settings(
         test_blocked = True
         st.error(str(exc))
 
-    expanded = not current.is_ready or has_server_error
+    expanded = has_server_error
     with st.expander("模型接口设置", expanded=expanded):
         st.caption(
             "配置仅保存在当前服务端会话，不写入文件。密钥不会回显；留空表示保留当前密钥。"
@@ -606,7 +611,7 @@ def render_assistant(
         st.session_state["assistant_pending_images"] = []
         st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
         st.session_state["assistant_error"] = ""
-        messages = []
+        st.rerun()
     if (
         not messages
         and not st.session_state["assistant_pending"]
@@ -623,6 +628,9 @@ def render_assistant(
             unsafe_allow_html=True,
         )
     for message_index, message in enumerate(messages):
+        message_id = str(message.get("message_id", "")).strip()
+        if message_id:
+            render_scroll_anchor(f"assistant-message-{message_id}")
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
             _render_image_previews(message.get("attachments", []))
@@ -969,9 +977,9 @@ def render_assistant(
     if config_error:
         st.error(f"模型配置无效：{config_error}。当前仍可使用本地故障诊断。")
     elif not config.is_ready:
-        missing = "、".join(config.missing_fields)
-        st.info(
-            f"尚未配置 {missing}；本地知识库诊断仍可使用，配置后会自动增加大模型研判。"
+        missing = "、".join(config.missing_field_labels)
+        st.caption(
+            f"当前使用本地知识库诊断；配置{missing}后会自动增加大模型研判。"
         )
     if config.is_ready and config.max_requests_per_hour > 0:
         remaining = max(0, snapshot["remaining"])
@@ -1046,6 +1054,11 @@ def render_assistant(
     if pending_mode not in ASSISTANT_MODE_LABELS:
         pending_mode = DEFAULT_ASSISTANT_MODE
     if not pending and not pending_images:
+        scroll_target = str(
+            st.session_state.get("pending_scroll_anchor", "")
+        )
+        if scroll_target:
+            apply_pending_scroll(scroll_target)
         return
 
     with st.chat_message("user"):
@@ -1096,11 +1109,13 @@ def render_assistant(
             local_only: bool = False,
             answer_mode: str | None = None,
         ) -> None:
+            user_message_id = uuid.uuid4().hex
             new_messages = [
                 *st.session_state["assistant_messages"],
                 {
                     "role": "user",
                     "content": pending,
+                    "message_id": user_message_id,
                     "attachments": [
                         image.history_record()
                         for image in pending_images
@@ -1131,6 +1146,9 @@ def render_assistant(
             st.session_state["assistant_pending_images"] = []
             st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
             st.session_state["assistant_error"] = ""
+            queue_scroll_to_anchor(
+                f"assistant-message-{user_message_id}"
+            )
             st.rerun()
 
         if not model_available:

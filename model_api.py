@@ -127,6 +127,18 @@ class ModelConfig:
         return missing
 
     @property
+    def missing_field_labels(self) -> list[str]:
+        """返回面向控制台用户的必填项名称，不暴露环境变量语法。"""
+        labels = {
+            "LLM_API_URL": "模型接口地址",
+            "LLM_MODEL": "模型名称",
+        }
+        return [
+            labels.get(field, field)
+            for field in self.missing_fields
+        ]
+
+    @property
     def is_ready(self) -> bool:
         return not self.missing_fields
 

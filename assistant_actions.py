@@ -13,6 +13,7 @@ from model_api import (
     DEFAULT_ASSISTANT_MODE,
     diagnosis_confidence,
 )
+from ui_theme import queue_scroll_to_anchor
 from usage_store import UsageStore, UsageStoreError
 from vendor_knowledge import format_local_guidance
 
@@ -68,6 +69,7 @@ def _open_full_diagnosis(query: str) -> None:
     st.session_state["run_requested"] = True
     st.session_state["console_sync_done"] = True
     st.session_state["active_view"] = "故障诊断"
+    queue_scroll_to_anchor("diagnosis-results")
 
 
 def _match_records(hits) -> list[dict[str, object]]:

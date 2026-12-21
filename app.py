@@ -62,7 +62,12 @@ from quality_ui import (
 )
 from troubleshooting_wizard import render_wizard
 from session_state import clear_knowledge_dependent_state
-from ui_theme import apply_console_theme
+from ui_theme import (
+    apply_console_theme,
+    apply_pending_scroll,
+    queue_scroll_to_anchor,
+    render_scroll_anchor,
+)
 from usage_store import UsageStore, UsageStoreError
 from vendor_knowledge import catalog_summary
 from vendor_ui import render_vendor_guidance
@@ -96,7 +101,7 @@ FREQUENCY_COLORS = {"高": "#18181b", "中": "#8b5cf6", "低": "#a1a1aa"}
 st.set_page_config(
     page_title="智能网络故障诊断系统",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 apply_console_theme()
@@ -389,32 +394,6 @@ def render_console(
             )
             st.caption(frequency_caption)
 
-def render_hero(
-    kb: KnowledgeBase,
-    model_config: ModelConfig,
-    model_config_error: str,
-) -> None:
-    """渲染控制台顶部品牌区与知识库摘要。"""
-    model_ready = model_config.is_ready and not model_config_error
-    model_label = "模型助手已就绪" if model_ready else "模型助手待配置"
-    model_class = "ready" if model_ready else "waiting"
-    st.markdown(
-        f"""
-        <section class="workspace-hero">
-            <div class="hero-eyebrow">Network Operations Workspace</div>
-            <h1>智能网络故障诊断系统</h1>
-            <p>从一句话描述故障现象开始，让知识检索、案例研判、排障路径与安全处置保持在同一工作区。</p>
-            <div class="hero-badges">
-                <span><strong>{kb.case_count}</strong> 条结构化案例</span>
-                <span><strong>{kb.category_count}</strong> 个故障分类</span>
-                <span class="{model_class}">{model_label}</span>
-            </div>
-        </section>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
 def main() -> None:
     init_state()
     console_principal = require_console_access(SECRETS_PATH)
@@ -697,9 +676,7 @@ def main() -> None:
         label_visibility="collapsed",
         width="stretch",
     )
-    # 控制台以截图式的居中诊断入口为主，不再用品牌大标题挤占首屏。
-    if active_view != "运维控制台":
-        render_hero(kb, model_config, model_config_error)
+    # 控制台以居中诊断入口为主；任务页直接展示操作区，避免重复宣传头图。
 
     # ---------- 运维控制台 ----------
     def render_console_page() -> None:
@@ -770,32 +747,38 @@ def main() -> None:
             except DeviceEvidenceError as exc:
                 st.error(f"现场证据无法使用：{exc}")
 
-        st.markdown("示例：")
-        example_cols = st.columns(3)
-        for index, example in enumerate(QUICK_EXAMPLES):
-            example_cols[index % 3].button(
-                example,
-                key=f"example_{index}",
-                on_click=use_example,
-                args=(example,),
-                width="stretch",
-            )
+        with st.expander("不确定怎么描述？查看示例问题", expanded=False):
+            example_cols = st.columns(3)
+            for index, example in enumerate(QUICK_EXAMPLES):
+                example_cols[index % 3].button(
+                    example,
+                    key=f"example_{index}",
+                    on_click=use_example,
+                    args=(example,),
+                    width="stretch",
+                )
 
-        col_a, col_b, col_c = st.columns([1.2, 1, 1])
-        top_k = col_a.slider("返回案例数量", min_value=1, max_value=10, value=5)
-        min_score = col_b.slider(
-            "综合相似度阈值",
-            min_value=0.05,
-            max_value=0.50,
-            value=float(DEFAULT_MIN_SCORE),
-            step=0.01,
-            help="低于阈值的候选不展示；结果不理想时可适当降低。",
-        )
-        use_fuzzy = col_c.checkbox(
-            "启用模糊匹配",
-            value=True,
-            help="关闭后仅使用 TF-IDF 与关键词加权，适合标准术语查询。",
-        )
+        with st.expander("检索设置（可选）", expanded=False):
+            col_a, col_b, col_c = st.columns([1.2, 1, 1])
+            top_k = col_a.slider(
+                "返回案例数量",
+                min_value=1,
+                max_value=10,
+                value=5,
+            )
+            min_score = col_b.slider(
+                "综合相似度阈值",
+                min_value=0.05,
+                max_value=0.50,
+                value=float(DEFAULT_MIN_SCORE),
+                step=0.01,
+                help="低于阈值的候选不展示；结果不理想时可适当降低。",
+            )
+            use_fuzzy = col_c.checkbox(
+                "启用模糊匹配",
+                value=True,
+                help="关闭后仅使用 TF-IDF 与关键词加权，适合标准术语查询。",
+            )
 
         run_now = st.button("开始诊断", type="primary")
         if st.session_state.pop("run_requested", False):
@@ -816,6 +799,10 @@ def main() -> None:
                     )
                 st.session_state["diagnosis_results"] = hits
                 st.session_state["diagnosis_query"] = query
+                if hits:
+                    queue_scroll_to_anchor("diagnosis-results")
+                else:
+                    st.session_state.pop("pending_scroll_anchor", None)
 
         results = st.session_state.get("diagnosis_results")
         if results is None:
@@ -824,11 +811,13 @@ def main() -> None:
                 "初次使用可点击上方示例快速体验。"
             )
         elif not results:
+            st.session_state.pop("pending_scroll_anchor", None)
             st.warning(
                 "未匹配到相似案例。可尝试补充设备类型、报错信息或影响范围，"
                 "或适当降低综合相似度阈值。"
             )
         else:
+            render_scroll_anchor("diagnosis-results")
             st.success(
                 f"针对“{st.session_state['diagnosis_query']}”匹配到 {len(results)} 个案例，"
                 "按综合相似度从高到低排列。"
@@ -837,16 +826,8 @@ def main() -> None:
                 "综合相似度用于排序参考：得分越高代表文本与案例越接近，"
                 "仍需结合现场信息验证根因。"
             )
-            render_vendor_guidance(
-                str(st.session_state["diagnosis_query"]),
-                results[0].case["category"],
-                key_prefix="full_diagnosis",
-            )
-            render_case_verification(
-                str(results[0].case["id"]),
-                console_principal,
-                key_prefix="full_diagnosis",
-            )
+            for rank, hit in enumerate(results, start=1):
+                render_hit(hit, kb, rank)
             render_diagnosis_ai(
                 model_config,
                 model_config_error,
@@ -855,9 +836,18 @@ def main() -> None:
                 results,
                 evidence_context,
             )
-            for rank, hit in enumerate(results, start=1):
-                render_hit(hit, kb, rank)
+            render_case_verification(
+                str(results[0].case["id"]),
+                console_principal,
+                key_prefix="full_diagnosis",
+            )
+            render_vendor_guidance(
+                str(st.session_state["diagnosis_query"]),
+                results[0].case["category"],
+                key_prefix="full_diagnosis",
+            )
             render_wizard(kb, results[0], str(st.session_state["diagnosis_query"]))
+            apply_pending_scroll("diagnosis-results")
 
     # ---------- 知识库浏览 ----------
     def render_browse_page() -> None:

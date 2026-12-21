@@ -130,6 +130,29 @@ def _assert_accessible_controls(page) -> None:
     )
     assert focused is not None, "键盘 Tab 未聚焦到可交互元素"
     assert focused["width"] > 0 and focused["height"] > 0, "键盘焦点元素不可见"
+    for selector, expected in (
+        (".st-key-assistant_submit button p", "发送"),
+        (
+            ".st-key-assistant_image_upload_action button p",
+            "添加故障截图",
+        ),
+    ):
+        label = page.locator(selector).first
+        assert label.inner_text().strip() == expected
+        style = label.evaluate(
+            """element => {
+                const style = getComputedStyle(element);
+                return {
+                    display: style.display,
+                    width: style.width,
+                    height: style.height,
+                    overflow: style.overflow,
+                };
+            }"""
+        )
+        assert style["display"] != "none"
+        assert style["width"] == "1px" and style["height"] == "1px"
+        assert style["overflow"] == "hidden"
 
 
 def main() -> int:
@@ -175,8 +198,26 @@ def main() -> int:
         page.locator("main").evaluate("element => element.scrollTop = element.scrollHeight")
         page.locator("a.back-to-top").click()
         page.wait_for_function("document.querySelector('main').scrollTop === 0")
+        page.get_by_label("描述故障现象或继续追问").fill(
+            "能上内网不能上网，NAT可能有问题"
+        )
+        page.locator(".st-key-assistant_submit button").click()
+        answer = page.get_by_text(
+            "当前未调用大模型",
+            exact=False,
+        ).first
+        answer.wait_for()
+        page.wait_for_timeout(700)
+        answer_box = answer.bounding_box()
+        assert answer_box is not None
+        assert 0 <= answer_box["y"] < 500, (
+            f"提交后应定位到新回答开头，实际位置 {answer_box['y']}"
+        )
         page.get_by_text("故障诊断", exact=True).click()
         page.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
+        assert page.locator(".workspace-hero").count() == 0, (
+            "任务页不应重复展示宣传头图"
+        )
         page.get_by_text("使用说明", exact=True).click()
         page.get_by_text("案例编辑与停用", exact=True).wait_for()
         page.get_by_role("heading", name="API 调用方与限流").wait_for()
@@ -205,6 +246,17 @@ def main() -> int:
         _assert_tool_row_alignment(mobile, compact=True)
         mobile.get_by_text("故障诊断", exact=True).click()
         mobile.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
+        start_box = mobile.get_by_role(
+            "button",
+            name="开始诊断",
+        ).bounding_box()
+        assert start_box is not None and start_box["y"] < 844, (
+            "手机端首要操作“开始诊断”应位于首屏"
+        )
+        mobile.get_by_text(
+            "不确定怎么描述？查看示例问题",
+            exact=True,
+        ).click()
         example_labels = (
             "电脑获取不到 IP，显示 169.254 开头的地址",
             "整个部门 VLAN 都上不了网，网关 ping 不通",

@@ -251,6 +251,18 @@ def render_diagnosis_ai(
 ) -> None:
     """在故障诊断结果中渲染大模型综合研判入口和结果。"""
     hit_list = list(hits)
+    if not hit_list:
+        return
+    if config_error:
+        st.warning(f"模型配置无效，综合研判暂不可用：{config_error}")
+        return
+    if not config.is_ready:
+        missing = "、".join(config.missing_field_labels)
+        st.caption(
+            f"大模型综合研判未启用；配置{missing}后可生成结构化综合判断，"
+            "不影响以上本地诊断与排障向导。"
+        )
+        return
     with st.container(border=True, key="diagnosis_ai_panel"):
         st.markdown("### 大模型综合研判")
         st.caption(
@@ -259,19 +271,6 @@ def render_diagnosis_ai(
         )
         if evidence_context:
             st.caption("已接入脱敏后的只读现场证据；其中的命令不会自动执行。")
-        if not hit_list:
-            st.info("当前没有候选案例，暂不生成综合研判。")
-            return
-        if config_error:
-            st.warning(f"模型配置无效，综合研判暂不可用：{config_error}")
-            return
-        if not config.is_ready:
-            missing = "、".join(config.missing_fields)
-            st.info(
-                f"配置 {missing} 后，可在此生成结构化综合研判；"
-                "未配置时本地诊断和规则向导不受影响。"
-            )
-            return
 
         signature = diagnosis_ai_signature(
             query,
