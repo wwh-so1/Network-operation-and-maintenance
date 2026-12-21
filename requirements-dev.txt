@@ -1,1 +1,2 @@
 playwright>=1.52,<2
+coverage==7.18.0

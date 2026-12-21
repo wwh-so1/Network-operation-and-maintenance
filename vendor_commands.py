@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from typing import Any, Mapping
 
 from vendor_knowledge import list_vendors
@@ -23,6 +23,7 @@ MUTATING_PATTERN = re.compile(
     r"write\s+memory|clear|set|edit|configure)\b",
     re.IGNORECASE,
 )
+CJK_PATTERN = re.compile(r"[\u3400-\u9fff]")
 
 
 @dataclass(frozen=True)
@@ -41,15 +42,17 @@ class VendorCommandMetadata:
 
 
 def classify_command(command: str) -> tuple[str, str]:
-    """返回风险等级和执行方式，不把未知内容误标为可自动执行。"""
+    """返回风险等级和执行方式，不把自然语言或未知文本误标为命令。"""
     clean = str(command or "").strip()
     lowered = clean.casefold()
     if MUTATING_PATTERN.search(clean):
         return "change", "manual_change"
     if lowered.startswith(READ_ONLY_PREFIXES):
         return "read_only", "cli_read_only"
+    if CJK_PATTERN.search(clean):
+        return "not_applicable", "guidance_only"
     if clean:
-        return "read_only", "console_review"
+        return "unknown", "unknown"
     return "unknown", "unsupported"
 
 

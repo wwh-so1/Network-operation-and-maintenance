@@ -13,6 +13,12 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
+from model_network_policy import (
+    normalize_allowed_cidrs,
+    normalize_allowed_hosts,
+    validate_model_egress,
+)
+
 
 class EmbeddingError(RuntimeError):
     pass
@@ -32,6 +38,9 @@ class EmbeddingConfig:
     api_key: str = field(default="", repr=False)
     weight: float = 0.3
     timeout_seconds: float = 30.0
+    allowed_hosts: tuple[str, ...] = ()
+    allowed_cidrs: tuple[str, ...] = ()
+    block_private_addresses: bool = False
 
     @property
     def is_ready(self) -> bool:
@@ -43,6 +52,24 @@ def load_embedding_config(environ: Mapping[str, str] | None = None) -> Embedding
     url = str(env.get("LLM_EMBEDDING_URL", "")).strip()
     model = str(env.get("LLM_EMBEDDING_MODEL", "")).strip()
     key = str(env.get("LLM_EMBEDDING_API_KEY", "") or env.get("LLM_API_KEY", "")).strip()
+    try:
+        allowed_hosts = normalize_allowed_hosts(
+            env.get("LLM_ALLOWED_HOSTS", "")
+        )
+        allowed_cidrs = normalize_allowed_cidrs(
+            env.get("LLM_ALLOWED_CIDRS", "")
+        )
+    except ValueError as exc:
+        raise ValueError(f"模型出口策略配置无效：{exc}") from None
+    block_private_raw = str(
+        env.get("LLM_BLOCK_PRIVATE_ADDRESSES", "")
+    ).strip().lower()
+    if block_private_raw in {"", "0", "false", "no", "off"}:
+        block_private = False
+    elif block_private_raw in {"1", "true", "yes", "on"}:
+        block_private = True
+    else:
+        raise ValueError("LLM_BLOCK_PRIVATE_ADDRESSES 必须是布尔值")
     try:
         weight = float(env.get("LLM_EMBEDDING_WEIGHT", "0.3"))
         timeout = float(env.get("LLM_EMBEDDING_TIMEOUT_SECONDS", "30"))
@@ -70,7 +97,16 @@ def load_embedding_config(environ: Mapping[str, str] | None = None) -> Embedding
         ).strip().lower() in {"1", "true", "yes", "on"}
         if parsed.scheme == "http" and not loopback and not allow_insecure:
             raise ValueError("远程 Embeddings 地址必须使用 HTTPS")
-    return EmbeddingConfig(url, model, key, weight, timeout)
+    return EmbeddingConfig(
+        url,
+        model,
+        key,
+        weight,
+        timeout,
+        allowed_hosts,
+        allowed_cidrs,
+        block_private,
+    )
 
 
 class EmbeddingClient:
@@ -83,6 +119,15 @@ class EmbeddingClient:
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         if not texts:
             return []
+        try:
+            validate_model_egress(
+                self.config.api_url,
+                allowed_hosts=self.config.allowed_hosts,
+                allowed_cidrs=self.config.allowed_cidrs,
+                block_private_addresses=self.config.block_private_addresses,
+            )
+        except ValueError as exc:
+            raise EmbeddingError(str(exc)) from None
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"

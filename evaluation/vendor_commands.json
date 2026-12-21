@@ -9,11 +9,12 @@
       "深信服": 36
     },
     "by_risk": {
-      "read_only": 223
+      "read_only": 187,
+      "not_applicable": 36
     },
     "by_execution_mode": {
       "cli_read_only": 187,
-      "console_review": 36
+      "guidance_only": 36
     },
     "automatic_execution_count": 0
   },
@@ -1893,8 +1894,8 @@
       "vendor_name": "深信服",
       "profile_key": "address_security",
       "command": "控制台核对 ARP 防护、防欺骗和终端绑定相关功能",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1903,8 +1904,8 @@
       "vendor_name": "深信服",
       "profile_key": "address_security",
       "command": "查看安全日志中的 ARP 异常、扫描和冒充网关记录",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1913,8 +1914,8 @@
       "vendor_name": "深信服",
       "profile_key": "address_security",
       "command": "核对用户/IP/MAC 认证绑定是否与实际终端一致",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1923,8 +1924,8 @@
       "vendor_name": "深信服",
       "profile_key": "address_security",
       "command": "检查 NAT 后仅看到网关地址时如何关联到真实用户",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1933,8 +1934,8 @@
       "vendor_name": "深信服",
       "profile_key": "device",
       "command": "控制台查看系统资源、版本、告警、磁盘和日志",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1943,8 +1944,8 @@
       "vendor_name": "深信服",
       "profile_key": "device",
       "command": "核对管理员账号、认证方式、管理来源限制和审计日志",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1953,8 +1954,8 @@
       "vendor_name": "深信服",
       "profile_key": "device",
       "command": "查看 HA 角色、心跳、配置同步和主备切换记录",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1963,8 +1964,8 @@
       "vendor_name": "深信服",
       "profile_key": "device",
       "command": "核对许可证、特征库、时间同步与升级记录",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1973,8 +1974,8 @@
       "vendor_name": "深信服",
       "profile_key": "dhcp",
       "command": "控制台核对内置 DHCP 服务、地址池、排除地址和租约",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1983,8 +1984,8 @@
       "vendor_name": "深信服",
       "profile_key": "dhcp",
       "command": "核对 DHCP 中继与服务器地址及回程路由",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -1993,8 +1994,8 @@
       "vendor_name": "深信服",
       "profile_key": "dhcp",
       "command": "查看 DHCP 请求、响应和丢弃日志",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2003,8 +2004,8 @@
       "vendor_name": "深信服",
       "profile_key": "dhcp",
       "command": "确认用户接入认证不会阻断 DHCP 必需报文",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2013,8 +2014,8 @@
       "vendor_name": "深信服",
       "profile_key": "link",
       "command": "控制台核对接口速率、双工、链路状态和错误统计",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2023,8 +2024,8 @@
       "vendor_name": "深信服",
       "profile_key": "link",
       "command": "查看接口流量、丢包、连接数、CPU 和内存历史",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2033,8 +2034,8 @@
       "vendor_name": "深信服",
       "profile_key": "link",
       "command": "核对 AF/AC/AD 是否旁路或串联以及实际流量方向",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2043,8 +2044,8 @@
       "vendor_name": "深信服",
       "profile_key": "link",
       "command": "必要时在镜像端口抓包验证物理链路与重传",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2053,8 +2054,8 @@
       "vendor_name": "深信服",
       "profile_key": "routing",
       "command": "控制台查看路由表、接口地址和默认路由",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2063,8 +2064,8 @@
       "vendor_name": "深信服",
       "profile_key": "routing",
       "command": "核对目的网段、下一跳、出接口和回程路由",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2073,8 +2074,8 @@
       "vendor_name": "深信服",
       "profile_key": "routing",
       "command": "查看安全策略、NAT 规则及应用控制日志",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2083,8 +2084,8 @@
       "vendor_name": "深信服",
       "profile_key": "routing",
       "command": "核对 DNS 代理、转发和解析测试记录",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2093,8 +2094,8 @@
       "vendor_name": "深信服",
       "profile_key": "security_gateway",
       "command": "控制台按源/目的/用户/应用/时间查询策略命中",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2103,8 +2104,8 @@
       "vendor_name": "深信服",
       "profile_key": "security_gateway",
       "command": "使用会话查询或抓包核实实际入出接口与区域",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2113,8 +2114,8 @@
       "vendor_name": "深信服",
       "profile_key": "security_gateway",
       "command": "查看 NAT 规则、路由、安全策略及应用控制日志",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2123,8 +2124,8 @@
       "vendor_name": "深信服",
       "profile_key": "security_gateway",
       "command": "VPN 场景核对账号、隧道状态、虚拟地址、路由和资源授权",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2133,8 +2134,8 @@
       "vendor_name": "深信服",
       "profile_key": "spanning_tree",
       "command": "确认故障设备实际是交换机、防火墙还是无线控制器",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2143,8 +2144,8 @@
       "vendor_name": "深信服",
       "profile_key": "spanning_tree",
       "command": "AF/AC 作为旁路或网关时核对主备链路和部署模式",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2153,8 +2154,8 @@
       "vendor_name": "深信服",
       "profile_key": "spanning_tree",
       "command": "如涉及纯二层环路，先在接入交换机侧查 STP 与私接设备",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2163,8 +2164,8 @@
       "vendor_name": "深信服",
       "profile_key": "spanning_tree",
       "command": "核对安全设备日志中的 ARP、广播和丢包告警",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2173,8 +2174,8 @@
       "vendor_name": "深信服",
       "profile_key": "switching",
       "command": "控制台核对网络接口、区域、VLAN/网桥与链路状态",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2183,8 +2184,8 @@
       "vendor_name": "深信服",
       "profile_key": "switching",
       "command": "核对接口地址、网关、路由及接口所属安全区域",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2193,8 +2194,8 @@
       "vendor_name": "深信服",
       "profile_key": "switching",
       "command": "如设备不是交换型号，不套用交换机 VLAN/Trunk 命令",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2203,8 +2204,8 @@
       "vendor_name": "深信服",
       "profile_key": "switching",
       "command": "通过接口流量和会话日志确认业务实际入出接口",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2213,8 +2214,8 @@
       "vendor_name": "深信服",
       "profile_key": "wireless",
       "command": "AC 控制台核对 AP 在线、供电、版本和注册状态",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2223,8 +2224,8 @@
       "vendor_name": "深信服",
       "profile_key": "wireless",
       "command": "查看 AP 射频、信道、干扰和终端信号记录",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2233,8 +2234,8 @@
       "vendor_name": "深信服",
       "profile_key": "wireless",
       "command": "核对 SSID、VLAN、转发模式、认证和用户组策略",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     },
@@ -2243,8 +2244,8 @@
       "vendor_name": "深信服",
       "profile_key": "wireless",
       "command": "查看 RADIUS/Portal 认证日志与地址池使用情况",
-      "risk": "read_only",
-      "execution_mode": "console_review",
+      "risk": "not_applicable",
+      "execution_mode": "guidance_only",
       "version_scope": "以产品网页控制台为主；AF、AC、AD、aTrust 的界面路径和版本相关 CLI 并不统一",
       "source_url": "https://www.sangfor.com.cn/"
     }

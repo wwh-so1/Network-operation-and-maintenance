@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
+from typing import Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 TEST_SCRIPTS = [
@@ -33,11 +35,42 @@ TEST_SCRIPTS = [
 ]
 
 
-def main() -> int:
+def test_command(script: str, *, coverage: bool = False) -> list[str]:
+    """返回单脚本测试命令；可选通过 coverage 汇总跨进程导入覆盖率。"""
+    script_path = str(SCRIPT_DIR / script)
+    if coverage:
+        return [
+            sys.executable,
+            "-m",
+            "coverage",
+            "run",
+            "--parallel-mode",
+            script_path,
+        ]
+    return [sys.executable, script_path]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--coverage",
+        action="store_true",
+        help="使用 coverage.py 运行每个测试脚本，生成并行覆盖率数据",
+    )
+    args = parser.parse_args(argv)
+    if args.coverage:
+        try:
+            __import__("coverage")
+        except ImportError:
+            print(
+                "缺少 coverage，请先安装 requirements-dev.txt。",
+                file=sys.stderr,
+            )
+            return 2
     for script in TEST_SCRIPTS:
         print(f"\n===== {script} =====", flush=True)
         result = subprocess.run(
-            [sys.executable, str(SCRIPT_DIR / script)],
+            test_command(script, coverage=args.coverage),
             cwd=SCRIPT_DIR.parent,
             check=False,
         )

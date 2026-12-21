@@ -29,6 +29,12 @@ from model_api import (  # noqa: E402
     model_origin_changed,
     validate_case_citations,
 )
+from model_network_policy import (  # noqa: E402
+    host_allowed,
+    normalize_allowed_cidrs,
+    normalize_allowed_hosts,
+    validate_model_egress,
+)
 from grounding_eval import build_judge_messages, parse_judge_result  # noqa: E402
 from scripts.evaluate_models import score_answer  # noqa: E402
 
@@ -187,6 +193,42 @@ class ModelConfigTests(unittest.TestCase):
         self.assertEqual(no_key.api_key, "")
         self.assertEqual(no_key.max_requests_per_hour, 0)
 
+    def test_model_egress_policy_configuration(self) -> None:
+        config = load_model_config(
+            {
+                "LLM_API_URL": "https://api.example.com/v1/chat/completions",
+                "LLM_MODEL": "demo",
+                "LLM_ALLOWED_HOSTS": "api.example.com,*.gateway.example.com",
+                "LLM_ALLOWED_CIDRS": "203.0.113.0/24,2001:db8::/48",
+                "LLM_BLOCK_PRIVATE_ADDRESSES": "true",
+            }
+        )
+        self.assertEqual(
+            config.allowed_hosts,
+            ("api.example.com", "*.gateway.example.com"),
+        )
+        self.assertEqual(
+            config.allowed_cidrs,
+            ("203.0.113.0/24", "2001:db8::/48"),
+        )
+        self.assertTrue(config.block_private_addresses)
+        with self.assertRaises(ModelConfigurationError):
+            load_model_config(
+                {
+                    "LLM_API_URL": "https://api.example.com/v1",
+                    "LLM_MODEL": "demo",
+                    "LLM_ALLOWED_HOSTS": "bad host",
+                }
+            )
+        with self.assertRaises(ModelConfigurationError):
+            load_model_config(
+                {
+                    "LLM_API_URL": "https://api.example.com/v1",
+                    "LLM_MODEL": "demo",
+                    "LLM_ALLOWED_CIDRS": "not-a-network",
+                }
+            )
+
     def test_base_url_normalization_and_api_key_auth_mode(self):
         config = load_model_config(
             {
@@ -268,6 +310,69 @@ class ModelConfigTests(unittest.TestCase):
             )
 
 
+class ModelNetworkPolicyTests(unittest.TestCase):
+    @staticmethod
+    def _resolver(*addresses: str):
+        def resolve(host, port, **kwargs):
+            return [
+                (
+                    2 if ":" not in address else 10,
+                    1,
+                    6,
+                    "",
+                    (address, port),
+                )
+                for address in addresses
+            ]
+
+        return resolve
+
+    def test_host_patterns_are_exact_and_bounded(self) -> None:
+        patterns = normalize_allowed_hosts(
+            "api.example.com,*.gateway.example.com,2001:db8::1"
+        )
+        self.assertEqual(
+            patterns,
+            ("api.example.com", "*.gateway.example.com", "2001:db8::1"),
+        )
+        self.assertTrue(host_allowed("api.example.com", patterns))
+        self.assertTrue(host_allowed("CN.gateway.example.com", patterns))
+        self.assertFalse(host_allowed("gateway.example.com", patterns))
+        self.assertFalse(host_allowed("api.example.com.evil.test", patterns))
+        self.assertEqual(
+            normalize_allowed_cidrs("10.0.0.8/8,2001:db8::/48"),
+            ("10.0.0.0/8", "2001:db8::/48"),
+        )
+
+    def test_private_addresses_and_cidrs_are_enforced(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_model_egress(
+                "https://gateway.example.com/v1",
+                allowed_hosts=("*.example.com",),
+                block_private_addresses=True,
+                resolver=self._resolver("127.0.0.1"),
+            )
+        addresses = validate_model_egress(
+            "https://gateway.example.com/v1",
+            allowed_hosts=("*.example.com",),
+            allowed_cidrs=("10.0.0.0/8",),
+            block_private_addresses=True,
+            resolver=self._resolver("10.2.3.4", "10.2.3.5"),
+        )
+        self.assertEqual(addresses, ("10.2.3.4", "10.2.3.5"))
+        with self.assertRaises(ValueError):
+            validate_model_egress(
+                "https://gateway.example.com/v1",
+                allowed_cidrs=("10.0.0.0/8",),
+                resolver=self._resolver("10.2.3.4", "192.168.1.2"),
+            )
+        with self.assertRaises(ValueError):
+            validate_model_egress(
+                "https://outside.example/v1",
+                allowed_hosts=("*.example.com",),
+            )
+
+
 class ModelClientTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -305,6 +410,19 @@ class ModelClientTests(unittest.TestCase):
             max_tokens=321,
             temperature=0.1,
         )
+
+    def test_egress_policy_stops_private_destination_before_http(self) -> None:
+        client = ModelClient(
+            ModelConfig(
+                api_url=self.api_url,
+                model="demo-model",
+                block_private_addresses=True,
+            )
+        )
+        with self.assertRaises(ModelAPIError) as caught:
+            client.complete([{"role": "user", "content": "策略测试"}])
+        self.assertIn("私有、回环或保留地址", str(caught.exception))
+        self.assertEqual(self.server.requests, [])
 
     def test_request_shape_authentication_and_reply(self) -> None:
         client = ModelClient(self.config)

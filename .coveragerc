@@ -1,0 +1,21 @@
+[run]
+branch = True
+parallel = True
+source = .
+omit =
+    .venv/*
+    .venv-*/*
+    legacy/*
+    scripts/*
+
+[report]
+omit =
+    .venv/*
+    .venv-*/*
+    legacy/*
+    scripts/*
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
+    raise NotImplementedError

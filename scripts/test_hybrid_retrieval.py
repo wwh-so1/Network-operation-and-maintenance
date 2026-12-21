@@ -128,6 +128,21 @@ class HybridRetrievalTests(unittest.TestCase):
     def test_config_validation(self):
         config = load_embedding_config({"LLM_EMBEDDING_URL": "http://127.0.0.1:11434/v1/embeddings", "LLM_EMBEDDING_MODEL": "embed"})
         self.assertTrue(config.is_ready)
+        policy_config = load_embedding_config(
+            {
+                "LLM_EMBEDDING_URL": "https://embed.example/v1/embeddings",
+                "LLM_EMBEDDING_MODEL": "embed",
+                "LLM_ALLOWED_HOSTS": "embed.example,*.gateway.example",
+                "LLM_ALLOWED_CIDRS": "203.0.113.0/24",
+                "LLM_BLOCK_PRIVATE_ADDRESSES": "true",
+            }
+        )
+        self.assertEqual(
+            policy_config.allowed_hosts,
+            ("embed.example", "*.gateway.example"),
+        )
+        self.assertEqual(policy_config.allowed_cidrs, ("203.0.113.0/24",))
+        self.assertTrue(policy_config.block_private_addresses)
         with self.assertRaises(ValueError):
             load_embedding_config({"LLM_EMBEDDING_URL": "http://remote.example/v1/embeddings", "LLM_EMBEDDING_MODEL": "embed"})
         with self.assertRaises(ValueError):
@@ -139,6 +154,18 @@ class HybridRetrievalTests(unittest.TestCase):
                     "LLM_EMBEDDING_MODEL": "embed",
                 }
             )
+
+    def test_embedding_client_rejects_host_outside_policy_before_network(self):
+        client = EmbeddingClient(
+            EmbeddingConfig(
+                "https://outside.example/v1/embeddings",
+                "embed",
+                allowed_hosts=("embed.example",),
+            )
+        )
+        with self.assertRaises(EmbeddingError) as caught:
+            client.embed(["不会发起网络请求"])
+        self.assertIn("LLM_ALLOWED_HOSTS", str(caught.exception))
 
     def test_key_is_hidden_and_redirects_do_not_forward_authorization(self):
         config = EmbeddingConfig(

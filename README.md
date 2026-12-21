@@ -65,11 +65,24 @@ python scripts/start_console.py --port 8502
 仓库启用两层自动维护：
 
 - Dependabot 每周检查 Python 依赖与 GitHub Actions，按组创建升级 Pull Request。
-- “依赖安全审计”工作流每周运行依赖策略测试，并使用 `pip-audit` 检查锁定依赖的已知漏洞，
+- “依赖安全审计”工作流每周运行依赖策略测试，并使用 `pip-audit` 检查锁定依赖和测试工具依赖的已知漏洞，
   也可在 GitHub Actions 页面手动触发。
 
 涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 21 个测试脚本、Chromium 浏览器
 测试和容器构建后再合并。
+
+持续集成使用 `coverage.py` 汇总各测试脚本导入的业务模块覆盖率，并以分支覆盖率 75% 作为
+最低门槛。覆盖范围排除 `legacy/`、`scripts/` 和虚拟环境，避免测试代码本身抬高数字；模型
+协议、状态存储、接口和安全配置的新增逻辑应同时补充成功、拒绝和异常回退测试。本地需要
+检查覆盖率时执行：
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m coverage erase
+python scripts/test_all.py --coverage
+python -m coverage combine
+python -m coverage report
+```
 
 主题配置同时把服务默认绑定到 `127.0.0.1`，只有本机能访问。若确需让局域网设备访问，
 应显式增加 `--server.address 0.0.0.0` 并设置 `CONSOLE_ACCESS_PASSWORD`。非本机监听且未设置
@@ -191,6 +204,12 @@ VLAN/Trunk、生成树、ARP/MAC、DHCP、路由与出口、无线、防火墙�
 非本机模型地址默认必须使用 HTTPS；只有可信隔离内网确需明文连接时，才显式设置
 `LLM_ALLOW_INSECURE_HTTP=true`。模型调用日志包含耗时、字符数、状态和供应商请求编号，
 可选记录供应商返回的令牌用量，不记录问题、回答、检索资料或认证头。
+面向多租户或受控内网部署时，可进一步设置 `LLM_ALLOWED_HOSTS`，用逗号分隔精确主机名或
+`*.example.com` 通配域名；设置 `LLM_ALLOWED_CIDRS` 后，目标主机解析出的全部地址都必须
+位于所列网段。`LLM_BLOCK_PRIVATE_ADDRESSES=true` 会拒绝私有、回环、链路本地和保留地址，
+确需访问内部网关时应显式把对应网段加入 `LLM_ALLOWED_CIDRS`。这三项默认保持兼容行为，
+生产环境建议至少配置主机白名单；策略在每次建立模型连接前执行，DNS 解析失败或任一地址
+越界都会停止调用，不进行自动重试。
 如果同一接口下文本模型和视觉模型名称不同，可设置可选的 `LLM_VISION_MODEL`，或在侧边栏
 “图像识别模型”中填写；只发送图片时优先使用该模型，并自动追加“图中可见证据、图片推断、
 现场确认”三层次约束。普通文字对话继续使用 `LLM_MODEL`。
@@ -201,13 +220,18 @@ VLAN/Trunk、生成树、ARP/MAC、DHCP、路由与出口、无线、防火墙�
 `LLM_EMBEDDING_TIMEOUT_SECONDS` 默认 30。未配置时完全使用本地算法；配置后首次查询会批量
 索引当前案例，语义分数与本地分数加权融合。远程地址同样要求 HTTPS，服务失败、返回异常或
 向量数量不一致时自动回退原诊断结果，不阻断排障。调用 Embeddings 时拒绝 HTTP 重定向，
-避免 Bearer 密钥被转发到其他来源；配置对象的文本表示也不会包含密钥。
+避免 Bearer 密钥被转发到其他来源；配置对象的文本表示也不会包含密钥。Embeddings 同样
+复用 `LLM_ALLOWED_HOSTS`、`LLM_ALLOWED_CIDRS` 和 `LLM_BLOCK_PRIVATE_ADDRESSES`
+出口策略，策略拒绝时直接回退本地检索。
 
 助手只使用 Python 标准库向模型服务发起服务端请求，不向页面下发密钥。每次提问会发送当前
 问题、最近 8 条成功对话和诊断引擎检索出的最多 3 条相关案例，全部内容还会按配置的总输入
 字符预算自动裁剪，不再依赖固定案例数保证上下文大小。
 故障截图支持 PNG、JPEG 和 WebP，单张原始文件不超过 6 MB、最多 3 张。服务端会校验真实
 图片格式，将最长边压缩到 2048 像素并重新编码，移除 EXIF、GPS 和原始文件元数据后再发送。
+模型就绪时，输入卡下方会显示当前服务主机和数据外发提示，明确问题、检索依据、脱敏文本和
+截图会发送到该服务。元数据清理不等同于画面脱敏，截图中仍可能包含客户名称、地址或凭据，
+提交前应由操作者检查。
 完整图片只随当前问题发送，聊天历史只保留小型预览，后续追问不会重复发送旧图片。仅上传
 图片不填写问题时，会自动附带默认故障识别提示词；所选模型需要支持图片理解。
 融合诊断会把本地前三名的排序、综合相似度、命中术语和总体检索置信度一并交给模型。
@@ -322,9 +346,10 @@ docker compose up --build -d
 `compose.auth.yaml` 提供独立的企业身份接入示例：控制台只在内部网络监听，Nginx 网关通过
 OAuth2 Proxy 向 OIDC 身份提供商验证用户，并将用户名和角色组作为受信头传入应用。配置
 `OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 和至少 32 字节的
-`OAUTH2_COOKIE_SECRET` 后，用 `docker compose -f compose.auth.yaml config` 检查配置。
-示例只监听宿主机回环地址；正式开放前必须在前面配置 HTTPS，并将 OAuth2 Proxy 的
-`--cookie-secure` 调整为安全 Cookie。
+`OAUTH2_COOKIE_SECRET` 后，还必须设置 `OAUTH2_EMAIL_DOMAIN` 限制允许登录的邮箱域，再用
+`docker compose -f compose.auth.yaml config` 检查配置。示例只监听宿主机回环地址，正式
+开放前必须在前面配置 HTTPS。Cookie 默认使用安全模式和 `SameSite=Lax`；只有本机纯 HTTP
+调试时才应显式设置 `OAUTH2_COOKIE_SECURE=false`。
 
 管理员可以在“使用说明”页生成状态数据库一致性备份、查看版本和记录占用，以及查看最近
 30 天模型调用的成功率、平均耗时、平均尝试次数和令牌统计。命令行工具支持：
@@ -454,6 +479,8 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 ├── knowledge_base.py               # 知识库加载与校验、统一搜索文本组装
 ├── model_api.py                    # 模型配置校验、协议适配、流式调用与主备路由
 ├── model_context.py                # 系统提示词、回答协议、厂商资料与案例上下文组装
+├── model_limits.py                 # 上下文、消息和图片数据共享限制
+├── model_network_policy.py         # 模型出口主机、网段与私有地址策略
 ├── model_config_helpers.py         # 网页模型表单与服务端配置解析器共享校验
 ├── quick_model_ui.py               # 对话输入区快速模型配置与连接测试
 ├── dialog_model_state.py           # 对话模型选择、同步与上下文隔离
@@ -464,6 +491,8 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 ├── requirements.txt                # 运行依赖
 ├── requirements.lock               # 已验证的完整精确版本
 ├── requirements-py311.lock         # Python 3.11 兼容锁定版本
+├── requirements-dev.txt            # 浏览器测试与覆盖率工具
+├── .coveragerc                     # 业务模块分支覆盖率统计范围
 ├── Dockerfile                      # Python 3.12 容器镜像与健康检查
 ├── compose.yaml                    # 本机端口、口令和持久化状态卷
 ├── compose.auth.yaml               # 受信代理、OAuth2 Proxy 与内部控制台
@@ -492,7 +521,7 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 │   ├── test_knowledge_base.py      # 异常类型、大小、枚举与数量边界测试
 │   ├── test_knowledge_editor.py    # 案例编辑、停用和字段差异测试
 │   ├── test_access_control.py      # 远程监听判定与口令优先级测试
-│   ├── test_project_hygiene.py     # 凭据忽略规则与容器运行资料检查
+│   ├── test_project_hygiene.py     # 凭据忽略、上传上限与认证安全默认值检查
 │   ├── test_usage_store.py         # 额度、API 限流、并发租约和吊销测试
 │   ├── test_session_state.py       # 切换模型和知识库后的状态失效测试
 │   ├── test_app.py                 # AppTest 界面冒烟测试（四个页面与管理入口）

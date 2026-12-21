@@ -24,6 +24,9 @@ services:
       LLM_MAX_INPUT_CHARS: "${LLM_MAX_INPUT_CHARS:-12000}"
       LLM_MAX_RETRIES: "${LLM_MAX_RETRIES:-2}"
       LLM_TOTAL_TIMEOUT_SECONDS: "${LLM_TOTAL_TIMEOUT_SECONDS:-120}"
+      LLM_ALLOWED_HOSTS: "${LLM_ALLOWED_HOSTS:-}"
+      LLM_ALLOWED_CIDRS: "${LLM_ALLOWED_CIDRS:-}"
+      LLM_BLOCK_PRIVATE_ADDRESSES: "${LLM_BLOCK_PRIVATE_ADDRESSES:-false}"
       LLM_FALLBACK_MODELS: "${LLM_FALLBACK_MODELS:-}"
       LLM_EMBEDDING_URL: "${LLM_EMBEDDING_URL:-}"
       LLM_EMBEDDING_MODEL: "${LLM_EMBEDDING_MODEL:-}"
@@ -39,11 +42,12 @@ services:
     command:
       - --provider=oidc
       - --oidc-issuer-url=${OIDC_ISSUER_URL:?请设置企业身份提供商的 OIDC Issuer}
-      - --email-domain=${OAUTH2_EMAIL_DOMAIN:-*}
+      - --email-domain=${OAUTH2_EMAIL_DOMAIN:?请设置允许登录的邮箱域}
       - --client-id=${OIDC_CLIENT_ID:?请设置 OIDC Client ID}
       - --client-secret=${OIDC_CLIENT_SECRET:?请设置 OIDC Client Secret}
       - --cookie-secret=${OAUTH2_COOKIE_SECRET:?请设置至少 32 字节的 Cookie Secret}
-      - --cookie-secure=false
+      - --cookie-secure=${OAUTH2_COOKIE_SECURE:-true}
+      - --cookie-samesite=lax
       - --http-address=0.0.0.0:4180
       - --reverse-proxy=true
       - --set-xauthrequest=true

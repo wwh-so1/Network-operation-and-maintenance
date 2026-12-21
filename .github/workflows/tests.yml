@@ -67,6 +67,34 @@ jobs:
           PYTHONUTF8: "1"
         run: python scripts/test_all.py
 
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+
+      - name: 配置 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock
+            requirements-dev.txt
+
+      - name: 安装应用与覆盖率依赖
+        run: python -m pip install -r requirements.lock -r requirements-dev.txt
+
+      - name: 运行覆盖率门槛
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m coverage erase
+          python scripts/test_all.py --coverage
+          python -m coverage combine
+          python -m coverage report --fail-under=75
+
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 15

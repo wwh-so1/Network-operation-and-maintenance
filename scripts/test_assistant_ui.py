@@ -19,7 +19,7 @@ sys.path.insert(0, str(PROJECT_DIR))
 from streamlit.testing.v1 import AppTest  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from assistant_ui import _validated_web_config  # noqa: E402
+from assistant_ui import _validated_web_config, model_data_notice  # noqa: E402
 from model_api import ModelConfig, ModelConfigurationError  # noqa: E402
 from scripts.test_model_api import LocalModelHandler  # noqa: E402
 from usage_store import UsageStore  # noqa: E402
@@ -43,10 +43,27 @@ MODEL_ENV_KEYS = (
     "LLM_OUTPUT_COST_PER_MILLION",
     "LLM_COST_CURRENCY",
     "LLM_AUTH_MODE",
+    "LLM_ALLOWED_HOSTS",
+    "LLM_ALLOWED_CIDRS",
+    "LLM_BLOCK_PRIVATE_ADDRESSES",
 )
 
 
 class AssistantUITests(unittest.TestCase):
+    def test_model_data_notice_names_destination_without_exposing_key(
+        self,
+    ) -> None:
+        config = ModelConfig(
+            api_url="https://model.example/v1/chat/completions",
+            model="demo",
+            api_key="do-not-show",
+        )
+        notice = model_data_notice(config)
+        self.assertIn("model.example", notice)
+        self.assertIn("截图", notice)
+        self.assertNotIn("do-not-show", notice)
+        self.assertEqual(model_data_notice(ModelConfig()), "")
+
     def test_key_is_never_carried_to_a_different_origin(self) -> None:
         current = ModelConfig(
             api_url="https://a.example/v1/chat/completions",
@@ -430,6 +447,11 @@ class AssistantUITests(unittest.TestCase):
             }
         )
         self.at.run()
+        rendered_captions = "\n".join(
+            element.value for element in self.at.caption
+        )
+        self.assertIn("数据外发提示", rendered_captions)
+        self.assertIn("127.0.0.1", rendered_captions)
         model_select = self.at.selectbox(key="assistant_dialog_model")
         self.assertEqual(
             model_select.options,

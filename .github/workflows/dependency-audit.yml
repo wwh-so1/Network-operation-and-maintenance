@@ -44,3 +44,5 @@ jobs:
         run: pip-audit --requirement requirements.lock --progress-spinner off
       - name: "审计 Python 3.11 锁定依赖"
         run: pip-audit --requirement requirements-py311.lock --progress-spinner off
+      - name: "审计测试与覆盖率依赖"
+        run: pip-audit --requirement requirements-dev.txt --progress-spinner off

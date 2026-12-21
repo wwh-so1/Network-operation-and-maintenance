@@ -8,8 +8,8 @@ Google Gemini 原生协议。配置由服务端环境变量、Streamlit 密钥�
 
 from __future__ import annotations
 
-import json
 import ipaddress
+import json
 import logging
 import math
 import re
@@ -25,7 +25,6 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from model_providers import provider_preset
 from model_context import (
     ASSISTANT_MODE_LABELS,
     ASSISTANT_MODE_OPTIONS,
@@ -40,6 +39,21 @@ from model_context import (
     diagnosis_confidence,
     format_case_context,
 )
+from model_limits import (
+    MAX_CASE_CHARS,
+    MAX_HISTORY_CHARS,
+    MAX_HISTORY_MESSAGES,
+    MAX_IMAGE_DATA_URL_CHARS,
+    MAX_MULTIMODAL_IMAGES,
+    content_chars as _content_chars,
+    image_data_url_valid as _image_data_url_valid,
+)
+from model_network_policy import (
+    normalize_allowed_cidrs,
+    normalize_allowed_hosts,
+    validate_model_egress,
+)
+from model_providers import provider_preset
 from vendor_knowledge import (
     detect_vendor_ids,
     format_vendor_context,
@@ -48,16 +62,6 @@ from vendor_knowledge import (
 
 MAX_RESPONSE_BYTES = 2_000_000
 MAX_ERROR_BYTES = 16_384
-MAX_HISTORY_MESSAGES = 8
-MAX_HISTORY_CHARS = 6_000
-MAX_CASE_CHARS = 2_400
-MAX_MULTIMODAL_IMAGES = 3
-MAX_IMAGE_DATA_URL_CHARS = 6_000_000
-IMAGE_DATA_URL_PREFIXES = (
-    "data:image/png;base64,",
-    "data:image/jpeg;base64,",
-    "data:image/webp;base64,",
-)
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -108,6 +112,9 @@ class ModelConfig:
     auth_mode: str = "bearer"
     provider: str = "openai-compatible"
     protocol: str = "openai_chat"
+    allowed_hosts: tuple[str, ...] = ()
+    allowed_cidrs: tuple[str, ...] = ()
+    block_private_addresses: bool = False
 
     @property
     def missing_fields(self) -> list[str]:
@@ -412,6 +419,30 @@ def load_model_config(
             if item.strip()
         )
     )
+    raw_allowed_hosts = (
+        env.get("LLM_ALLOWED_HOSTS")
+        or secret_section.get("allowed_hosts", "")
+    )
+    try:
+        allowed_hosts = normalize_allowed_hosts(raw_allowed_hosts)
+    except ValueError as exc:
+        raise ModelConfigurationError(
+            f"LLM_ALLOWED_HOSTS 配置无效：{exc}"
+        ) from None
+    raw_allowed_cidrs = (
+        env.get("LLM_ALLOWED_CIDRS")
+        or secret_section.get("allowed_cidrs", "")
+    )
+    try:
+        allowed_cidrs = normalize_allowed_cidrs(raw_allowed_cidrs)
+    except ValueError as exc:
+        raise ModelConfigurationError(
+            f"LLM_ALLOWED_CIDRS 配置无效：{exc}"
+        ) from None
+    block_private_addresses = boolean_setting(
+        "LLM_BLOCK_PRIVATE_ADDRESSES",
+        "block_private_addresses",
+    )
 
     if api_url:
         try:
@@ -464,6 +495,9 @@ def load_model_config(
         auth_mode=auth_mode,
         provider=provider.id,
         protocol=provider.protocol,
+        allowed_hosts=allowed_hosts,
+        allowed_cidrs=allowed_cidrs,
+        block_private_addresses=block_private_addresses,
     )
 
 
@@ -472,34 +506,6 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
-
-
-def _image_data_url_valid(value: object) -> bool:
-    url = str(value)
-    if len(url) > MAX_IMAGE_DATA_URL_CHARS:
-        return False
-    prefix = next(
-        (item for item in IMAGE_DATA_URL_PREFIXES if url.startswith(item)),
-        "",
-    )
-    if not prefix:
-        return False
-    payload = url[len(prefix) :]
-    return bool(payload) and all(
-        char.isalnum() or char in "+/=" for char in payload
-    )
-
-
-def _content_chars(content: object) -> int:
-    if isinstance(content, str):
-        return len(content)
-    if isinstance(content, list):
-        return sum(
-            len(str(part.get("text", "")))
-            for part in content
-            if isinstance(part, Mapping) and part.get("type") == "text"
-        )
-    return 0
 
 
 def _estimate_text_tokens(text: str) -> int:
@@ -601,6 +607,15 @@ class ModelClient:
         self._deadline = 0.0
 
     def _open(self, request: urllib.request.Request):
+        try:
+            validate_model_egress(
+                self.config.api_url,
+                allowed_hosts=self.config.allowed_hosts,
+                allowed_cidrs=self.config.allowed_cidrs,
+                block_private_addresses=self.config.block_private_addresses,
+            )
+        except ValueError as exc:
+            raise ModelAPIError(str(exc), retryable=False) from None
         remaining = self._deadline - time.monotonic()
         if remaining <= 0:
             raise ModelAPIError("模型调用超过总截止时间。", retryable=False)

@@ -97,6 +97,17 @@ def render_model_status(config: ModelConfig, config_error: str) -> None:
         st.info(f"尚未配置：{missing}。请在下方“模型接口设置”中填写。")
 
 
+def model_data_notice(config: ModelConfig) -> str:
+    """说明当前会话中的数据将发送到哪个模型服务。"""
+    if not config.is_ready or not config.service_host:
+        return ""
+    return (
+        f"数据外发提示：问题、本地候选依据、已脱敏文本和截图会发送至当前模型服务 "
+        f"{config.service_host}。请勿提交密码、密钥或不便于提供外部处理的"
+        "生产信息。"
+    )
+
+
 def _apply_provider_preset() -> None:
     """切换服务商时填充常用地址、认证方式与模型，仍允许随后手工修改。"""
     preset = provider_preset(
@@ -940,6 +951,8 @@ def render_assistant(
             )
 
     # 状态信息放在输入卡之后，首屏保持与参考图一致；配置或额度异常仍完整提示。
+    if config.is_ready:
+        st.caption(model_data_notice(config))
     quick_notice = st.session_state.pop(
         "assistant_quick_model_notice",
         None,

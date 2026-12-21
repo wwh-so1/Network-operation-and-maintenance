@@ -32,6 +32,7 @@ from vendor_knowledge import (  # noqa: E402
     vendor_guidance,
 )
 from vendor_commands import (  # noqa: E402
+    classify_command,
     collect_vendor_commands,
     command_catalog_summary,
 )
@@ -73,12 +74,51 @@ class VendorCatalogTests(unittest.TestCase):
         summary = command_catalog_summary(entries)
         self.assertEqual(summary["total"], 223)
         self.assertEqual(summary["automatic_execution_count"], 0)
-        self.assertEqual(set(summary["by_risk"]), {"read_only"})
+        self.assertEqual(
+            summary["by_risk"],
+            {"read_only": 187, "not_applicable": 36},
+        )
+        self.assertEqual(
+            summary["by_execution_mode"],
+            {"cli_read_only": 187, "guidance_only": 36},
+        )
         self.assertTrue(
             all(item.source_url.startswith("https://") for item in entries)
         )
         self.assertTrue(
             all(item.version_scope for item in entries)
+        )
+        self.assertTrue(
+            all(
+                item.risk == "read_only"
+                and item.execution_mode == "cli_read_only"
+                for item in entries
+                if item.execution_mode != "guidance_only"
+            )
+        )
+
+    def test_command_classifier_does_not_treat_unknown_text_as_safe_cli(
+        self,
+    ) -> None:
+        self.assertEqual(
+            classify_command("display arp all"),
+            ("read_only", "cli_read_only"),
+        )
+        self.assertEqual(
+            classify_command("undo interface GigabitEthernet0/0/1"),
+            ("change", "manual_change"),
+        )
+        self.assertEqual(
+            classify_command("控制台核对 NAT 规则和会话记录"),
+            ("not_applicable", "guidance_only"),
+        )
+        self.assertEqual(
+            classify_command("vendor-specific-command"),
+            ("unknown", "unknown"),
+        )
+        self.assertEqual(
+            classify_command("   "),
+            ("unknown", "unsupported"),
         )
 
     def test_invalid_catalog_is_rejected(self) -> None:

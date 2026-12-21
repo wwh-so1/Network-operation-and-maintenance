@@ -7,50 +7,20 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from device_evidence import MAX_EVIDENCE_CONTEXT_CHARS
+from model_limits import (
+    MAX_CASE_CHARS,
+    MAX_HISTORY_CHARS,
+    MAX_HISTORY_MESSAGES,
+    MAX_IMAGE_DATA_URL_CHARS,
+    MAX_MULTIMODAL_IMAGES,
+    content_chars as _content_chars,
+    image_data_url_valid as _image_data_url_valid,
+)
 from vendor_knowledge import (
     detect_vendor_ids,
     format_vendor_context,
     profile_key_for_category,
 )
-
-MAX_HISTORY_MESSAGES = 8
-MAX_HISTORY_CHARS = 6_000
-MAX_CASE_CHARS = 2_400
-MAX_MULTIMODAL_IMAGES = 3
-MAX_IMAGE_DATA_URL_CHARS = 6_000_000
-IMAGE_DATA_URL_PREFIXES = (
-    "data:image/png;base64,",
-    "data:image/jpeg;base64,",
-    "data:image/webp;base64,",
-)
-
-
-def _image_data_url_valid(value: object) -> bool:
-    url = str(value)
-    if len(url) > MAX_IMAGE_DATA_URL_CHARS:
-        return False
-    prefix = next(
-        (item for item in IMAGE_DATA_URL_PREFIXES if url.startswith(item)),
-        "",
-    )
-    if not prefix:
-        return False
-    payload = url[len(prefix) :]
-    return bool(payload) and all(
-        char.isalnum() or char in "+/=" for char in payload
-    )
-
-
-def _content_chars(content: object) -> int:
-    if isinstance(content, str):
-        return len(content)
-    if isinstance(content, list):
-        return sum(
-            len(str(part.get("text", "")))
-            for part in content
-            if isinstance(part, Mapping) and part.get("type") == "text"
-        )
-    return 0
 
 SYSTEM_PROMPT = """你是企业网络运维助手，帮助值班人员理解故障并制定安全的排查步骤。
 回答时遵守以下规则：

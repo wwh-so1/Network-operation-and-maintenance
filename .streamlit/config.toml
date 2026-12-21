@@ -28,4 +28,5 @@ paddingBottom = "1.2rem"
 [server]
 # 默认仅允许本机访问；大模型密钥和本地上传资料不应对局域网匿名开放。
 address = "127.0.0.1"
-maxUploadSize = 2
+# 全局上限需覆盖截图功能的单张 6 MB 限制；知识库和现场证据仍由业务层单独限长。
+maxUploadSize = 6
