@@ -6,6 +6,7 @@ on:
     paths:
       - "requirements*.txt"
       - "requirements.lock"
+      - "requirements-py311.lock"
       - "dependency_policy.py"
       - "scripts/test_dependency_policy.py"
       - ".github/workflows/dependency-audit.yml"
@@ -13,6 +14,7 @@ on:
     paths:
       - "requirements*.txt"
       - "requirements.lock"
+      - "requirements-py311.lock"
       - "dependency_policy.py"
       - "scripts/test_dependency_policy.py"
       - ".github/workflows/dependency-audit.yml"
