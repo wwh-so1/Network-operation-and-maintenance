@@ -32,6 +32,7 @@ def validate_dependency_files(
     required = (
         "requirements.txt",
         "requirements.lock",
+        "requirements-py311.lock",
         "Dockerfile",
     )
     missing = [name for name in required if name not in files]
@@ -49,21 +50,21 @@ def validate_dependency_files(
             errors.append(f"requirements.txt 重复声明：{name}")
         direct_names.add(name)
 
-    locked_names: set[str] = set()
-    for line in _logical_lines(files["requirements.lock"]):
-        match = _EXACT.match(line)
-        if not match:
-            errors.append(
-                f"requirements.lock 必须使用 name==version：{line}"
-            )
-            continue
-        name = _canonical(match.group(1))
-        if name in locked_names:
-            errors.append(f"requirements.lock 重复锁定：{name}")
-        locked_names.add(name)
-
-    for name in sorted(direct_names - locked_names):
-        errors.append(f"直接依赖未在 requirements.lock 锁定：{name}")
+    for lock_name in ("requirements.lock", "requirements-py311.lock"):
+        locked_names: set[str] = set()
+        for line in _logical_lines(files.get(lock_name, "")):
+            match = _EXACT.match(line)
+            if not match:
+                errors.append(
+                    f"{lock_name} 必须使用 name==version：{line}"
+                )
+                continue
+            name = _canonical(match.group(1))
+            if name in locked_names:
+                errors.append(f"{lock_name} 重复锁定：{name}")
+            locked_names.add(name)
+        for name in sorted(direct_names - locked_names):
+            errors.append(f"直接依赖未在 {lock_name} 锁定：{name}")
     dockerfile = files["Dockerfile"]
     if "requirements.lock" not in dockerfile:
         errors.append("Dockerfile 未使用 requirements.lock")

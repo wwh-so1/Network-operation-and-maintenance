@@ -12,6 +12,7 @@ TEST_SCRIPTS = [
     "test_diagnosis.py",
     "test_project_hygiene.py",
     "test_dependency_policy.py",
+    "test_compatibility.py",
     "test_image_input.py",
     "test_device_evidence.py",
     "test_knowledge_base.py",

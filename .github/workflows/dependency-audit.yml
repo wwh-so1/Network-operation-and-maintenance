@@ -40,3 +40,5 @@ jobs:
         run: python -m pip install pip-audit==2.10.1
       - name: "审计锁定依赖"
         run: pip-audit --requirement requirements.lock --progress-spinner off
+      - name: "审计 Python 3.11 锁定依赖"
+        run: pip-audit --requirement requirements-py311.lock --progress-spinner off

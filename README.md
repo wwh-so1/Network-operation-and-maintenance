@@ -43,24 +43,22 @@ git clone https://github.com/wwh-so1/Network-operation-and-maintenance.git
 
 ## 快速开始
 
-环境要求：Python 3.12 及以上。Windows 用户推荐直接双击项目根目录的 `启动控制台.bat`，依赖安装与启动全自动完成，详见下一节「一键启动（Windows）」。
+环境要求：Python 3.11 及以上。Windows 用户推荐直接双击项目根目录的 `启动控制台.bat`；Linux 和 macOS 可运行 `./scripts/start_console.sh`。启动器会按 Python 版本创建 `.venv-311`、`.venv-312` 等隔离环境并选择兼容的锁定文件。
 
 ```bash
 cd D:\项目\运维手册项目\运维手册
-pip install -r requirements.lock
-streamlit run app.py
+python scripts/start_console.py
 ```
 
 浏览器默认打开 http://localhost:8501 。如需更换端口：
 
 ```bash
-streamlit run app.py --server.port 8502
+python scripts/start_console.py --port 8502
 ```
 
 ### 依赖锁定与安全审计
 
-`requirements.txt` 只声明直接依赖及最低版本，实际部署、启动脚本和容器统一使用
-`requirements.lock` 的精确版本。`dependency_policy.py` 会检查所有直接依赖均已锁定、
+`requirements.txt` 只声明直接依赖及最低版本。Python 3.12 及以上使用 `requirements.lock`，Python 3.11 使用 `requirements-py311.lock`；两份锁定文件的 Streamlit 界面版本保持一致，仅对不支持 Python 3.11 的 `numpy`、`scikit-learn`、`scipy` 选择兼容版本。`dependency_policy.py` 会检查所有直接依赖在两份锁定文件中均已锁定、
 锁定文件不存在重复或范围版本、Dockerfile 使用锁定文件；对应测试为
 `scripts/test_dependency_policy.py`。
 
@@ -70,7 +68,7 @@ streamlit run app.py --server.port 8502
 - “依赖安全审计”工作流每周运行依赖策略测试，并使用 `pip-audit` 检查锁定依赖的已知漏洞，
   也可在 GitHub Actions 页面手动触发。
 
-涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 20 个测试脚本、Chromium 浏览器
+涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 21 个测试脚本、Chromium 浏览器
 测试和容器构建后再合并。
 
 主题配置同时把服务默认绑定到 `127.0.0.1`，只有本机能访问。若确需让局域网设备访问，
@@ -291,15 +289,15 @@ python scripts/evaluate_grounding.py --report evaluation/model_report.json --mod
 
 Windows 10/11 用户可直接双击项目根目录的 `启动控制台.bat`，无需手动安装依赖：
 
-1. 首次运行：自动检测 Python（要求 3.12 及以上；未安装或版本过低时给出中文安装指引并暂停窗口），在项目目录创建 `.venv` 虚拟环境、安装 `requirements.lock` 锁定依赖，然后启动控制台并自动打开浏览器；
-2. 后续运行：检测到依赖完整且 `requirements.lock` 未变化时跳过安装，直接启动；
+1. 首次运行：自动检测 Python（要求 3.11 及以上；未安装或版本过低时给出中文安装指引并暂停窗口），在项目目录创建带版本号的 `.venv-311` 或 `.venv-312` 虚拟环境，并安装对应的 `requirements-py311.lock` 或 `requirements.lock`；
+2. 后续运行：检测到依赖完整且对应锁定文件未变化时跳过安装，直接启动；
 3. 自定义端口：在命令行执行 `启动控制台.bat 8602`（默认使用 8501）；
 4. 停止服务：关闭控制台窗口或按 `Ctrl+C`；
 5. 异常处理：启动失败或异常退出时窗口自动暂停，保留错误信息便于排查；依赖安装失败时按提示设置国内镜像后重试。
 
 实现说明：`.bat` 仅作为 ASCII 启动壳调用 PowerShell（cmd 无法可靠解析含中文的 UTF-8 批处理文件），全部中文提示与启动逻辑位于 `scripts/start_console.ps1`，由启动壳先执行 `chcp 65001` 统一控制台编码，脚本文件以 UTF-8（带 BOM）保存。启动壳依赖 Windows 自带的 PowerShell 5.1（Windows 10/11 默认包含），无需额外安装。
 
-需要强制重装依赖时，删除 `.venv` 目录后重新双击即可；只修改 `requirements.lock` 时，脚本会通过哈希比对自动补装。
+需要强制重装依赖时，删除对应的 `.venv-311` 或 `.venv-312` 目录后重新双击即可；锁定文件变化时，脚本会通过哈希比对自动补装。Linux 和 macOS 使用同一 Python 启动逻辑，可执行 `PYTHON_BIN=python3.11 ./scripts/start_console.sh --port 8501`。
 
 ## 容器部署
 
@@ -464,6 +462,7 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 ├── vendor_ui.py                    # 诊断结果中的厂商设备配置建议界面
 ├── requirements.txt                # 运行依赖
 ├── requirements.lock               # 已验证的完整精确版本
+├── requirements-py311.lock         # Python 3.11 兼容锁定版本
 ├── Dockerfile                      # Python 3.12 容器镜像与健康检查
 ├── compose.yaml                    # 本机端口、口令和持久化状态卷
 ├── compose.auth.yaml               # 受信代理、OAuth2 Proxy 与内部控制台
@@ -512,7 +511,7 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 ```
 
 仓库包含 `.github/workflows/tests.yml`，推送、拉取请求或手动触发时，会在
-Python 3.12 环境运行 `scripts/test_all.py`。
+持续集成使用 Python 3.11、3.12、3.13、3.14 在 Linux 运行，Python 3.11 在 macOS 运行，Python 3.12 在 Windows 运行，并单独验证 Chromium 和容器镜像。
 
 ## 系统架构与数据流
 
@@ -681,7 +680,7 @@ python scripts/test_app.py
 
 **中文乱码？** Windows 命令行窗口执行 `set PYTHONUTF8=1`；Git Bash 使用 `PYTHONUTF8=1 PYTHONIOENCODING=utf-8 python ...`。一键启动脚本已自动设置 UTF-8，通常无需手动处理。
 
-**依赖安装慢？** 手动安装可使用国内镜像：`pip install -r requirements.lock -i https://pypi.tuna.tsinghua.edu.cn/simple`；一键启动时，可先在命令行窗口执行 `set PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple`，再从同一窗口运行 `启动控制台.bat`。
+**依赖安装慢？** Python 3.12 及以上可执行 `pip install -r requirements.lock -i https://pypi.tuna.tsinghua.edu.cn/simple`，Python 3.11 请将文件名替换为 `requirements-py311.lock`。一键启动时，可先在命令行窗口执行 `set PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple`，再从同一窗口运行 `启动控制台.bat`。
 
 **自定义知识库报错？** 按提示检查缺失字段、重复编号、分类引用与严重程度/频率取值；手册附录 B 与构建脚本 `build_kb.py` 中有一致的校验规则。
 

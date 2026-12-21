@@ -8,8 +8,8 @@
 #     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start_console.ps1 8501
 #
 # 说明：
-#   - 首次运行自动创建 .venv 虚拟环境并安装 requirements.lock；
-#   - 后续运行跳过重复安装，requirements.lock 变化时自动补装；
+#   - 首次运行按 Python 版本创建虚拟环境并安装对应的锁定依赖；
+#   - 后续运行跳过重复安装，对应锁定文件变化时自动补装；
 #   - 启动后由 Streamlit 自动打开浏览器；
 #   - 本文件以 UTF-8（带 BOM）+ CRLF 保存，
 #     保证 Windows PowerShell 5.1 下中文注释与提示正常显示。
@@ -65,17 +65,19 @@ Write-Host "  Windows 一键启动"
 Write-Host "============================================================"
 Write-Host ""
 
-if (-not (Test-Path -LiteralPath "requirements.lock")) {
-    Show-Fail "未找到 requirements.lock，请确认脚本与项目文件位于同一目录。"
+foreach ($lockName in @("requirements.lock", "requirements-py311.lock")) {
+    if (-not (Test-Path -LiteralPath $lockName)) {
+        Show-Fail "未找到 $lockName，请确认脚本与项目文件位于同一目录。"
+    }
 }
 
 # ---------- 1. 检测 Python ----------
 # 用候选解释器执行一行版本探测脚本：
-#   >= 3.12 输出 OK，< 3.12 输出 OLD，无法执行返回 $null
+#   >= 3.11 输出主次版本号，< 3.11 输出 OLD，无法执行返回 $null
 function Test-PythonCandidate([string]$Exe, [string[]]$PreArgs) {
     try {
         # & 调用外部命令，@PreArgs 展开前置参数（如 py 的 -3）
-        $output = & $Exe @PreArgs -c "import sys; print('OK' if sys.version_info >= (3, 12) else 'OLD')" 2>$null
+        $output = & $Exe @PreArgs -c "import sys; print(str(sys.version_info.major)+'.'+str(sys.version_info.minor))" 2>$null
     } catch {
         return $null
     }
@@ -83,9 +85,12 @@ function Test-PythonCandidate([string]$Exe, [string[]]$PreArgs) {
         return $null
     }
     $text = ($output | Out-String).Trim()
-    if ($text -eq "OK") { return "OK" }
-    if ($text -eq "OLD") { return "OLD" }
-    return $null
+    try {
+        if ([version]$text -ge [version]"3.11") { return $text }
+        return "OLD"
+    } catch {
+        return $null
+    }
 }
 
 # 候选顺序：优先 Windows 的 py 启动器（-3 选最新 Python 3），其次 PATH 中的 python
@@ -96,13 +101,15 @@ $candidates = @(
 
 $pythonExe = $null
 $pythonArgs = @()
+$pythonVersion = $null
 $oldVersionFound = $false
 
 foreach ($candidate in $candidates) {
     $result = Test-PythonCandidate $candidate.Exe $candidate.Args
-    if ($result -eq "OK") {
+    if ($result -and $result -ne "OLD") {
         $pythonExe = $candidate.Exe
         $pythonArgs = $candidate.Args
+        $pythonVersion = $result
         break
     }
     if ($result -eq "OLD") {
@@ -112,13 +119,13 @@ foreach ($candidate in $candidates) {
 
 if (-not $pythonExe) {
     if ($oldVersionFound) {
-        Write-Host "[错误] 检测到的 Python 版本低于 3.12，本项目需要 Python 3.12 及以上版本。" -ForegroundColor Red
+        Write-Host "[错误] 检测到的 Python 版本低于 3.11，本项目需要 Python 3.11 及以上版本。" -ForegroundColor Red
         Write-Host "       请前往 https://www.python.org/downloads/ 安装新版后重试。"
     } else {
         Write-Host "[错误] 未检测到可用的 Python。" -ForegroundColor Red
         Write-Host ""
         Write-Host "请按以下步骤安装："
-        Write-Host "  1. 打开 https://www.python.org/downloads/ 下载 Python 3.12 或更高版本；"
+        Write-Host "  1. 打开 https://www.python.org/downloads/ 下载 Python 3.11 或更高版本；"
         Write-Host "  2. 安装时务必勾选「Add python.exe to PATH」；"
         Write-Host "  3. 安装完成后重新双击本脚本。"
     }
@@ -130,24 +137,29 @@ $versionText = ($versionOutput | Out-String).Trim()
 Write-Host "[环境] 已检测到 $versionText"
 
 # ---------- 2. 创建或复用虚拟环境 ----------
-$VenvDir = Join-Path $ProjectDir ".venv"                    # 虚拟环境目录（已入 .gitignore）
+$RequirementsName = if ([version]$pythonVersion -lt [version]"3.12") {
+    "requirements-py311.lock"
+} else {
+    "requirements.lock"
+}
+$VenvDir = Join-Path $ProjectDir (".venv-" + $pythonVersion.Replace(".", ""))
 $VenvPython = Join-Path $VenvDir "Scripts\python.exe"       # 虚拟环境内的解释器
-$DepsFlag = Join-Path $VenvDir ".deps_ready"                # 依赖就绪标记文件，存 requirements.lock 的哈希
+$DepsFlag = Join-Path $VenvDir ".deps_ready"                # 依赖就绪标记文件，存对应锁定文件的哈希
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
-    Write-Host "[环境] 首次运行，正在创建虚拟环境 .venv …"
-    # python -m venv：在项目根目录创建 .venv 虚拟环境
+    Write-Host "[环境] 正在创建虚拟环境 $(Split-Path -Leaf $VenvDir) …"
+    # python -m venv：在项目根目录创建带 Python 版本号的虚拟环境
     & $pythonExe @pythonArgs -m venv $VenvDir
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $VenvPython)) {
         Write-Host "[错误] 虚拟环境创建失败。请确认 Python 安装完整（包含 venv 与 pip 组件）。" -ForegroundColor Red
-        Write-Host "       也可删除 .venv 目录后重新运行本脚本。"
+        Write-Host "       也可删除对应 .venv-版本号 目录后重新运行本脚本。"
         exit 1
     }
 }
 
 # ---------- 3. 安装依赖（首次或依赖变化时） ----------
-$RequirementsPath = Join-Path $ProjectDir "requirements.lock"
-# 计算 requirements.lock 的 MD5 指纹，与上次安装记录比对，决定是否重装
+$RequirementsPath = Join-Path $ProjectDir $RequirementsName
+# 计算对应锁定文件的 MD5 指纹，与上次安装记录比对，决定是否重装
 $RequirementsHash = (Get-FileHash -LiteralPath $RequirementsPath -Algorithm MD5).Hash
 $NeedInstall = $true
 
@@ -169,7 +181,7 @@ if (Test-Path -LiteralPath $DepsFlag) {
         if ($LASTEXITCODE -ne 0) {
             Write-Host "[环境] 检测到依赖版本冲突，将重新安装。"
         } elseif ($savedHash -ne $RequirementsHash) {
-            Write-Host "[环境] requirements.lock 已更新，将重新安装依赖。"
+            Write-Host "[环境] $RequirementsName 已更新，将重新安装依赖。"
         } else {
             $NeedInstall = $false   # 标记存在、导入与依赖检查正常、哈希一致：跳过安装
         }
@@ -182,7 +194,7 @@ if ($NeedInstall) {
     # 升级 pip（失败不阻断，后续安装会给出明确结果）
     & $VenvPython -m pip install --upgrade pip --disable-pip-version-check 2>$null | Out-Null
 
-    # pip install -r：按 requirements.lock 安装全部依赖到 .venv
+    # pip install -r：按对应锁定文件安装全部依赖到版本化虚拟环境
     & $VenvPython -m pip install -r $RequirementsPath --disable-pip-version-check
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
@@ -196,11 +208,11 @@ if ($NeedInstall) {
     & $VenvPython -c "import streamlit,pandas,sklearn,numpy,altair,PIL" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
-        Write-Host "[错误] 依赖安装完成但导入失败，请尝试删除 .venv 目录后重新运行。" -ForegroundColor Red
+        Write-Host "[错误] 依赖安装完成但导入失败，请尝试删除对应 .venv-版本号 目录后重新运行。" -ForegroundColor Red
         exit 1
     }
 
-    # 记录本次 requirements.lock 的哈希，下次运行据此跳过安装
+    # 记录本次锁定文件的哈希，下次运行据此跳过安装
     Set-Content -LiteralPath $DepsFlag -Value $RequirementsHash -Encoding ASCII -NoNewline
     Write-Host "[依赖] 依赖安装完成。"
 } else {
@@ -214,7 +226,7 @@ Write-Host "[地址] http://localhost:$PortNumber"
 Write-Host "[提示] 关闭本窗口或按 Ctrl+C 可停止服务。"
 Write-Host ""
 
-# 用 .venv 内的解释器启动 Streamlit（前台运行，本窗口即控制台）：
+# 用版本化虚拟环境内的解释器启动 Streamlit（前台运行，本窗口即控制台）：
 #   --server.port             监听端口（默认 8501，可由参数指定）
 #   --server.headless false   启动后自动打开系统默认浏览器
 #   --browser.gatherUsageStats false  关闭 Streamlit 匿名统计上报

@@ -33,6 +33,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.11"
+            lock-file: "requirements-py311.lock"
+          - python-version: "3.12"
+            lock-file: "requirements.lock"
+          - python-version: "3.13"
+            lock-file: "requirements.lock"
+          - python-version: "3.14"
+            lock-file: "requirements.lock"
     steps:
       - name: 检出代码
         uses: actions/checkout@v5
@@ -40,12 +52,12 @@ jobs:
       - name: 配置 Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements.lock
+          cache-dependency-path: ${{ matrix.lock-file }}
 
       - name: 安装依赖
-        run: python -m pip install -r requirements.lock
+        run: python -m pip install -r ${{ matrix.lock-file }}
 
       - name: 运行全部测试
         env:
@@ -89,6 +101,28 @@ jobs:
         run: python -m pip install -r requirements.lock
 
       - name: Windows 功能测试
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/test_all.py
+
+  macos-test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+
+      - name: 配置 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-py311.lock
+
+      - name: 安装 Python 3.11 锁定依赖
+        run: python -m pip install -r requirements-py311.lock
+
+      - name: macOS 功能测试
         env:
           PYTHONUTF8: "1"
         run: python scripts/test_all.py

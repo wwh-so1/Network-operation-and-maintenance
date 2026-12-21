@@ -20,6 +20,7 @@ class DependencyPolicyTests(unittest.TestCase):
             for name in (
                 "requirements.txt",
                 "requirements.lock",
+                "requirements-py311.lock",
                 "Dockerfile",
             )
         }
@@ -30,12 +31,14 @@ class DependencyPolicyTests(unittest.TestCase):
             {
                 "requirements.txt": "demo>=1\nother>=2\n",
                 "requirements.lock": "demo>=1\n",
+                "requirements-py311.lock": "demo==1\n",
                 "Dockerfile": "COPY requirements.txt .\n",
             }
         )
         output = "\n".join(errors)
         self.assertIn("必须使用 name==version", output)
         self.assertIn("直接依赖未在 requirements.lock 锁定：other", output)
+        self.assertIn("直接依赖未在 requirements-py311.lock 锁定：other", output)
         self.assertIn("Dockerfile 未使用 requirements.lock", output)
 
 
