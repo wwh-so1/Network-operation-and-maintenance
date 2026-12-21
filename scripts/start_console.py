@@ -20,6 +20,8 @@ REQUIRED_IMPORTS = (
     "numpy",
     "altair",
     "PIL",
+    "starlette",
+    "uvicorn",
 )
 
 
@@ -111,6 +113,19 @@ def _dependencies_ready(
             return False
     except OSError:
         return False
+    return _dependencies_healthy(
+        python_path,
+        project_dir=project_dir,
+        env=env,
+    )
+
+
+def _dependencies_healthy(
+    python_path: Path,
+    *,
+    project_dir: Path,
+    env: Mapping[str, str],
+) -> bool:
     import_code = "import " + ",".join(REQUIRED_IMPORTS)
     if _run(
         [str(python_path), "-c", import_code],
@@ -193,6 +208,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         if result != 0:
             print("启动失败：依赖安装失败，请检查网络连接。", file=sys.stderr)
+            return 1
+        if not _dependencies_healthy(
+            python_path,
+            project_dir=project_dir,
+            env=env,
+        ):
+            print(
+                "启动失败：依赖安装完成但导入或一致性检查未通过。",
+                file=sys.stderr,
+            )
             return 1
         marker_path.write_text(requirements_hash, encoding="ascii")
 

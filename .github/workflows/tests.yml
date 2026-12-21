@@ -30,6 +30,9 @@ jobs:
           ruff check --select E9,F63,F7,F82 --output-format github
           --exclude legacy,.venv,.state,.git .
 
+      - name: 检查 Unix 启动脚本语法
+        run: sh -n scripts/start_console.sh
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -78,6 +81,14 @@ jobs:
   windows-test:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.11"
+            lock-file: "requirements-py311.lock"
+          - python-version: "3.12"
+            lock-file: "requirements.lock"
     steps:
       - name: 检出代码
         uses: actions/checkout@v5
@@ -85,9 +96,9 @@ jobs:
       - name: 配置 Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements.lock
+          cache-dependency-path: ${{ matrix.lock-file }}
 
       - name: 检查启动脚本语法
         shell: powershell
@@ -98,7 +109,7 @@ jobs:
           if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
 
       - name: 安装锁定依赖
-        run: python -m pip install -r requirements.lock
+        run: python -m pip install -r ${{ matrix.lock-file }}
 
       - name: Windows 功能测试
         env:

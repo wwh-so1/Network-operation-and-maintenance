@@ -173,7 +173,7 @@ if (Test-Path -LiteralPath $DepsFlag) {
     }
 
     # 导入全部直接运行依赖验证环境完整性（用户可能手动删过包）
-    & $VenvPython -c "import streamlit,pandas,sklearn,numpy,altair,PIL" 2>$null | Out-Null
+    & $VenvPython -c "import streamlit,pandas,sklearn,numpy,altair,PIL,starlette,uvicorn" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[环境] 检测到依赖不完整，将重新安装。"
     } else {
@@ -205,7 +205,7 @@ if ($NeedInstall) {
     }
 
     # 安装后再次导入验证，防止“pip 成功但包不完整”的假阳性
-    & $VenvPython -c "import streamlit,pandas,sklearn,numpy,altair,PIL" 2>$null | Out-Null
+    & $VenvPython -c "import streamlit,pandas,sklearn,numpy,altair,PIL,starlette,uvicorn" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
         Write-Host "[错误] 依赖安装完成但导入失败，请尝试删除对应 .venv-版本号 目录后重新运行。" -ForegroundColor Red

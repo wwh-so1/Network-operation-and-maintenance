@@ -511,7 +511,7 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 ```
 
 仓库包含 `.github/workflows/tests.yml`，推送、拉取请求或手动触发时，会在
-持续集成使用 Python 3.11、3.12、3.13、3.14 在 Linux 运行，Python 3.11 在 macOS 运行，Python 3.12 在 Windows 运行，并单独验证 Chromium 和容器镜像。
+持续集成使用 Python 3.11、3.12、3.13、3.14 在 Linux 运行，Python 3.11 在 macOS 运行，Python 3.11 和 3.12 在 Windows 运行，并单独验证 Chromium 和容器镜像。
 
 ## 系统架构与数据流
 

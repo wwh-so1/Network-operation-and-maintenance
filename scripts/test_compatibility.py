@@ -17,6 +17,7 @@ sys.path.insert(0, str(systems_dir))
 
 from scripts.start_console import (  # noqa: E402
     MINIMUM_PYTHON,
+    REQUIRED_IMPORTS,
     lock_file_name,
     python_supported,
     validate_port,
@@ -91,6 +92,32 @@ class CompatibilityTests(unittest.TestCase):
         self.assertLess(versions["numpy"], (2, 5))
         self.assertLess(versions["scipy"], (1, 18))
 
+    def test_only_scientific_packages_differ_between_lock_files(self) -> None:
+        pattern = re.compile(
+            r"^([A-Za-z0-9_.-]+)==([A-Za-z0-9.+!_-]+)$",
+            re.MULTILINE,
+        )
+
+        def versions(name: str) -> dict[str, str]:
+            return {
+                re.sub(r"[-_.]+", "-", package).lower(): version
+                for package, version in pattern.findall(
+                    (PROJECT_DIR / name).read_text(encoding="utf-8")
+                )
+            }
+
+        main_versions = versions("requirements.lock")
+        py311_versions = versions("requirements-py311.lock")
+        differences = {
+            package
+            for package in set(main_versions) | set(py311_versions)
+            if main_versions.get(package) != py311_versions.get(package)
+        }
+        self.assertEqual(
+            differences,
+            {"numpy", "scikit-learn", "scipy"},
+        )
+
     def test_cross_platform_launchers_and_docs_use_python311_baseline(self) -> None:
         self.assertTrue((PROJECT_DIR / "scripts" / "start_console.py").exists())
         self.assertTrue((PROJECT_DIR / "scripts" / "start_console.sh").exists())
@@ -100,6 +127,9 @@ class CompatibilityTests(unittest.TestCase):
         self.assertIn("3.11", powershell)
         self.assertIn("requirements-py311.lock", powershell)
         self.assertIn('".venv-"', powershell)
+        self.assertIn("starlette", REQUIRED_IMPORTS)
+        self.assertIn("uvicorn", REQUIRED_IMPORTS)
+        self.assertIn("starlette,uvicorn", powershell)
 
 
 if __name__ == "__main__":

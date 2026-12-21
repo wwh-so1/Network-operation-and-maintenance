@@ -66,7 +66,7 @@ pillow==13.0.0
     # via
     #   -r requirements.txt
     #   streamlit
-protobuf==7.37.1
+protobuf==7.37.0
     # via streamlit
 pyarrow==26.0.1
     # via streamlit
@@ -74,7 +74,7 @@ pydeck==0.9.4
     # via streamlit
 python-dateutil==4.0.0
     # via pandas
-python-multipart==0.0.37
+python-multipart==0.0.34
     # via streamlit
 referencing==0.37.0
     # via
@@ -90,7 +90,7 @@ scikit-learn==1.9.1
     # via -r requirements.txt
 scipy==1.17.1
     # via scikit-learn
-starlette==1.11.2
+starlette==1.10.0
     # via
     #   -r requirements.txt
     #   streamlit
@@ -109,9 +109,9 @@ tzdata==2026.6
     # via
     #   pandas
     #   python-dateutil
-urllib3==2.8.1
+urllib3==2.8.0
     # via requests
-uvicorn==0.58.0
+uvicorn==0.56.0
     # via
     #   -r requirements.txt
     #   streamlit
