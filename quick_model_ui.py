@@ -26,14 +26,14 @@ MODEL_TEST_COOLDOWN_SECONDS = 60
 
 def _reset_quick_model_form() -> None:
     """切换服务商时清除快速表单中的地址、模型和临时密钥。"""
-    for key in (
-        "quick_model_name",
-        "quick_model_choice",
-        "quick_model_api_url",
-        "quick_model_api_key",
-        "quick_model_submitted_key",
-    ):
-        st.session_state.pop(key, None)
+    for key in list(st.session_state):
+        if key in {
+            "quick_model_name",
+            "quick_model_api_url",
+            "quick_model_api_key",
+            "quick_model_submitted_key",
+        } or key.startswith("quick_model_choice_"):
+            st.session_state.pop(key, None)
 
 
 def _capture_and_clear_quick_model_key() -> None:
@@ -119,11 +119,13 @@ def render_quick_model_setup(
         current.model,
     )
     if st.session_state.get("quick_model_config_signature") != config_signature:
-        st.session_state["quick_model_provider"] = (
+        initial_provider = (
             current.provider
             if current.provider in provider_ids
             else "openai-compatible"
         )
+        st.session_state["quick_model_provider"] = initial_provider
+        st.session_state["quick_model_form_provider"] = initial_provider
         st.session_state["quick_model_config_signature"] = config_signature
     provider_id = st.selectbox(
         "模型服务商",
@@ -133,6 +135,14 @@ def render_quick_model_setup(
         on_change=_reset_quick_model_form,
         help="选择常用服务商后，模型和接口地址都可留空并使用推荐默认值。",
     )
+    normalized_provider_id = str(provider_id)
+    # 浏览器会回传被移除控件的旧值；在创建常用模型控件前再次核对服务商归属。
+    if (
+        st.session_state.get("quick_model_form_provider")
+        != normalized_provider_id
+    ):
+        _reset_quick_model_form()
+        st.session_state["quick_model_form_provider"] = normalized_provider_id
     preset = provider_preset(str(provider_id))
     model_options = list(preset.models)
     custom_endpoint = preset.id == "openai-compatible"
@@ -147,7 +157,7 @@ def render_quick_model_setup(
                 and current.model in model_options
                 else 0
             ),
-            key="quick_model_choice",
+            key=f"quick_model_choice_{preset.id}",
             help="优先选择服务商常用模型；需要其他版本时可在下方填写自定义名称。",
         )
     validation_notice = st.empty()

@@ -203,6 +203,32 @@ class AssistantUITests(unittest.TestCase):
             "deepseek",
         )
 
+    def test_quick_model_provider_switch_resets_common_model(self):
+        self.at.run()
+        self.at.selectbox(key="quick_model_provider").set_value("deepseek")
+        self.at.run()
+        self.assertEqual(
+            self.at.selectbox(key="quick_model_choice_deepseek").value,
+            "deepseek-chat",
+        )
+
+        self.at.selectbox(key="quick_model_provider").set_value("openai")
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        self.assertEqual(
+            self.at.selectbox(key="quick_model_provider").value,
+            "openai",
+        )
+        self.assertEqual(
+            self.at.selectbox(key="quick_model_choice_openai").value,
+            "gpt-4.1-mini",
+        )
+        self.assertEqual(
+            self.at.session_state["quick_model_form_provider"],
+            "openai",
+        )
+
     def test_quick_model_setup_rejects_incomplete_custom_endpoint(self):
         self.at.run()
         self.at.text_input(key="quick_model_api_key").set_value(

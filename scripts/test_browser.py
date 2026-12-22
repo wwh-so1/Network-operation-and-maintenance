@@ -233,6 +233,24 @@ def main() -> int:
             ".st-key-assistant_model_setup_action button"
         ).first
         model_trigger.click()
+        provider_selector = page.get_by_role(
+            "combobox",
+            name="模型服务商",
+        )
+        provider_selector.click()
+        page.get_by_text("DeepSeek", exact=True).click()
+        page.wait_for_timeout(250)
+        common_model = page.get_by_role("combobox", name="常用模型")
+        assert common_model.input_value() == "deepseek-chat"
+        provider_selector.click()
+        page.get_by_text("OpenAI", exact=True).click()
+        page.wait_for_timeout(250)
+        assert common_model.input_value() == "gpt-4.1-mini", (
+            "切换服务商后必须使用新服务商的默认模型"
+        )
+        provider_selector.click()
+        page.get_by_text("自定义 OpenAI 兼容接口", exact=True).click()
+        page.wait_for_timeout(250)
         page.get_by_label("API 密钥（可选）").fill("not-a-real-key")
         page.get_by_role("button", name="保存并启用").click()
         page.get_by_text(
