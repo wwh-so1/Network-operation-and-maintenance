@@ -422,9 +422,18 @@ def render_api_client_dashboard(
                     st.rerun()
                 except UsageStoreError as exc:
                     st.error(str(exc))
+        revoke_confirmed = (
+            selected["enabled"]
+            and st.checkbox(
+                f"确认吊销 {selected['display_name']}："
+                "后续请求会立即被拒绝，可在本页重新启用",
+                key=f"api_client_revoke_confirm_{selected_id}",
+            )
+        )
         if selected["enabled"] and st.button(
             f"立即吊销 {selected['display_name']}",
             key=f"api_client_revoke_{selected_id}",
+            disabled=not revoke_confirmed,
         ):
             try:
                 store.configure_api_client(

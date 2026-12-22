@@ -161,9 +161,14 @@ def render_knowledge_versions(
             st.success(
                 f"当前为服务端默认版本，由 {selected['published_by']} 发布。"
             )
+            unpublish_confirmed = can_review and st.checkbox(
+                "确认取消默认发布：后续新会话将不再自动使用该版本",
+                key="kb_version_unpublish_confirm",
+            )
             if can_review and st.button(
                 "取消服务端默认发布",
                 key="kb_version_unpublish",
+                disabled=not unpublish_confirmed,
                 width="stretch",
             ):
                 try:
@@ -208,9 +213,22 @@ def render_knowledge_versions(
             elif review_status == "review":
                 if not can_review:
                     st.caption("该版本等待审核员处理；当前账号没有审核发布权限。")
+                else:
+                    st.caption(
+                        "发布后将成为后续新会话的服务端默认版本；"
+                        "当前已有会话可在本次浏览中继续使用原版本。"
+                    )
+                    publish_confirmed = st.checkbox(
+                        "我已核对版本内容与差异，确认发布为服务端默认版本",
+                        key=f"kb_version_publish_confirm_{selected_digest[:12]}",
+                    )
                 approve_col, reject_col = st.columns(2)
                 if can_review and approve_col.button(
-                    "审核通过并发布", key="kb_version_approve", type="primary", width="stretch"
+                    "审核通过并发布",
+                    key="kb_version_approve",
+                    type="primary",
+                    disabled=not publish_confirmed,
+                    width="stretch",
                 ):
                     try:
                         approved = store.review_knowledge_version(

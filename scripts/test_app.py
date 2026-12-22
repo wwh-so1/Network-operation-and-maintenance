@@ -5,7 +5,7 @@
     python scripts/test_app.py
 
 覆盖内容：
-1. 应用首屏渲染：4 个页签、控制台 KPI 卡片与 3 张分布图表；
+1. 应用首屏渲染：自适应页签、控制台 KPI 卡片与 3 张分布图表；
 2. 融合诊断：模型缺失时仍返回前 3 条本地证据、原因和处置；
 3. 引导联动：从融合对话进入「故障诊断」页并自动完成诊断；
 4. 原有页面回归：故障诊断页仍可正常出结果，知识库浏览筛选控件存在；
@@ -47,7 +47,13 @@ from knowledge_base import load_knowledge_base  # noqa: E402
 from usage_store import UsageStore  # noqa: E402
 
 # 期望的页签结构与顺序（与 app.py 中 st.tabs 定义一致）
-EXPECTED_VIEWS = ["运维控制台", "故障诊断", "知识库浏览", "使用说明"]
+EXPECTED_VIEWS = [
+    "运维控制台",
+    "故障诊断",
+    "知识库浏览",
+    "管理",
+    "使用说明",
+]
 # 融合诊断测试查询：刻意不加空格，模拟真实口语输入，应命中 INET-01
 CONSOLE_QUERY = "能上内网不能上网，NAT可能有问题"
 
@@ -244,7 +250,14 @@ def main() -> int:
     check("第 2 / 4 页" in page_captions, "知识库浏览页可切换到第二页")
     at.radio(key="active_view").set_value("使用说明")
     at.run()
-    check(not at.exception, "使用说明页包含管理面板时渲染无异常")
+    check(not at.exception, "使用说明页渲染无异常")
+    at.radio(key="active_view").set_value("管理")
+    at.run()
+    check(not at.exception, "管理中心渲染无异常")
+    check(
+        any("管理中心" in item.value for item in at.markdown),
+        "管理员拥有独立管理中心入口",
+    )
     check(
         "案例编辑与停用" in "\n".join(item.label for item in at.expander),
         "管理员案例编辑入口存在且按需渲染",
@@ -277,6 +290,88 @@ def main() -> int:
             check(
                 "new_api_client_secret" not in at.session_state,
                 "确认保存后可关闭并清除会话内一次性密钥",
+            )
+        revoke_buttons = [
+            button
+            for button in at.button
+            if button.label.startswith("立即吊销")
+        ]
+        check(bool(revoke_buttons), "启用的 API 调用方提供吊销入口")
+        if revoke_buttons:
+            check(
+                revoke_buttons[0].disabled,
+                "API 调用方吊销按钮默认保持禁用",
+            )
+            revoke_confirmation = next(
+                (
+                    item
+                    for item in at.checkbox
+                    if str(item.key).startswith(
+                        "api_client_revoke_confirm_"
+                    )
+                ),
+                None,
+            )
+            check(
+                revoke_confirmation is not None,
+                "吊销 API 调用方前要求显式确认",
+            )
+            if revoke_confirmation is not None:
+                revoke_confirmation.set_value(True)
+                at.run()
+                revoke_buttons = [
+                    button
+                    for button in at.button
+                    if button.label.startswith("立即吊销")
+                ]
+                check(
+                    bool(revoke_buttons) and not revoke_buttons[0].disabled,
+                    "确认后吊销按钮才可执行",
+                )
+
+    store = UsageStore()
+    version = store.save_knowledge_version(
+        (PROJECT_DIR / "data" / "fault_knowledge_base.json").read_bytes(),
+        "review-confirmation-test.json",
+        "界面测试编辑",
+        68,
+        15,
+        "发布确认测试版本",
+    )
+    store.submit_knowledge_version(
+        str(version["digest"]),
+        "界面测试编辑",
+        "申请发布",
+    )
+    at.run()
+    approve_button = find_button(at, "审核通过并发布")
+    check(approve_button is not None, "待审核版本提供发布入口")
+    if approve_button is not None:
+        check(
+            approve_button.disabled,
+            "知识版本发布按钮默认保持禁用",
+        )
+        publish_confirmation = next(
+            (
+                item
+                for item in at.checkbox
+                if str(item.key).startswith(
+                    "kb_version_publish_confirm_"
+                )
+            ),
+            None,
+        )
+        check(
+            publish_confirmation is not None,
+            "发布知识版本前要求显式确认",
+        )
+        if publish_confirmation is not None:
+            publish_confirmation.set_value(True)
+            at.run()
+            approve_button = find_button(at, "审核通过并发布")
+            check(
+                approve_button is not None and not approve_button.disabled,
+                "确认后知识版本发布按钮才可执行",
             )
 
     backup_button = find_button(at, "生成状态数据库备份")

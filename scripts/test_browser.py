@@ -261,9 +261,14 @@ def main() -> int:
         assert page.locator(".workspace-hero").count() == 0, (
             "任务页不应重复展示宣传头图"
         )
-        page.get_by_text("使用说明", exact=True).click()
-        page.get_by_text("案例编辑与停用", exact=True).wait_for()
+        page.get_by_text("管理", exact=True).click()
+        page.get_by_text("管理中心", exact=True).wait_for()
         page.get_by_role("heading", name="API 调用方与限流").wait_for()
+        page.get_by_role(
+            "tab",
+            name="知识运营与状态",
+        ).click()
+        page.get_by_text("案例编辑与停用", exact=True).wait_for()
 
         zoomed = browser.new_page(
             viewport={"width": 720, "height": 900},

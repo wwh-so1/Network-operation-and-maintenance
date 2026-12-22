@@ -616,18 +616,6 @@ def main() -> None:
             f"混合检索：已启用（{embedding_config.model}，权重 {embedding_config.weight:.0%}），Embeddings 失败时自动回退本地算法。"
             if retriever else "混合检索：未配置，当前使用本地综合相似度算法。"
         )
-        render_knowledge_versions(
-            knowledge_editor_access,
-            console_principal,
-            active_kb_bytes,
-            active_kb_filename,
-            kb.case_count,
-            kb.category_count,
-            uploaded is not None,
-            effective_kb_bytes,
-            reviewer=knowledge_review_access,
-        )
-
         st.markdown("---")
         st.markdown("**资料下载**")
         if active_kb_bytes is not None:
@@ -679,9 +667,23 @@ def main() -> None:
             f"关键词覆盖（0.18），内置 {info['synonym_groups']} 组口语化同义词扩展。"
         )
 
+    navigation_pages = ["运维控制台", "故障诊断", "知识库浏览"]
+    if any(
+        (
+            knowledge_editor_access,
+            knowledge_review_access,
+            api_admin_access,
+            audit_viewer_access,
+            state_admin_access,
+        )
+    ):
+        navigation_pages.append("管理")
+    navigation_pages.append("使用说明")
+    if st.session_state.get("active_view") not in navigation_pages:
+        st.session_state["active_view"] = "运维控制台"
     active_view = st.radio(
         "功能页面",
-        ["运维控制台", "故障诊断", "知识库浏览", "使用说明"],
+        navigation_pages,
         key="active_view",
         horizontal=True,
         label_visibility="collapsed",
@@ -1019,6 +1021,95 @@ def main() -> None:
                     st.metric("高频故障案例", frequency_counts["高"])
                     st.caption("严重程度与发生频率均分为高、中、低三级。")
 
+    # ---------- 管理中心 ----------
+    def render_management_page() -> None:
+        st.markdown("### 管理中心")
+        st.caption(
+            "这里只显示当前账号有权限使用的管理工具。"
+            "发布、停用和吊销操作应结合变更记录与影响范围审慎处理。"
+        )
+        tab_specs: list[tuple[str, object]] = []
+        if api_admin_access:
+            tab_specs.append(
+                (
+                    "API 调用方",
+                    lambda: render_api_client_dashboard(
+                        api_admin_access,
+                        console_principal,
+                    ),
+                )
+            )
+        if audit_viewer_access:
+            tab_specs.extend(
+                [
+                    (
+                        "反馈与审计",
+                        lambda: (
+                            render_feedback_dashboard(
+                                audit_viewer_access
+                            ),
+                            render_audit_dashboard(
+                                audit_viewer_access
+                            ),
+                            render_verification_dashboard(
+                                audit_viewer_access
+                            ),
+                        ),
+                    ),
+                    (
+                        "模型与评测",
+                        lambda: (
+                            render_model_metrics(
+                                audit_viewer_access,
+                                config=model_config,
+                            ),
+                            render_evaluation_samples(
+                                audit_viewer_access
+                            ),
+                        ),
+                    ),
+                ]
+            )
+        if (
+            knowledge_editor_access
+            or knowledge_review_access
+            or state_admin_access
+        ):
+            tab_specs.append(
+                (
+                    "知识运营与状态",
+                    lambda: (
+                        render_knowledge_versions(
+                            knowledge_editor_access,
+                            console_principal,
+                            active_kb_bytes,
+                            active_kb_filename,
+                            kb.case_count,
+                            kb.category_count,
+                            uploaded is not None,
+                            effective_kb_bytes,
+                            reviewer=knowledge_review_access,
+                        ),
+                        render_case_editor(
+                            knowledge_editor_access,
+                            console_principal,
+                            kb,
+                            effective_kb_bytes,
+                        ),
+                        render_state_maintenance(
+                            state_admin_access
+                        ),
+                    ),
+                )
+            )
+        if not tab_specs:
+            st.info("当前账号没有可用的管理工具。")
+            return
+        tabs = st.tabs([label for label, _ in tab_specs])
+        for tab, (_, render) in zip(tabs, tab_specs):
+            with tab:
+                render()
+
     # ---------- 使用说明 ----------
     def render_help_page() -> None:
         st.markdown("### 系统说明")
@@ -1146,26 +1237,14 @@ def main() -> None:
               文件不得超过 2 MB、案例不得超过 1000 条；系统会自动回退到内置知识库。
             """
         )
-        render_feedback_dashboard(audit_viewer_access)
-        render_audit_dashboard(audit_viewer_access)
-        render_model_metrics(audit_viewer_access, config=model_config)
-        render_api_client_dashboard(api_admin_access, console_principal)
-        render_evaluation_samples(audit_viewer_access)
-        render_verification_dashboard(audit_viewer_access)
-        render_case_editor(
-            knowledge_editor_access,
-            console_principal,
-            kb,
-            effective_kb_bytes,
-        )
-        render_state_maintenance(state_admin_access)
-
     if active_view == "运维控制台":
         render_console_page()
     elif active_view == "故障诊断":
         render_diagnosis_page()
     elif active_view == "知识库浏览":
         render_browse_page()
+    elif active_view == "管理":
+        render_management_page()
     else:
         render_help_page()
 
