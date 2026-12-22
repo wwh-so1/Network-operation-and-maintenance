@@ -162,6 +162,9 @@ def init_state() -> None:
         "active_view": "运维控制台",
         "browse_page": 1,
         "browse_filter_signature": None,
+        "browse_category_filter": "全部分类",
+        "browse_severity_filter": ["高", "中", "低"],
+        "browse_keyword_filter": "",
         "query_input": "",
         "diagnosis_results": None,
         "diagnosis_query": "",
@@ -193,6 +196,14 @@ def init_state() -> None:
 def use_example(text: str) -> None:
     st.session_state["query_input"] = text
     st.session_state["run_requested"] = True
+
+
+def reset_browse_filters() -> None:
+    """在下一次页面重绘前恢复知识库浏览的默认筛选。"""
+    st.session_state["browse_category_filter"] = "全部分类"
+    st.session_state["browse_severity_filter"] = ["高", "中", "低"]
+    st.session_state["browse_keyword_filter"] = ""
+    st.session_state["browse_page"] = 1
 
 
 # ---------- 通用渲染 ----------
@@ -853,43 +864,35 @@ def main() -> None:
     def render_browse_page() -> None:
         st.markdown("### 知识库浏览与筛选")
 
-        chart_col, metric_col = st.columns([2.2, 1])
-        with chart_col:
-            with st.container(border=True, key="browse_chart"):
-                st.markdown("**分类案例分布**")
-                st.altair_chart(
-                    category_chart(kb),
-                    width="stretch",
-                    alt="各故障分类的案例数量分布",
-                )
-        with metric_col:
-            with st.container(border=True, key="browse_metrics"):
-                st.markdown("**重点案例**")
-                severity_counts = {"高": 0, "中": 0, "低": 0}
-                frequency_counts = {"高": 0, "中": 0, "低": 0}
-                for case in kb.iter_cases():
-                    severity_counts[case["severity"]] = (
-                        severity_counts.get(case["severity"], 0) + 1
-                    )
-                    frequency_counts[case["frequency"]] = (
-                        frequency_counts.get(case["frequency"], 0) + 1
-                    )
-                st.metric("高严重程度案例", severity_counts["高"])
-                st.metric("高频故障案例", frequency_counts["高"])
-                st.caption("严重程度与发生频率均分为高、中、低三级。")
-
         with st.container(border=True, key="browse_filters"):
-            filter_col1, filter_col2, filter_col3 = st.columns([1.4, 1, 1])
-            category_options = ["全部分类"] + [
-                category["name"] for category in kb.categories
-            ]
-            category_choice = filter_col1.selectbox("按分类筛选", category_options)
-            severity_choice = filter_col2.multiselect(
-                "按严重程度筛选", ["高", "中", "低"], default=["高", "中", "低"]
-            )
-            keyword = filter_col3.text_input(
-                "关键词检索", placeholder="标题、现象、标签…"
-            )
+            with st.form("browse_filter_form", border=False):
+                filter_col1, filter_col2, filter_col3, filter_col4 = st.columns(
+                    [1.4, 1.25, 1.5, 0.8],
+                    vertical_alignment="bottom",
+                )
+                category_options = ["全部分类"] + [
+                    category["name"] for category in kb.categories
+                ]
+                category_choice = filter_col1.selectbox(
+                    "按分类筛选",
+                    category_options,
+                    key="browse_category_filter",
+                )
+                severity_choice = filter_col2.multiselect(
+                    "按严重程度筛选",
+                    ["高", "中", "低"],
+                    key="browse_severity_filter",
+                )
+                keyword = filter_col3.text_input(
+                    "关键词检索",
+                    placeholder="标题、现象、标签…",
+                    key="browse_keyword_filter",
+                )
+                filter_col4.form_submit_button(
+                    "应用筛选",
+                    type="primary",
+                    width="stretch",
+                )
 
         cases = list(kb.iter_cases())
         if category_choice != "全部分类":
@@ -933,10 +936,26 @@ def main() -> None:
         start_index = (current_page - 1) * BROWSE_PAGE_SIZE
         visible_cases = cases[start_index : start_index + BROWSE_PAGE_SIZE]
 
-        st.caption(
+        summary_col, reset_col = st.columns(
+            [5, 1],
+            vertical_alignment="center",
+        )
+        summary_col.caption(
             f"共筛选出 {len(cases)} 个案例　｜　第 {current_page} / {total_pages} 页　｜　"
             f"每页最多 {BROWSE_PAGE_SIZE} 条"
         )
+        filters_active = bool(
+            category_choice != "全部分类"
+            or severity_choice != ["高", "中", "低"]
+            or keyword.strip()
+        )
+        if filters_active:
+            reset_col.button(
+                "重置筛选",
+                key="browse_reset_filters",
+                on_click=reset_browse_filters,
+                width="stretch",
+            )
         if len(cases) > BROWSE_PAGE_SIZE:
             previous_col, position_col, next_col = st.columns([1, 2, 1])
             if previous_col.button(
@@ -973,6 +992,32 @@ def main() -> None:
                 render_case_content(case)
         if len(cases) > BROWSE_PAGE_SIZE:
             st.caption(f"当前显示第 {current_page} / {total_pages} 页。")
+
+        with st.expander("知识库分布概览（可选）", expanded=False):
+            chart_col, metric_col = st.columns([2.2, 1])
+            with chart_col:
+                with st.container(border=True, key="browse_chart"):
+                    st.markdown("**分类案例分布**")
+                    st.altair_chart(
+                        category_chart(kb),
+                        width="stretch",
+                        alt="各故障分类的案例数量分布",
+                    )
+            with metric_col:
+                with st.container(border=True, key="browse_metrics"):
+                    st.markdown("**重点案例**")
+                    severity_counts = {"高": 0, "中": 0, "低": 0}
+                    frequency_counts = {"高": 0, "中": 0, "低": 0}
+                    for case in kb.iter_cases():
+                        severity_counts[case["severity"]] = (
+                            severity_counts.get(case["severity"], 0) + 1
+                        )
+                        frequency_counts[case["frequency"]] = (
+                            frequency_counts.get(case["frequency"], 0) + 1
+                        )
+                    st.metric("高严重程度案例", severity_counts["高"])
+                    st.metric("高频故障案例", frequency_counts["高"])
+                    st.caption("严重程度与发生频率均分为高、中、低三级。")
 
     # ---------- 使用说明 ----------
     def render_help_page() -> None:

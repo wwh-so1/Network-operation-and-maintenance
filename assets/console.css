@@ -491,6 +491,14 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
     box-shadow: none !important;
     justify-content: center !important;
 }
+.st-key-assistant_composer_form:has(textarea:not(:placeholder-shown)) .st-key-assistant_submit button,
+.st-key-assistant_composer:has(.assistant-upload-count) .st-key-assistant_submit button {
+    background: #0d0d0d !important;
+}
+.stMain .st-key-assistant_composer_form:has(textarea:not(:placeholder-shown)) .st-key-assistant_submit button:hover,
+.stMain .st-key-assistant_composer:has(.assistant-upload-count) .st-key-assistant_submit button:hover {
+    background: #333333 !important;
+}
 .st-key-assistant_submit {
     position: absolute;
     right: 38px;

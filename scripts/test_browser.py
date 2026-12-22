@@ -201,6 +201,13 @@ def main() -> int:
         page.get_by_label("描述故障现象或继续追问").fill(
             "能上内网不能上网，NAT可能有问题"
         )
+        page.wait_for_timeout(250)
+        send_color = page.locator(
+            ".st-key-assistant_submit button"
+        ).evaluate("element => getComputedStyle(element).backgroundColor")
+        assert send_color == "rgb(13, 13, 13)", (
+            f"输入问题后发送按钮应进入可用状态：{send_color}"
+        )
         page.locator(".st-key-assistant_submit button").click()
         answer = page.get_by_text(
             "当前未调用大模型",
@@ -213,6 +220,31 @@ def main() -> int:
         assert 0 <= answer_box["y"] < 500, (
             f"提交后应定位到新回答开头，实际位置 {answer_box['y']}"
         )
+        page.get_by_text("知识库浏览", exact=True).click()
+        page.get_by_role(
+            "heading",
+            name="知识库浏览与筛选",
+        ).wait_for()
+        keyword_box = page.get_by_label("关键词检索").bounding_box()
+        assert keyword_box is not None and keyword_box["y"] < 500, (
+            "知识库页首屏应先展示查找控件"
+        )
+        assert not page.get_by_text("分类案例分布", exact=True).is_visible()
+        page.get_by_label("关键词检索").fill("打印机")
+        page.get_by_role("button", name="应用筛选").click()
+        page.get_by_text(
+            "共筛选出 1 个案例",
+            exact=False,
+        ).wait_for()
+        page.get_by_text(
+            "OFFICE-03",
+            exact=False,
+        ).first.wait_for()
+        page.get_by_role("button", name="重置筛选").click()
+        page.get_by_text(
+            "共筛选出 68 个案例",
+            exact=False,
+        ).wait_for()
         page.get_by_text("故障诊断", exact=True).click()
         page.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
         assert page.locator(".workspace-hero").count() == 0, (
@@ -244,6 +276,15 @@ def main() -> int:
             collapse_sidebar.first.click()
         mobile.wait_for_timeout(500)
         _assert_tool_row_alignment(mobile, compact=True)
+        mobile.get_by_text("知识库浏览", exact=True).click()
+        mobile.get_by_role(
+            "heading",
+            name="知识库浏览与筛选",
+        ).wait_for()
+        mobile_keyword = mobile.get_by_label("关键词检索").bounding_box()
+        assert mobile_keyword is not None and mobile_keyword["y"] < 700, (
+            "手机端知识库查找控件应位于首屏"
+        )
         mobile.get_by_text("故障诊断", exact=True).click()
         mobile.get_by_role("heading", name="描述你遇到的故障现象").wait_for()
         start_box = mobile.get_by_role(
