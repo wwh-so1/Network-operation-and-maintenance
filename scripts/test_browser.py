@@ -294,10 +294,12 @@ def main() -> int:
             "你想让我们在 运维手册 中诊断什么？",
             exact=True,
         ).wait_for()
-        assert page.get_by_text(
+        old_question = page.get_by_text(
             "能上内网不能上网，NAT可能有问题",
             exact=True,
-        ).count() == 0, "确认新建诊断后才应清空当前对话"
+        ).first
+        old_question.wait_for(state="detached")
+        assert not old_question.is_visible(), "确认新建诊断后才应清空当前对话"
         page.get_by_text("知识库浏览", exact=True).click()
         page.get_by_role(
             "heading",
@@ -328,6 +330,28 @@ def main() -> int:
         assert page.locator(".workspace-hero").count() == 0, (
             "任务页不应重复展示宣传头图"
         )
+        page.get_by_role("textbox", name="故障现象", exact=True).fill(
+            "华为交换机跨VLAN不通，Trunk可能有问题"
+        )
+        page.get_by_role("button", name="开始诊断").click()
+        page.get_by_text(
+            "匹配到 5 个案例",
+            exact=False,
+        ).wait_for()
+        first_result = page.get_by_role("heading").filter(
+            has_text="第 1 名"
+        ).first.bounding_box()
+        wizard_entry = page.get_by_text(
+            "动态排障向导",
+            exact=True,
+        ).bounding_box()
+        second_result = page.get_by_role("heading").filter(
+            has_text="第 2 名"
+        ).first.bounding_box()
+        assert first_result and wizard_entry and second_result
+        assert (
+            first_result["y"] < wizard_entry["y"] < second_result["y"]
+        ), "动态排障向导应位于首条结果之后、其余候选项之前"
         page.get_by_text("管理", exact=True).click()
         page.get_by_text("管理中心", exact=True).wait_for()
         page.get_by_role("heading", name="API 调用方与限流").wait_for()

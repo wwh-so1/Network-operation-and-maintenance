@@ -841,6 +841,13 @@ def main() -> None:
             )
             for rank, hit in enumerate(results, start=1):
                 render_hit(hit, kb, rank)
+                # 最佳匹配后的下一步是现场验证或排障，避免用户穿过全部候选和厂商长文后再寻找。
+                if rank == 1:
+                    render_wizard(
+                        kb,
+                        results[0],
+                        str(st.session_state["diagnosis_query"]),
+                    )
             render_diagnosis_ai(
                 model_config,
                 model_config_error,
@@ -859,7 +866,6 @@ def main() -> None:
                 results[0].case["category"],
                 key_prefix="full_diagnosis",
             )
-            render_wizard(kb, results[0], str(st.session_state["diagnosis_query"]))
             apply_pending_scroll("diagnosis-results")
 
     # ---------- 知识库浏览 ----------
