@@ -236,7 +236,9 @@ div[data-selected="true"] > [data-testid="stRadioOption"] {
 .st-key-unified_diagnosis_panel {
     display: flex;
     flex-direction: column;
-    min-height: calc(100vh - 81px);
+    /* 预留顶部导航与底部操作空间，避免首屏输入卡被视口裁切。 */
+    min-height: calc(100vh - 200px);
+    min-height: calc(100dvh - 200px);
     padding: 0 !important;
     background: #fff !important;
     border: 0 !important;
@@ -783,7 +785,17 @@ button:disabled {
     font-weight: 620;
     line-height: 1;
     text-decoration: none;
-    transition: transform 0.15s ease, background 0.15s ease;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(8px);
+    transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+.back-to-top[data-scroll-visible="true"] {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
 }
 .back-to-top span {
     position: absolute;
@@ -801,7 +813,6 @@ button:disabled {
     text-decoration: none;
     transform: translateY(-1px);
 }
-
 /* 响应式布局 */
 @media (max-width: 960px) {
     .block-container {padding: 3.25rem 1.25rem 3rem !important;}
@@ -811,7 +822,10 @@ button:disabled {
     .st-key-chart_category,
     .st-key-chart_severity,
     .st-key-chart_frequency {min-height: auto;}
-    .st-key-unified_diagnosis_panel {min-height: calc(100dvh - 112px);}
+    .st-key-unified_diagnosis_panel {
+        min-height: calc(100vh - 280px);
+        min-height: calc(100dvh - 280px);
+    }
 }
 @media (max-width: 640px) {
     .block-container {padding: 3.15rem 0.9rem 2.5rem !important;}
@@ -840,8 +854,11 @@ button:disabled {
     .st-key-kpi_severity,
     .st-key-kpi_frequency {min-height: 112px; padding: 0.85rem 0.9rem !important;}
     div[data-testid="stMetricValue"] {font-size: 1.75rem;}
-    .st-key-unified_diagnosis_panel {min-height: calc(100dvh - 96px);}
-    .assistant-welcome {padding: clamp(118px, 18.8vh, 180px) 0.35rem 1rem;}
+    .st-key-unified_diagnosis_panel {
+        min-height: calc(100vh - 300px);
+        min-height: calc(100dvh - 300px);
+    }
+    .assistant-welcome {padding: clamp(56px, 12vh, 112px) 0.35rem 1rem;}
     .assistant-welcome-title {font-size: clamp(1.32rem, 6.5vw, 1.72rem); letter-spacing: -0.04em;}
     .assistant-welcome-break {display: block;}
     .st-key-assistant_composer {padding-bottom: 0;}
@@ -904,4 +921,12 @@ button:disabled {
     .assistant-upload-count {left: 50px; bottom: 17px;}
     .back-to-top {right: 0.8rem; bottom: 0.8rem; padding: 0.58rem;}
     .back-to-top span {position: absolute; width: 1px; height: 1px; overflow: hidden;}
+}
+
+@media (max-height: 620px) {
+    /* 矮窗口优先保证欢迎语与完整输入区同时可见。 */
+    .assistant-welcome {
+        padding-top: clamp(40px, 7vh, 72px);
+        padding-bottom: 1rem;
+    }
 }

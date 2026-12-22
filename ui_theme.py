@@ -81,3 +81,35 @@ def apply_console_theme() -> None:
         markup,
         unsafe_allow_html=True,
     )
+    # 仅在离开页面顶部后显示悬浮按钮，避免首屏遮挡输入区。
+    st.iframe(
+        """
+        <script>
+        (() => {
+            const parentWindow = window.parent;
+            const parentDocument = parentWindow.document;
+            const scroller =
+                parentDocument.querySelector("section.stMain") ||
+                parentDocument.querySelector('[data-testid="stMain"]');
+            if (!scroller) return;
+            const sync = () => {
+                const button = parentDocument.querySelector(".back-to-top");
+                if (!button) return;
+                button.dataset.scrollVisible =
+                    scroller.scrollTop > 240 ? "true" : "false";
+            };
+            if (scroller.dataset.backToTopBound !== "true") {
+                scroller.dataset.backToTopBound = "true";
+                scroller.addEventListener("scroll", sync, { passive: true });
+                const observer = new parentWindow.MutationObserver(sync);
+                observer.observe(scroller, { childList: true, subtree: true });
+            }
+            sync();
+            parentWindow.requestAnimationFrame(sync);
+        })();
+        </script>
+        """,
+        height=1,
+        tab_index=-1,
+        alt="回到顶部显示控制",
+    )

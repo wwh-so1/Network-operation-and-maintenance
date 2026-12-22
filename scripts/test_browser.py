@@ -155,6 +155,32 @@ def _assert_accessible_controls(page) -> None:
         assert style["overflow"] == "hidden"
 
 
+def _assert_composer_in_viewport(page, *, page_name: str) -> None:
+    """验证首屏输入卡与主要操作完整可见，不能被底部裁切。"""
+    viewport_height = page.evaluate("() => window.innerHeight")
+    controls = {
+        "输入卡": ".st-key-assistant_composer_form .stForm",
+        "发送按钮": ".st-key-assistant_submit button",
+        "添加截图": ".st-key-assistant_image_upload_action button",
+        "模型入口": (
+            ".st-key-assistant_model_setup_action button, "
+            ".st-key-assistant_model_edit_action button, "
+            ".st-key-assistant_dialog_model"
+        ),
+    }
+    for name, selector in controls.items():
+        box = _visible_box(page, selector)
+        top = float(box["y"])
+        bottom = top + float(box["height"])
+        assert top >= -1, (
+            f"{page_name}的{name}超出视口顶部：{top:.1f}px"
+        )
+        assert bottom <= viewport_height + 1, (
+            f"{page_name}的{name}被视口底部裁切："
+            f"底部 {bottom:.1f}px，视口高度 {viewport_height}px"
+        )
+
+
 def main() -> int:
     OUTPUT.mkdir(exist_ok=True)
     with sync_playwright() as playwright:
@@ -185,8 +211,16 @@ def main() -> int:
             "document.documentElement.scrollWidth - innerWidth"
         )
         assert desktop_overflow <= 0, f"桌面页面横向溢出 {desktop_overflow}px"
+        _assert_composer_in_viewport(page, page_name="桌面首屏")
         _assert_accessible_controls(page)
         _assert_tool_row_alignment(page)
+        page.wait_for_function(
+            """() => document.querySelector('a.back-to-top')
+                ?.dataset.scrollVisible === 'false'"""
+        )
+        assert not page.locator("a.back-to-top").is_visible(), (
+            "位于页面顶部时不应显示“回到顶部”按钮"
+        )
         page.screenshot(path=str(OUTPUT / "desktop-console.png"), full_page=False)
         upload_trigger = page.locator(
             ".st-key-assistant_image_upload_action button"
@@ -207,8 +241,16 @@ def main() -> int:
         ).wait_for()
         model_trigger.click()
         page.locator("main").evaluate("element => element.scrollTop = element.scrollHeight")
+        page.wait_for_function(
+            """() => document.querySelector('a.back-to-top')
+                ?.dataset.scrollVisible === 'true'"""
+        )
         page.locator("a.back-to-top").click()
         page.wait_for_function("document.querySelector('main').scrollTop === 0")
+        page.wait_for_function(
+            """() => document.querySelector('a.back-to-top')
+                ?.dataset.scrollVisible === 'false'"""
+        )
         page.get_by_label("描述故障现象或继续追问").fill(
             "能上内网不能上网，NAT可能有问题"
         )
@@ -280,7 +322,15 @@ def main() -> int:
             "document.documentElement.scrollWidth - innerWidth"
         )
         assert zoom_overflow <= 0, f"高缩放比例页面横向溢出 {zoom_overflow}px"
+        _assert_composer_in_viewport(zoomed, page_name="高缩放首屏")
         zoomed.screenshot(path=str(OUTPUT / "zoomed-console.png"), full_page=False)
+
+        short = browser.new_page(viewport={"width": 720, "height": 600})
+        short.goto(URL, wait_until="networkidle")
+        short.locator(".st-key-assistant_composer").wait_for()
+        short.locator(".st-key-assistant_composer_form").wait_for()
+        _assert_composer_in_viewport(short, page_name="矮窗口首屏")
+        short.screenshot(path=str(OUTPUT / "short-console.png"), full_page=False)
 
         mobile = browser.new_page(viewport={"width": 390, "height": 844})
         mobile.emulate_media(reduced_motion="reduce")
@@ -291,6 +341,7 @@ def main() -> int:
         if collapse_sidebar.count() and collapse_sidebar.first.is_visible():
             collapse_sidebar.first.click()
         mobile.wait_for_timeout(500)
+        _assert_composer_in_viewport(mobile, page_name="手机首屏")
         _assert_tool_row_alignment(mobile, compact=True)
         mobile.get_by_text("知识库浏览", exact=True).click()
         mobile.get_by_role(
