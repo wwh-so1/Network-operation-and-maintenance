@@ -203,6 +203,25 @@ class AssistantUITests(unittest.TestCase):
             "deepseek",
         )
 
+    def test_quick_model_setup_rejects_incomplete_custom_endpoint(self):
+        self.at.run()
+        self.at.text_input(key="quick_model_api_key").set_value(
+            "temporary-key"
+        )
+        save = next(
+            button
+            for button in self.at.button
+            if button.label == "保存并启用"
+        )
+        save.click()
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        self.assertNotIn("model_session_config", self.at.session_state)
+        errors = "\n".join(element.value for element in self.at.error)
+        self.assertIn("模型接口地址", errors)
+        self.assertIn("模型名称", errors)
+
     def test_quick_model_setup_can_save_and_test_local_connection(self):
         self.at.run()
         self.at.text_input(key="quick_model_name").set_value(

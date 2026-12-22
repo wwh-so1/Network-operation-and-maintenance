@@ -135,6 +135,7 @@ def render_quick_model_setup(
     )
     preset = provider_preset(str(provider_id))
     model_options = list(preset.models)
+    custom_endpoint = preset.id == "openai-compatible"
     selected_common_model = ""
     if model_options:
         selected_common_model = st.selectbox(
@@ -149,41 +150,40 @@ def render_quick_model_setup(
             key="quick_model_choice",
             help="优先选择服务商常用模型；需要其他版本时可在下方填写自定义名称。",
         )
+    validation_notice = st.empty()
     with st.form(
         "quick_model_settings_form",
         clear_on_submit=True,
         border=True,
     ):
+        if custom_endpoint:
+            guidance = (
+                "自定义接口需要先填写模型名称和完整接口地址；"
+                "无认证的私有网关可以留空密钥。"
+            )
+        elif preset.id == "ollama":
+            guidance = "本机 Ollama 已提供默认地址和模型，通常无需 API 密钥。"
+        else:
+            guidance = (
+                f"{preset.label} 已提供推荐地址和模型，填写 API 密钥后即可启用。"
+            )
         st.caption(
-            "选择服务商并填写密钥即可启用。接口地址留空时自动使用推荐值；"
-            "预算、视觉模型等高级项仍在侧边栏设置。"
-        )
-        api_key = st.text_input(
-            "API 密钥",
-            value="",
-            type="password",
-            key="quick_model_api_key",
-            placeholder=(
-                "无需密钥，可留空"
-                if preset.id == "ollama"
-                else (
-                    "已配置时可留空"
-                    if current.api_key
-                    and current.provider == preset.id
-                    else "粘贴服务商 API 密钥"
-                )
-            ),
-            autocomplete="off",
+            guidance
+            + "预算、视觉模型等高级项仍在侧边栏设置。"
         )
         with st.expander(
-            "自定义模型与接口地址（高级，可选）",
+            (
+                "模型名称与接口地址（必填）"
+                if custom_endpoint
+                else "自定义模型与接口地址（高级，可选）"
+            ),
             expanded=(
-                preset.id == "openai-compatible"
+                custom_endpoint
                 or not model_options
             ),
         ):
             model = st.text_input(
-                "自定义模型（可选）",
+                "模型名称" if custom_endpoint else "自定义模型（可选）",
                 value=(
                     current.model
                     if current.provider == preset.id
@@ -194,7 +194,7 @@ def render_quick_model_setup(
                 placeholder=(
                     "留空使用上方所选模型"
                     if model_options
-                    else "填写模型 ID"
+                    else "填写服务商控制台中的模型 ID"
                 ),
             )
             api_url = st.text_input(
@@ -210,8 +210,33 @@ def render_quick_model_setup(
                     if preset.api_url
                     else "https://模型服务域名/v1/chat/completions"
                 ),
-                help="只有私有网关或非默认地址才需要填写。",
+                help=(
+                    "填写完整的聊天补全地址，或可自动补全的 /v1 基地址。"
+                    if custom_endpoint
+                    else "只有私有网关或非默认地址才需要填写。"
+                ),
             )
+        api_key = st.text_input(
+            "API 密钥（可选）" if custom_endpoint or preset.id == "ollama" else "API 密钥",
+            value="",
+            type="password",
+            key="quick_model_api_key",
+            placeholder=(
+                "无需密钥，可留空"
+                if preset.id == "ollama"
+                else (
+                    "已配置时可留空"
+                    if current.api_key
+                    and current.provider == preset.id
+                    else (
+                        "无认证网关可留空"
+                        if custom_endpoint
+                        else "粘贴服务商 API 密钥"
+                    )
+                )
+            ),
+            autocomplete="off",
+        )
         action_columns = st.columns(2, gap="small")
         with action_columns[0]:
             save_clicked = st.form_submit_button(
@@ -254,8 +279,11 @@ def render_quick_model_setup(
                 f"{preset.label} 需要 API 密钥；如果使用无密钥私有网关，"
                 "请选择“自定义 OpenAI 兼容接口”。"
             )
+        if not candidate.is_ready:
+            missing = "、".join(candidate.missing_field_labels)
+            raise ModelConfigurationError(f"请先填写{missing}。")
     except ModelConfigurationError as exc:
-        st.error(str(exc))
+        validation_notice.error(str(exc))
         return
     context_changed = model_context_changed(current, candidate)
     if context_changed:

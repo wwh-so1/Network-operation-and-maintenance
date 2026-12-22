@@ -195,6 +195,17 @@ def main() -> int:
         page.get_by_role("button", name="选择文件").wait_for()
         page.get_by_role("button", name="选择图片").wait_for()
         upload_trigger.click()
+        model_trigger = page.locator(
+            ".st-key-assistant_model_setup_action button"
+        ).first
+        model_trigger.click()
+        page.get_by_label("API 密钥（可选）").fill("not-a-real-key")
+        page.get_by_role("button", name="保存并启用").click()
+        page.get_by_text(
+            "请先填写模型接口地址、模型名称。",
+            exact=True,
+        ).wait_for()
+        model_trigger.click()
         page.locator("main").evaluate("element => element.scrollTop = element.scrollHeight")
         page.locator("a.back-to-top").click()
         page.wait_for_function("document.querySelector('main').scrollTop === 0")
