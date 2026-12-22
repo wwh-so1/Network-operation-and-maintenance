@@ -273,6 +273,31 @@ def main() -> int:
         assert 0 <= answer_box["y"] < 500, (
             f"提交后应定位到新回答开头，实际位置 {answer_box['y']}"
         )
+        page.get_by_text(
+            "配置模型后可使用：继续深入、验证命令和风险检查。",
+            exact=True,
+        ).wait_for()
+        assert page.get_by_role("button", name="继续深入").count() == 0, (
+            "未配置模型时不应展示不可用的追问按钮"
+        )
+        page.get_by_role("button", name="新建诊断").click()
+        page.get_by_text(
+            "新建会清空当前对话、截图和诊断依据，无法恢复。",
+            exact=True,
+        ).wait_for()
+        assert page.get_by_text(
+            "能上内网不能上网，NAT可能有问题",
+            exact=True,
+        ).first.is_visible(), "打开新建诊断确认前不应清空当前对话"
+        page.get_by_role("button", name="清空并开始新诊断").click()
+        page.get_by_text(
+            "你想让我们在 运维手册 中诊断什么？",
+            exact=True,
+        ).wait_for()
+        assert page.get_by_text(
+            "能上内网不能上网，NAT可能有问题",
+            exact=True,
+        ).count() == 0, "确认新建诊断后才应清空当前对话"
         page.get_by_text("知识库浏览", exact=True).click()
         page.get_by_role(
             "heading",

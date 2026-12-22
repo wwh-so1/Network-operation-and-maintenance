@@ -600,11 +600,19 @@ def render_assistant(
     if has_conversation:
         header_col, clear_col = st.columns([5, 1])
         header_col.markdown("**智能故障诊断**")
-        clear_clicked = clear_col.button(
+        with clear_col.popover(
             "新建诊断",
             key="assistant_clear",
             width="stretch",
-        )
+        ):
+            st.caption(
+                "新建会清空当前对话、截图和诊断依据，无法恢复。"
+            )
+            clear_clicked = st.button(
+                "清空并开始新诊断",
+                key="assistant_clear_confirm",
+                width="stretch",
+            )
     if clear_clicked:
         st.session_state["assistant_messages"] = []
         st.session_state["assistant_pending"] = ""
@@ -708,40 +716,46 @@ def render_assistant(
                 st.caption("　｜　".join(metadata))
             message_id = message.get("message_id")
             if message["role"] == "assistant" and message_id:
-                followup_cols = st.columns(3)
-                followups = (
-                    (
-                        "继续深入",
-                        "请基于上一轮回答继续深入分析，补充关键依据、"
-                        "不同假设和下一步验证顺序。",
-                        "deep",
-                    ),
-                    (
-                        "验证命令",
-                        "请给出上一轮建议对应的验证命令，说明执行位置、"
-                        "预期正常结果和异常时的含义。",
-                        "standard",
-                    ),
-                    (
-                        "风险检查",
-                        "请检查上一轮方案的风险、前置条件、影响范围和回退步骤。",
-                        "change",
-                    ),
+                model_ready_for_followup = bool(
+                    config.is_ready and not config_error
                 )
-                for column, (label, prompt, mode) in zip(
-                    followup_cols, followups
-                ):
-                    column.button(
-                        label,
-                        key=f"assistant_followup_{mode}_{message_id}",
-                        on_click=_queue_assistant_followup,
-                        args=(prompt, mode),
-                        disabled=(
-                            not config.is_ready
-                            or bool(config_error)
-                            or bool(st.session_state["assistant_pending"])
+                if model_ready_for_followup:
+                    followup_cols = st.columns(3)
+                    followups = (
+                        (
+                            "继续深入",
+                            "请基于上一轮回答继续深入分析，补充关键依据、"
+                            "不同假设和下一步验证顺序。",
+                            "deep",
                         ),
-                        width="stretch",
+                        (
+                            "验证命令",
+                            "请给出上一轮建议对应的验证命令，说明执行位置、"
+                            "预期正常结果和异常时的含义。",
+                            "standard",
+                        ),
+                        (
+                            "风险检查",
+                            "请检查上一轮方案的风险、前置条件、影响范围和回退步骤。",
+                            "change",
+                        ),
+                    )
+                    for column, (label, prompt, mode) in zip(
+                        followup_cols, followups
+                    ):
+                        column.button(
+                            label,
+                            key=f"assistant_followup_{mode}_{message_id}",
+                            on_click=_queue_assistant_followup,
+                            args=(prompt, mode),
+                            disabled=bool(
+                                st.session_state["assistant_pending"]
+                            ),
+                            width="stretch",
+                        )
+                else:
+                    st.caption(
+                        "配置模型后可使用：继续深入、验证命令和风险检查。"
                     )
                 feedback = st.session_state.get("assistant_feedback", {})
                 selected = feedback.get(message_id)
