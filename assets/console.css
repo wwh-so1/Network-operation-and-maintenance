@@ -828,7 +828,8 @@ button:disabled {
     }
 }
 @media (max-width: 640px) {
-    .block-container {padding: 3.15rem 0.9rem 2.5rem !important;}
+    /* 底部为悬浮“回到顶部”预留安全区，滚动到底时最后内容仍可完整露出。 */
+    .block-container {padding: 3.15rem 0.9rem 4.25rem !important;}
     .workspace-hero {padding: 2rem 0.1rem 1.7rem; text-align: left;}
     .workspace-hero h1 {font-size: 2.05rem; letter-spacing: -0.04em;}
     .workspace-hero > p {margin-left: 0; font-size: 0.92rem;}

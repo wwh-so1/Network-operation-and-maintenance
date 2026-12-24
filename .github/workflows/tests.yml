@@ -146,7 +146,8 @@ jobs:
 
   macos-test:
     runs-on: macos-latest
-    timeout-minutes: 15
+    # macOS 运行器排队较久，超时同时覆盖排队和执行时间。
+    timeout-minutes: 45
     steps:
       - name: 检出代码
         uses: actions/checkout@v5

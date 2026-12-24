@@ -449,6 +449,49 @@ def main() -> int:
         overflow = mobile.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert overflow <= 0, f"手机页面横向溢出 {overflow}px"
         mobile.screenshot(path=str(OUTPUT / "mobile-console.png"), full_page=False)
+        # Streamlit 会懒加载剩余内容，滚动高度增长后需再次定位到真正的页面底部。
+        for _ in range(3):
+            mobile.locator("main").evaluate(
+                """element => {
+                    if (document.activeElement instanceof HTMLElement) {
+                        document.activeElement.blur();
+                    }
+                    element.style.scrollBehavior = "auto";
+                    element.scrollTop = element.scrollHeight;
+                }"""
+            )
+            mobile.wait_for_timeout(300)
+        mobile.locator("a.back-to-top").wait_for(state="visible")
+        clearance = mobile.evaluate(
+            """() => {
+                const main = document.querySelector('main');
+                const fab = document.querySelector('a.back-to-top');
+                const footer = [...document.querySelectorAll('main p')]
+                    .find(element =>
+                        element.textContent.includes(
+                            '网络运维工具手册 · 智能网络故障诊断系统'
+                        )
+                    );
+                if (!main || !fab || !footer) return null;
+                const fabRect = fab.getBoundingClientRect();
+                const footerRect = footer.getBoundingClientRect();
+                return {
+                    scrollTop: main.scrollTop,
+                    clientHeight: main.clientHeight,
+                    scrollHeight: main.scrollHeight,
+                    fabTop: fabRect.top,
+                    footerBottom: footerRect.bottom,
+                };
+            }"""
+        )
+        assert clearance is not None
+        assert (
+            clearance["scrollTop"] + clearance["clientHeight"]
+            >= clearance["scrollHeight"] - 4
+        ), f"手机页面应已滚动到底部：{clearance}"
+        assert (
+            clearance["footerBottom"] <= clearance["fabTop"] + 1
+        ), f"回到顶部按钮遮挡了页面底部内容：{clearance}"
         browser.close()
     print("浏览器关键流程测试通过，截图已写入 artifacts/")
     return 0
