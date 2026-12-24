@@ -165,6 +165,36 @@ class AssistantUITests(unittest.TestCase):
             "deepseek-future-model",
         )
 
+    def test_full_model_settings_provider_switch_updates_preset(self):
+        self.at.run()
+        self.at.selectbox(key="model_settings_provider").set_value("deepseek")
+        self.at.run()
+        self.assertEqual(
+            self.at.selectbox(key="model_settings_model_select").value,
+            "deepseek-chat",
+        )
+        self.assertEqual(
+            self.at.text_input(key="model_settings_url").value,
+            "https://api.deepseek.com/chat/completions",
+        )
+
+        self.at.selectbox(key="model_settings_provider").set_value("openai")
+        self.at.run()
+
+        self.assertFalse(self.at.exception)
+        self.assertEqual(
+            self.at.selectbox(key="model_settings_provider").value,
+            "openai",
+        )
+        self.assertEqual(
+            self.at.selectbox(key="model_settings_model_select").value,
+            "gpt-4.1-mini",
+        )
+        self.assertEqual(
+            self.at.text_input(key="model_settings_url").value,
+            "https://api.openai.com/v1/chat/completions",
+        )
+
     def test_quick_model_setup_enables_provider_from_dialog(self):
         self.at.run()
         self.at.selectbox(key="quick_model_provider").set_value("deepseek")
