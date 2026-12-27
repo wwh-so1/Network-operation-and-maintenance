@@ -362,6 +362,15 @@ def main() -> int:
             "配置模型后可使用：继续深入、验证命令和风险检查。",
             exact=True,
         ).wait_for()
+        page.get_by_text("参考资料 3 条", exact=False).wait_for()
+        page.get_by_text("引用核验通过：", exact=False).wait_for()
+        page.get_by_text(
+            "引用核验通过：全部 3 条均被引用",
+            exact=False,
+        ).wait_for()
+        assert page.get_by_text("本次参考资料", exact=False).count() == 0, (
+            "参考案例编号不应在元数据中重复列出"
+        )
         assert page.get_by_role("button", name="继续深入").count() == 0, (
             "未配置模型时不应展示不可用的追问按钮"
         )

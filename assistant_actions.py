@@ -159,7 +159,7 @@ def _local_diagnosis_reply(
     )
     lines.extend(
         [
-            f"### 首选判断：{top_case['id']}",
+            f"### 首选判断：[{top_case['id']}]",
             f"**{top_case['title']}**",
             f"- **匹配信息**：综合相似度 {top.score:.1%}"
             f" ｜ 严重程度：{top_case['severity']}"

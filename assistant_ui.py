@@ -698,7 +698,9 @@ def render_assistant(
             references = message.get("references", [])
             metadata: list[str] = []
             if references:
-                metadata.append("本次参考资料：" + "、".join(references))
+                metadata.append(
+                    f"参考资料 {len(references)} 条：" + "、".join(references)
+                )
             if message.get("duration_ms") is not None:
                 metadata.append(f"生成耗时：{message['duration_ms'] / 1000:.1f} 秒")
             if message.get("attempts", 1) > 1:
@@ -720,7 +722,12 @@ def render_assistant(
                 if invalid:
                     metadata.append("引用异常：" + "、".join(invalid))
                 elif valid:
-                    metadata.append("已核验引用：" + "、".join(valid))
+                    if references and set(valid) == set(references):
+                        metadata.append(
+                            f"引用核验通过：全部 {len(references)} 条均被引用"
+                        )
+                    else:
+                        metadata.append("引用核验通过：" + "、".join(valid))
                 elif references:
                     metadata.append("引用核验：模型未标注案例编号")
             if metadata:

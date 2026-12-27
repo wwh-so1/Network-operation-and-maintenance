@@ -465,6 +465,9 @@ class AssistantUITests(unittest.TestCase):
         captions = "\n".join(element.value for element in self.at.caption)
         self.assertIn("请先确认 NAT 策略与出口地址", page_text)
         self.assertIn("INET-01", captions)
+        self.assertIn("参考资料 3 条", captions)
+        self.assertIn("模型未标注案例编号", captions)
+        self.assertNotIn("本次参考资料", captions)
         self.assertNotIn("ui-secret-not-for-browser", page_text + captions)
         self.assertEqual(len(self.server.requests), 1)
         sent_context = self.server.requests[0]["body"]["messages"][0]["content"]
