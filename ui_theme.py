@@ -104,8 +104,66 @@ def apply_console_theme() -> None:
                 const observer = new parentWindow.MutationObserver(sync);
                 observer.observe(scroller, { childList: true, subtree: true });
             }
+            const annotateComposer = () => {
+                const textarea = parentDocument.querySelector(
+                    ".st-key-assistant_composer textarea"
+                );
+                if (!textarea) return;
+                textarea.setAttribute(
+                    "aria-description",
+                    "按 Enter 发送，按 Shift+Enter 换行"
+                );
+                textarea.setAttribute(
+                    "title",
+                    "按 Enter 发送，按 Shift+Enter 换行"
+                );
+            };
+            if (
+                parentDocument.documentElement.dataset
+                    .assistantEnterBound !== "true"
+            ) {
+                parentDocument.documentElement.dataset
+                    .assistantEnterBound = "true";
+                parentDocument.addEventListener("keydown", (event) => {
+                    if (
+                        event.key !== "Enter" ||
+                        event.shiftKey ||
+                        event.ctrlKey ||
+                        event.altKey ||
+                        event.metaKey ||
+                        event.isComposing ||
+                        event.keyCode === 229
+                    ) {
+                        return;
+                    }
+                    const textarea = event.target.closest?.(
+                        ".st-key-assistant_composer textarea"
+                    );
+                    if (!textarea || textarea.disabled || textarea.readOnly) {
+                        return;
+                    }
+                    event.preventDefault();
+                    if (event.repeat) {
+                        return;
+                    }
+                    const submit = parentDocument.querySelector(
+                        ".st-key-assistant_submit button"
+                    );
+                    const hasText = textarea.value.trim().length > 0;
+                    const hasImage = Boolean(
+                        parentDocument.querySelector(
+                            ".st-key-assistant_composer .assistant-upload-count"
+                        )
+                    );
+                    if (submit && !submit.disabled && (hasText || hasImage)) {
+                        submit.click();
+                    }
+                }, true);
+            }
             sync();
+            annotateComposer();
             parentWindow.requestAnimationFrame(sync);
+            parentWindow.requestAnimationFrame(annotateComposer);
         })();
         </script>
         """,

@@ -269,9 +269,47 @@ def main() -> int:
             """() => document.querySelector('a.back-to-top')
                 ?.dataset.scrollVisible === 'false'"""
         )
-        page.get_by_label("描述故障现象或继续追问").fill(
-            "能上内网不能上网，NAT可能有问题"
+        page.wait_for_function(
+            "document.documentElement.dataset.assistantEnterBound"
+            " === 'true'"
         )
+        composer = page.get_by_label("描述故障现象或继续追问")
+        composer.fill("第一行")
+        composer.press("Shift+Enter")
+        composer.type("第二行")
+        assert composer.input_value() == "第一行\n第二行", (
+            "Shift+Enter 应输入换行而不是发送"
+        )
+        assert page.get_by_text("当前未调用大模型", exact=False).count() == 0
+        composer.evaluate(
+            """element => element.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                    key: "Enter",
+                    bubbles: true,
+                    cancelable: true,
+                    isComposing: true,
+                })
+            )"""
+        )
+        page.wait_for_timeout(200)
+        assert page.get_by_text("当前未调用大模型", exact=False).count() == 0, (
+            "输入法组合态下的 Enter 不应发送"
+        )
+        composer.evaluate(
+            """element => element.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                    key: "Enter",
+                    bubbles: true,
+                    cancelable: true,
+                    repeat: true,
+                })
+            )"""
+        )
+        page.wait_for_timeout(200)
+        assert page.get_by_text("当前未调用大模型", exact=False).count() == 0, (
+            "长按 Enter 的重复按键事件不应重复发送"
+        )
+        composer.fill("能上内网不能上网，NAT可能有问题")
         page.wait_for_timeout(250)
         send_color = page.locator(
             ".st-key-assistant_submit button"
@@ -279,7 +317,7 @@ def main() -> int:
         assert send_color == "rgb(13, 13, 13)", (
             f"输入问题后发送按钮应进入可用状态：{send_color}"
         )
-        page.locator(".st-key-assistant_submit button").click()
+        composer.press("Enter")
         answer = page.get_by_text(
             "当前未调用大模型",
             exact=False,
