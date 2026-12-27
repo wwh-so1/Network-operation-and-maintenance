@@ -849,6 +849,32 @@ button:disabled {
         min-width: 100% !important;
         flex: 1 1 100% !important;
     }
+    .stMain [data-testid="stHorizontalBlock"]:has(
+        [class*="st-key-assistant_helpful_"]
+    ) {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex-wrap: nowrap !important;
+        align-items: stretch !important;
+        gap: 0.65rem !important;
+    }
+    .stMain [data-testid="stHorizontalBlock"]:has(
+        [class*="st-key-assistant_helpful_"]
+    ) > [data-testid="stColumn"]:nth-child(3) {display: none !important;}
+    .stMain [data-testid="stHorizontalBlock"]:has(
+        [class*="st-key-assistant_helpful_"]
+    ) > [data-testid="stColumn"]:nth-child(1),
+    .stMain [data-testid="stHorizontalBlock"]:has(
+        [class*="st-key-assistant_helpful_"]
+    ) > [data-testid="stColumn"]:nth-child(2) {
+        flex: 1 1 0 !important;
+        width: auto !important;
+        max-width: none !important;
+        min-width: 0 !important;
+    }
+    .stMain [data-testid="stHorizontalBlock"]:has(
+        [class*="st-key-assistant_helpful_"]
+    ) .stButton > button {min-height: 44px;}
     .stMain [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px !important;}
     .st-key-kpi_cases,
     .st-key-kpi_categories,

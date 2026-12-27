@@ -117,7 +117,26 @@ def apply_console_theme() -> None:
                     "title",
                     "按 Enter 发送，按 Shift+Enter 换行"
                 );
+                const instructions = parentDocument.querySelector(
+                    ".st-key-assistant_composer "
+                    + '[data-testid="InputInstructions"] > span:first-child'
+                );
+                const hint = "Enter 发送 · Shift+Enter 换行";
+                if (instructions && instructions.textContent !== hint) {
+                    instructions.textContent = hint;
+                }
             };
+            if (scroller.dataset.assistantHintBound !== "true") {
+                scroller.dataset.assistantHintBound = "true";
+                const hintObserver = new parentWindow.MutationObserver(
+                    annotateComposer
+                );
+                hintObserver.observe(scroller, {
+                    childList: true,
+                    subtree: true,
+                    characterData: true,
+                });
+            }
             if (
                 parentDocument.documentElement.dataset
                     .assistantEnterBound !== "true"
@@ -159,11 +178,21 @@ def apply_console_theme() -> None:
                         submit.click();
                     }
                 }, true);
+                parentDocument.addEventListener("focusin", (event) => {
+                    if (
+                        event.target.closest?.(
+                            ".st-key-assistant_composer textarea"
+                        )
+                    ) {
+                        parentWindow.requestAnimationFrame(annotateComposer);
+                    }
+                }, true);
             }
             sync();
             annotateComposer();
             parentWindow.requestAnimationFrame(sync);
             parentWindow.requestAnimationFrame(annotateComposer);
+            parentWindow.setTimeout(annotateComposer, 300);
         })();
         </script>
         """,

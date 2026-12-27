@@ -274,6 +274,15 @@ def main() -> int:
             " === 'true'"
         )
         composer = page.get_by_label("描述故障现象或继续追问")
+        composer.focus()
+        page.get_by_text(
+            "Enter 发送 · Shift+Enter 换行",
+            exact=True,
+        ).wait_for()
+        assert page.get_by_text(
+            "Press Ctrl+Enter to submit form",
+            exact=True,
+        ).count() == 0, "输入框不应继续显示旧的 Ctrl+Enter 英文提示"
         composer.fill("第一行")
         composer.press("Shift+Enter")
         composer.type("第二行")
@@ -570,6 +579,36 @@ def main() -> int:
         assert (
             clearance["footerBottom"] <= clearance["fabTop"] + 1
         ), f"回到顶部按钮遮挡了页面底部内容：{clearance}"
+
+        mobile_chat = browser.new_page(viewport={"width": 390, "height": 844})
+        mobile_chat.goto(URL, wait_until="networkidle")
+        mobile_chat.wait_for_function(
+            "document.documentElement.dataset.assistantEnterBound"
+            " === 'true'"
+        )
+        chat_composer = mobile_chat.get_by_label("描述故障现象或继续追问")
+        chat_composer.fill("能上内网不能上网，NAT可能有问题")
+        chat_composer.press("Enter")
+        helpful_button = mobile_chat.get_by_role("button", name="有帮助")
+        helpful_button.wait_for()
+        helpful_box = helpful_button.bounding_box()
+        unsolved_box = mobile_chat.get_by_role(
+            "button",
+            name="未解决",
+        ).bounding_box()
+        assert helpful_box is not None and unsolved_box is not None
+        assert abs(helpful_box["y"] - unsolved_box["y"]) <= 1, (
+            "手机端有帮助和未解决按钮应并排显示"
+        )
+        assert helpful_box["width"] > 120 and unsolved_box["width"] > 120
+        helpful_button.scroll_into_view_if_needed()
+        mobile_chat.wait_for_timeout(200)
+        mobile_chat.screenshot(
+            path=str(OUTPUT / "mobile-answer-actions.png"),
+            full_page=False,
+        )
+        helpful_button.click()
+        mobile_chat.get_by_text("你的反馈：有帮助", exact=True).wait_for()
         browser.close()
     print("浏览器关键流程测试通过，截图已写入 artifacts/")
     return 0
