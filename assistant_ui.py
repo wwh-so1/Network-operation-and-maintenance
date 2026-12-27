@@ -644,35 +644,46 @@ def render_assistant(
             _render_image_previews(message.get("attachments", []))
             matches = message.get("matches", [])
             if matches:
+                local_only = bool(message.get("local_only"))
                 with st.expander(
-                    f"本地诊断依据（前 {len(matches)} 条）",
+                    (
+                        "查看完整诊断与执行参数"
+                        if local_only
+                        else f"本地诊断依据（前 {len(matches)} 条）"
+                    ),
                     expanded=False,
                 ):
-                    confidence = message.get("retrieval_confidence", {})
-                    if isinstance(confidence, dict):
+                    if local_only:
                         st.caption(
-                            f"候选置信度：{confidence.get('label', '未知')}"
-                            f"（最高相似度 {float(confidence.get('top_score', 0)):.1%}）"
-                            f"。{confidence.get('guidance', '')}"
+                            "回答中已汇总前 3 条本地候选；完整诊断页可查看"
+                            "全部评分、动态排障向导、执行参数和报告下载。"
                         )
-                    for rank, match in enumerate(matches, start=1):
-                        st.markdown(
-                            f"**{rank}. [{match['id']}] {match['title']}**"
-                            f"　综合相似度 {float(match['score']):.1%}"
+                    else:
+                        confidence = message.get("retrieval_confidence", {})
+                        if isinstance(confidence, dict):
+                            st.caption(
+                                f"候选置信度：{confidence.get('label', '未知')}"
+                                f"（最高相似度 {float(confidence.get('top_score', 0)):.1%}）"
+                                f"。{confidence.get('guidance', '')}"
+                            )
+                        for rank, match in enumerate(matches, start=1):
+                            st.markdown(
+                                f"**{rank}. [{match['id']}] {match['title']}**"
+                                f"　综合相似度 {float(match['score']):.1%}"
+                            )
+                            st.caption(
+                                f"分类：{kb.category_name(str(match.get('category', '')))}"
+                                f"　｜　严重程度：{match.get('severity', '')}"
+                            )
+                        render_vendor_guidance(
+                            str(
+                                message.get("diagnosis_query")
+                                or message.get("retrieval_query")
+                                or ""
+                            ),
+                            str(matches[0].get("category", "")),
+                            key_prefix=f"assistant_{message_index}",
                         )
-                        st.caption(
-                            f"分类：{kb.category_name(str(match.get('category', '')))}"
-                            f"　｜　严重程度：{match.get('severity', '')}"
-                        )
-                    render_vendor_guidance(
-                        str(
-                            message.get("diagnosis_query")
-                            or message.get("retrieval_query")
-                            or ""
-                        ),
-                        str(matches[0].get("category", "")),
-                        key_prefix=f"assistant_{message_index}",
-                    )
                     if message_id := message.get("message_id"):
                         st.button(
                             "进入完整故障诊断",

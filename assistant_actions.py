@@ -148,20 +148,39 @@ def _local_diagnosis_reply(
         f"{float(confidence['top_score']):.1%}）。{confidence['guidance']}"
     )
     lines.append("")
-    for rank, hit in enumerate(list(hits)[:3], start=1):
-        case = hit.case
-        cause = case["causes"][0] if case.get("causes") else "暂无"
-        solution = case["solutions"][0] if case.get("solutions") else "暂无"
-        lines.extend(
-            [
-                f"### {rank}. [{case['id']}] {case['title']}",
-                f"- 综合相似度：{hit.score:.1%}",
-                f"- 分类：{kb.category_name(case['category'])}；严重程度：{case['severity']}",
-                f"- 首要原因：{cause}",
-                f"- 首要处置：{solution}",
-                "",
-            ]
-        )
+    ranked_hits = list(hits)[:3]
+    top = ranked_hits[0]
+    top_case = top.case
+    top_cause = (
+        top_case["causes"][0] if top_case.get("causes") else "暂无"
+    )
+    top_solution = (
+        top_case["solutions"][0] if top_case.get("solutions") else "暂无"
+    )
+    lines.extend(
+        [
+            f"### 首选判断：{top_case['id']}",
+            f"**{top_case['title']}**",
+            f"- **匹配信息**：综合相似度 {top.score:.1%}"
+            f" ｜ 严重程度：{top_case['severity']}"
+            f" ｜ 分类：{kb.category_name(top_case['category'])}",
+            f"- **首要原因**：{top_cause}",
+            f"- **首要处置**：{top_solution}",
+            "",
+        ]
+    )
+    if len(ranked_hits) > 1:
+        lines.append("#### 其他候选（用于交叉验证）")
+        for rank, hit in enumerate(ranked_hits[1:], start=2):
+            case = hit.case
+            cause = case["causes"][0] if case.get("causes") else "暂无"
+            solution = case["solutions"][0] if case.get("solutions") else "暂无"
+            lines.append(
+                f"- **{rank}. [{case['id']}] {case['title']}**："
+                f"相似度 {hit.score:.1%}，严重程度 {case['severity']}。"
+                f"原因：{cause}；处置：{solution}"
+            )
+        lines.append("")
     if query:
         lines.extend(
             format_local_guidance(
@@ -169,7 +188,9 @@ def _local_diagnosis_reply(
                 str(list(hits)[0].case.get("category", "")),
             )
         )
-    lines.append("可在下方展开本地证据并进入完整诊断页，查看动态排障向导和执行参数。")
+    lines.append(
+        "可在下方打开完整故障诊断，查看全部候选、动态排障向导和执行参数。"
+    )
     return "\n".join(lines).strip()
 
 

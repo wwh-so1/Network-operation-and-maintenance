@@ -862,6 +862,10 @@ button:disabled {
     .assistant-welcome {padding: clamp(56px, 12vh, 112px) 0.35rem 1rem;}
     .assistant-welcome-title {font-size: clamp(1.32rem, 6.5vw, 1.72rem); letter-spacing: -0.04em;}
     .assistant-welcome-break {display: block;}
+    .stChatMessage h3,
+    [data-testid="stChatMessage"] h3 {font-size: 1.14rem; line-height: 1.42;}
+    .stChatMessage h4,
+    [data-testid="stChatMessage"] h4 {font-size: 1rem; line-height: 1.45;}
     .st-key-assistant_composer {padding-bottom: 0;}
     .stMain .st-key-assistant_composer_form .stForm {
         padding: 0.85rem 0.85rem 3.15rem;

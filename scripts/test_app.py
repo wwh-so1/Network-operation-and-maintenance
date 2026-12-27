@@ -137,8 +137,8 @@ def main() -> int:
     check(expected_case["solutions"][0] in result_text, "本地结果展示 INET-01 首要处置")
     check("综合相似度" in result_text, "本地结果展示相似度")
     check(
-        "本地诊断依据（前 3 条）" in "\n".join(e.label for e in at.expander),
-        "大模型回复同屏保留本地诊断证据",
+        "查看完整诊断与执行参数" in "\n".join(e.label for e in at.expander),
+        "本地结果提供完整诊断与执行参数入口",
     )
     check(
         len(assistant_messages[-1].get("matches", [])) == 3,
