@@ -446,6 +446,26 @@ def main() -> int:
         if collapse_sidebar.count() and collapse_sidebar.first.is_visible():
             collapse_sidebar.first.click()
         mobile.wait_for_timeout(500)
+        nav_boxes = mobile.locator(
+            '[data-testid="stRadioOption"]'
+        ).evaluate_all(
+            """elements => elements.map(element => {
+                const rect = element.getBoundingClientRect();
+                return {
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                };
+            })"""
+        )
+        assert len(nav_boxes) == 5
+        assert all(box["height"] >= 44 for box in nav_boxes), (
+            f"手机导航触控高度不足：{nav_boxes}"
+        )
+        assert abs(nav_boxes[0]["y"] - nav_boxes[2]["y"]) <= 1
+        assert abs(nav_boxes[3]["y"] - nav_boxes[4]["y"]) <= 1
+        assert nav_boxes[3]["y"] > nav_boxes[0]["y"], "手机导航应排列为两行"
         _assert_composer_in_viewport(mobile, page_name="手机首屏")
         _assert_tool_row_alignment(mobile, compact=True)
         mobile.get_by_text("知识库浏览", exact=True).click()
