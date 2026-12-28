@@ -1,2 +1,2 @@
-playwright>=1.52,<2
+playwright>=1.66.1,<2
 coverage==7.18.0
