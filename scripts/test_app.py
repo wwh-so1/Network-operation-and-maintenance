@@ -132,9 +132,17 @@ def main() -> int:
     assistant_messages = at.session_state["assistant_messages"]
     check(assistant_messages[-1]["local_only"], "模型不可用时自动降级为本地诊断")
     check("INET-01" in result_text, "融合诊断 Top 结果命中 INET-01")
-    check("首要原因" in result_text and "首要处置" in result_text, "本地结果包含原因与处置")
-    check(expected_case["causes"][0] in result_text, "本地结果展示 INET-01 首要原因")
-    check(expected_case["solutions"][0] in result_text, "本地结果展示 INET-01 首要处置")
+    check(
+        "判断结果" in result_text and "结果来源" in result_text,
+        "本地结果明确给出判断结果与来源",
+    )
+    check(
+        "具体可能原因" in result_text and "建议先做" in result_text,
+        "本地结果包含多条具体原因与处置",
+    )
+    check(expected_case["causes"][0] in result_text, "本地结果展示 INET-01 具体原因")
+    check(expected_case["troubleshooting"][0] in result_text, "本地结果展示 INET-01 建议动作")
+    check(expected_case["solutions"][0] in result_text, "本地结果展示 INET-01 处置方向")
     check("综合相似度" in result_text, "本地结果展示相似度")
     check(
         "查看完整诊断与执行参数" in "\n".join(e.label for e in at.expander),

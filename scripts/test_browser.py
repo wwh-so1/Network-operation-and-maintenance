@@ -338,7 +338,16 @@ def main() -> int:
         assert 0 <= answer_box["y"] < 500, (
             f"提交后应定位到新回答开头，实际位置 {answer_box['y']}"
         )
-        page.get_by_text("首选判断：", exact=False).wait_for()
+        page.get_by_text("判断结果：", exact=False).wait_for()
+        page.get_by_text("结果来源：本地知识库案例", exact=False).wait_for()
+        page.get_by_text(
+            "具体可能原因（来源：本地知识库案例",
+            exact=False,
+        ).wait_for()
+        page.get_by_text(
+            "建议先做（来源：本地知识库案例",
+            exact=False,
+        ).wait_for()
         page.get_by_text(
             "其他候选（用于交叉验证）",
             exact=True,
@@ -355,7 +364,7 @@ def main() -> int:
             "回答中已汇总前 3 条本地候选",
             exact=False,
         ).wait_for()
-        assert page.get_by_text("厂商配置建议", exact=True).count() == 1, (
+        assert page.get_by_text("厂商配置建议", exact=False).count() == 1, (
             "厂商配置建议在本地回答中不应重复出现"
         )
         page.get_by_text(

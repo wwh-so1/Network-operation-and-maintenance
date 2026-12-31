@@ -143,32 +143,62 @@ def _local_diagnosis_reply(
     else:
         lines.append("当前未调用大模型，以下是基于本地知识库得到的诊断结果。")
     confidence = diagnosis_confidence(hits)
-    lines.append(
-        f"本地候选置信度：{confidence['label']}（最高相似度 "
-        f"{float(confidence['top_score']):.1%}）。{confidence['guidance']}"
-    )
     lines.append("")
     ranked_hits = list(hits)[:3]
     top = ranked_hits[0]
     top_case = top.case
-    top_cause = (
-        top_case["causes"][0] if top_case.get("causes") else "暂无"
-    )
-    top_solution = (
-        top_case["solutions"][0] if top_case.get("solutions") else "暂无"
-    )
+    if confidence["level"] == "high":
+        judgment = (
+            f"较可能为“{top_case['title']}”，建议优先验证该方向。"
+        )
+    elif confidence["level"] == "medium":
+        judgment = (
+            f"优先按“{top_case['title']}”方向排查，"
+            "但仅凭当前描述不能确认根因。"
+        )
+    else:
+        judgment = (
+            f"暂不能确定根因，“{top_case['title']}”仅作为弱候选。"
+        )
+    causes = list(top_case.get("causes", []))[:3]
+    actions = list(top_case.get("troubleshooting", []))[:2]
+    if not actions:
+        actions = list(top_case.get("solutions", []))[:2]
+    solutions = list(top_case.get("solutions", []))[:1]
     lines.extend(
         [
-            f"### 首选判断：[{top_case['id']}]",
-            f"**{top_case['title']}**",
+            f"### 判断结果：[{top_case['id']}]",
+            f"**{judgment}**",
+            f"- **置信程度**：{confidence['label']}（最高相似度 "
+            f"{float(confidence['top_score']):.1%}）。{confidence['guidance']}",
+            f"- **结果来源**：本地知识库案例 [{top_case['id']}]；"
+            "原因字段是待现场验证的可能原因。",
             f"- **匹配信息**：综合相似度 {top.score:.1%}"
             f" ｜ 严重程度：{top_case['severity']}"
             f" ｜ 分类：{kb.category_name(top_case['category'])}",
-            f"- **首要原因**：{top_cause}",
-            f"- **首要处置**：{top_solution}",
             "",
         ]
     )
+    if causes:
+        lines.append(
+            f"#### 具体可能原因（来源：本地知识库案例 [{top_case['id']}]）"
+        )
+        for index, cause in enumerate(causes, start=1):
+            lines.append(f"{index}. {cause}")
+        lines.append("")
+    if actions:
+        lines.append(
+            f"#### 建议先做（来源：本地知识库案例 [{top_case['id']}]）"
+        )
+        for index, action in enumerate(actions, start=1):
+            lines.append(f"{index}. {action}")
+        lines.append("")
+    if solutions:
+        lines.append(
+            f"#### 处置方向（来源：本地知识库案例 [{top_case['id']}]）"
+        )
+        lines.append(f"1. {solutions[0]}")
+        lines.append("")
     if len(ranked_hits) > 1:
         lines.append("#### 其他候选（用于交叉验证）")
         for rank, hit in enumerate(ranked_hits[1:], start=2):
@@ -177,6 +207,7 @@ def _local_diagnosis_reply(
             solution = case["solutions"][0] if case.get("solutions") else "暂无"
             lines.append(
                 f"- **{rank}. [{case['id']}] {case['title']}**："
+                f"来源：本地知识库案例 [{case['id']}]；"
                 f"相似度 {hit.score:.1%}，严重程度 {case['severity']}。"
                 f"原因：{cause}；处置：{solution}"
             )

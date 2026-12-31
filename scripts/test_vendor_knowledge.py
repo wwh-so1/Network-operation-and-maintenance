@@ -265,7 +265,11 @@ class VendorCatalogTests(unittest.TestCase):
             kb,
             query="华为交换机 VLAN 不通，Trunk 可能有问题",
         )
+        self.assertIn("判断结果：[", local)
+        self.assertIn("**结果来源**：本地知识库案例", local)
+        self.assertIn("具体可能原因（来源：本地知识库案例", local)
         self.assertIn("厂商配置建议", local)
+        self.assertIn("来源：内置厂商配置知识库（华为）", local)
         self.assertIn("华为｜VLAN、Trunk 与接入端口", local)
         self.assertIn("display vlan", local)
         self.assertIn("备份当前配置", local)

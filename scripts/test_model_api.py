@@ -993,6 +993,10 @@ class AssistantMessagesTests(unittest.TestCase):
         self.assertNotIn("[T-04]", context)
         self.assertIn("本地候选排名：第 1 名", context)
         self.assertIn("检索置信提示", context)
+        self.assertIn("判断结果：", context)
+        self.assertIn("来源：知识库案例", context)
+        self.assertIn("来源：一般性建议", context)
+        self.assertIn("来源：待现场验证假设", context)
         self.assertEqual(messages[-1], {"role": "user", "content": "怎么排查？"})
         self.assertLess(len(context), 10_000)
 
@@ -1156,6 +1160,10 @@ class AssistantMessagesTests(unittest.TestCase):
         self.assertIn("命中术语：NAT、默认路由", system)
         self.assertIn("## 初步研判", system)
         self.assertIn("## 变更风险与回退", system)
+        self.assertIn("第一行必须以", system)
+        self.assertIn("判断结果：", system)
+        self.assertIn("来源：知识库案例", system)
+        self.assertIn("来源：厂商配置资料", system)
         self.assertLessEqual(
             sum(len(item["content"]) for item in messages), 4_000
         )

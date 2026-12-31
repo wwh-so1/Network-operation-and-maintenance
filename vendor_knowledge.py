@@ -480,7 +480,7 @@ def format_local_guidance(
     if not guidance:
         if profile_key_for_category(category_id) is not None:
             return [
-                "### 厂商配置建议",
+                "### 厂商配置建议（来源：系统厂商识别规则）",
                 (
                     "- 尚未从问题中识别设备厂商。请补充华为、H3C、锐捷、思科或"
                     "深信服，以及设备型号和软件版本，再匹配厂商专用命令。"
@@ -488,11 +488,12 @@ def format_local_guidance(
                 "",
             ]
         return []
-    lines = ["### 厂商配置建议"]
+    lines = ["### 厂商配置建议（来源：内置厂商配置知识库）"]
     for item in guidance:
         lines.extend(
             [
                 f"#### {item.vendor_name}｜{item.title}",
+                f"- 来源：内置厂商配置知识库（{item.vendor_name}）",
                 "- 配置核对：" + "；".join(item.configuration_review[:3]),
                 "- 只读检查：",
                 *(f"  `{command}`" for command in item.checks[:5]),
