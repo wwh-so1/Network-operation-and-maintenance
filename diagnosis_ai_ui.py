@@ -28,6 +28,7 @@ DIAGNOSIS_AI_KIND = "diagnosis"
 DIAGNOSIS_REQUIRED_SECTIONS = (
     "## 初步研判",
     "## 案例证据与引用",
+    "## 鉴别诊断与排除",
     "## 仍需补充的现场信息",
     "## 建议验证顺序",
     "## 变更风险与回退",

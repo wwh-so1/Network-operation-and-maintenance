@@ -465,6 +465,8 @@ class AssistantUITests(unittest.TestCase):
         captions = "\n".join(element.value for element in self.at.caption)
         self.assertIn("请先确认 NAT 策略与出口地址", page_text)
         self.assertIn("INET-01", captions)
+        self.assertIn("本地鉴别补充（来源：本地知识库候选）", page_text)
+        self.assertIn("WLAN-05", page_text)
         self.assertIn("参考资料 3 条", captions)
         self.assertIn("模型未标注案例编号", captions)
         self.assertNotIn("本次参考资料", captions)

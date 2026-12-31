@@ -645,6 +645,38 @@ def render_assistant(
             matches = message.get("matches", [])
             if matches:
                 local_only = bool(message.get("local_only"))
+                if (
+                    message["role"] == "assistant"
+                    and not local_only
+                    and len(matches) > 1
+                ):
+                    st.markdown(
+                        "**本地鉴别补充（来源：本地知识库候选）**"
+                    )
+                    for rank, match in enumerate(matches[1:3], start=2):
+                        case = kb.get_case(str(match.get("id", "")))
+                        verification = ""
+                        cause = ""
+                        if case is not None:
+                            causes = case.get("causes", [])
+                            cause = str(causes[0]) if causes else ""
+                            steps = case.get("troubleshooting", [])
+                            if steps:
+                                verification = str(steps[0])
+                        details = (
+                            f"候选原因：{cause}；鉴别动作：{verification}"
+                            if cause and verification
+                            else "请结合完整案例继续核对"
+                        )
+                        st.markdown(
+                            f"- **{rank}. [{match['id']}] {match['title']}**："
+                            f"本地相似度 {float(match['score']):.1%}；"
+                            f"{details}"
+                        )
+                    st.caption(
+                        "以上为模型回答之外的本地鉴别候选，不代表已确认根因；"
+                        "完整评分和验证步骤可展开下方诊断依据。"
+                    )
                 with st.expander(
                     (
                         "查看完整诊断与执行参数"

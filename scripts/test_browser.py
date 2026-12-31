@@ -349,7 +349,11 @@ def main() -> int:
             exact=False,
         ).wait_for()
         page.get_by_text(
-            "其他候选（用于交叉验证）",
+            "鉴别诊断与排除（来源：本地知识库候选）",
+            exact=True,
+        ).wait_for()
+        page.get_by_text(
+            "还需补充的信息（来源：系统诊断规则）",
             exact=True,
         ).wait_for()
         assert page.get_by_text(

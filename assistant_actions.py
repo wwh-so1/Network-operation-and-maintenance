@@ -147,6 +147,10 @@ def _local_diagnosis_reply(
     ranked_hits = list(hits)[:3]
     top = ranked_hits[0]
     top_case = top.case
+    other_hits = ranked_hits[1:]
+    alternative_labels = "、".join(
+        f"[{hit.case['id']}] {hit.case['title']}" for hit in other_hits
+    )
     if confidence["level"] == "high":
         judgment = (
             f"较可能为“{top_case['title']}”，建议优先验证该方向。"
@@ -154,7 +158,12 @@ def _local_diagnosis_reply(
     elif confidence["level"] == "medium":
         judgment = (
             f"优先按“{top_case['title']}”方向排查，"
-            "但仅凭当前描述不能确认根因。"
+            + (
+                f"并同步排除 {alternative_labels}；"
+                if alternative_labels
+                else ""
+            )
+            + "但仅凭当前描述不能确认根因。"
         )
     else:
         judgment = (
@@ -199,19 +208,35 @@ def _local_diagnosis_reply(
         )
         lines.append(f"1. {solutions[0]}")
         lines.append("")
-    if len(ranked_hits) > 1:
-        lines.append("#### 其他候选（用于交叉验证）")
-        for rank, hit in enumerate(ranked_hits[1:], start=2):
+    if other_hits:
+        lines.append("#### 鉴别诊断与排除（来源：本地知识库候选）")
+        for rank, hit in enumerate(other_hits, start=2):
             case = hit.case
             cause = case["causes"][0] if case.get("causes") else "暂无"
-            solution = case["solutions"][0] if case.get("solutions") else "暂无"
+            solution = (
+                case["solutions"][0] if case.get("solutions") else "暂无"
+            )
+            verification = (
+                case["troubleshooting"][0]
+                if case.get("troubleshooting")
+                else solution
+            )
             lines.append(
                 f"- **{rank}. [{case['id']}] {case['title']}**："
                 f"来源：本地知识库案例 [{case['id']}]；"
                 f"相似度 {hit.score:.1%}，严重程度 {case['severity']}。"
-                f"原因：{cause}；处置：{solution}"
+                f"候选原因：{cause}；鉴别动作：{verification}"
             )
         lines.append("")
+    lines.extend(
+        [
+            "#### 还需补充的信息（来源：系统诊断规则）",
+            "1. 故障影响范围：单终端、单 VLAN、单交换机还是整个出口。",
+            "2. 设备厂商、型号、软件版本，以及最近一次配置变更。",
+            "3. 网关、公网 IP、DNS 的测试结果和原始报错信息。",
+            "",
+        ]
+    )
     if query:
         lines.extend(
             format_local_guidance(
