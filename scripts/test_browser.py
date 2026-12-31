@@ -417,6 +417,26 @@ def main() -> int:
         ).first
         restored_question.wait_for()
         assert restored_question.is_visible(), "历史会话应可恢复原对话内容"
+        page.get_by_role("button", name="新建诊断").click()
+        page.get_by_role("button", name="归档并开始新诊断").click()
+        page.get_by_text(
+            "你想让我们在 运维手册 中诊断什么？",
+            exact=True,
+        ).wait_for()
+        page.get_by_role("button", name="历史诊断").click()
+        page.locator(
+            '[class*="st-key-assistant_history_delete_"] button'
+        ).first.click()
+        page.locator(
+            '[class*="st-key-assistant_history_load_"] button'
+        ).first.wait_for(state="detached")
+        page.get_by_role(
+            "button",
+            name="历史诊断",
+            exact=True,
+        ).wait_for(
+            state="detached"
+        )
         page.get_by_text("知识库浏览", exact=True).click()
         page.get_by_role(
             "heading",

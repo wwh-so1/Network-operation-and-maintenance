@@ -12,8 +12,10 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 from session_state import (  # noqa: E402
     archive_assistant_conversation,
+    clear_assistant_history,
     clear_assistant_conversation,
     clear_knowledge_dependent_state,
+    delete_assistant_history_entry,
     restore_assistant_conversation,
 )
 
@@ -104,6 +106,26 @@ class SessionStateTests(unittest.TestCase):
             state["assistant_history"][0]["id"],
             "old-history",
         )
+
+    def test_history_entries_can_be_deleted_or_cleared(self) -> None:
+        state = {
+            "assistant_history": [
+                {"id": "first", "messages": []},
+                {"id": "second", "messages": []},
+            ]
+        }
+        self.assertTrue(
+            delete_assistant_history_entry(state, "first")
+        )
+        self.assertEqual(
+            [item["id"] for item in state["assistant_history"]],
+            ["second"],
+        )
+        self.assertFalse(
+            delete_assistant_history_entry(state, "missing")
+        )
+        self.assertEqual(clear_assistant_history(state), 1)
+        self.assertEqual(state["assistant_history"], [])
 
     def test_knowledge_switch_clears_results_and_conversation_but_not_quota(self) -> None:
         state = self.populated_state()

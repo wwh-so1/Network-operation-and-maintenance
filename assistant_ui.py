@@ -60,7 +60,9 @@ from quick_model_ui import (
 )
 from session_state import (
     archive_assistant_conversation,
+    clear_assistant_history,
     clear_assistant_conversation,
+    delete_assistant_history_entry,
     restore_assistant_conversation,
 )
 from state_helpers import finish_model_call_safely
@@ -604,6 +606,8 @@ def render_assistant(
     history = list(st.session_state.get("assistant_history", []) or [])
     clear_clicked = False
     load_history_id = ""
+    delete_history_id = ""
+    clear_history_clicked = False
     if has_conversation or history:
         if has_conversation and history:
             header_col, history_col, clear_col = st.columns([4, 1, 1])
@@ -632,7 +636,8 @@ def render_assistant(
                         f"历史诊断 · {item.get('title', '未命名诊断')} · "
                         f"{len(item.get('messages', []))} 条 · {saved_at}"
                     )
-                    if st.button(
+                    item_cols = st.columns([5, 1], vertical_alignment="center")
+                    if item_cols[0].button(
                         label,
                         key=(
                             "assistant_history_load_"
@@ -641,6 +646,27 @@ def render_assistant(
                         width="stretch",
                     ):
                         load_history_id = str(item.get("id", ""))
+                    if item_cols[1].button(
+                        "删除",
+                        key=(
+                            "assistant_history_delete_"
+                            f"{item.get('id', '')}"
+                        ),
+                        help="仅删除这条会话历史，不影响当前对话。",
+                    ):
+                        delete_history_id = str(item.get("id", ""))
+                st.divider()
+                clear_confirmed = st.checkbox(
+                    "确认清空全部历史记录",
+                    key="assistant_history_clear_confirm",
+                )
+                if st.button(
+                    "清空全部历史",
+                    key="assistant_history_clear",
+                    disabled=not clear_confirmed,
+                    width="stretch",
+                ):
+                    clear_history_clicked = True
         if clear_col is not None:
             with clear_col.popover(
                 "新建诊断",
@@ -655,6 +681,14 @@ def render_assistant(
                     key="assistant_clear_confirm",
                     width="stretch",
                 )
+    if delete_history_id and delete_assistant_history_entry(
+        st.session_state,
+        delete_history_id,
+    ):
+        st.rerun()
+    if clear_history_clicked:
+        clear_assistant_history(st.session_state)
+        st.rerun()
     if load_history_id:
         if restore_assistant_conversation(
             st.session_state,

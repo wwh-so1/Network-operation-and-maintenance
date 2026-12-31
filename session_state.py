@@ -99,6 +99,30 @@ def restore_assistant_conversation(
     return True
 
 
+def delete_assistant_history_entry(
+    state: MutableMapping[str, Any],
+    history_id: str,
+) -> bool:
+    """删除指定会话历史记录；记录不存在时返回 False。"""
+    history = list(state.get("assistant_history", []) or [])
+    remaining = [
+        item
+        for item in history
+        if str(item.get("id", "")) != str(history_id)
+    ]
+    if len(remaining) == len(history):
+        return False
+    state["assistant_history"] = remaining
+    return True
+
+
+def clear_assistant_history(state: MutableMapping[str, Any]) -> int:
+    """清空全部会话历史并返回删除数量。"""
+    removed = len(list(state.get("assistant_history", []) or []))
+    state["assistant_history"] = []
+    return removed
+
+
 def clear_assistant_conversation(
     state: MutableMapping[str, Any],
     *,
