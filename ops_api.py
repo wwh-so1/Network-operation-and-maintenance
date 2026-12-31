@@ -23,6 +23,7 @@ from device_evidence import DeviceEvidenceError, sanitize_api_evidence
 from hybrid_retrieval import HybridRetriever
 from knowledge_base import KnowledgeBase
 from model_api import ModelAPIError, ModelConfig, ModelRouter, build_assistant_messages, load_model_config, validate_case_citations
+from statistics_standards import OPERATIONS_METRICS_WINDOW_DAYS
 from usage_store import ApiReservation, UsageStore, UsageStoreError
 
 logger = logging.getLogger("ops_api")
@@ -352,10 +353,17 @@ def create_app(
         try:
             try:
                 payload = {
-                    "model_metrics": store.model_call_metrics(30),
-                    "performance": store.performance_summary(30),
+                    "window_days": OPERATIONS_METRICS_WINDOW_DAYS,
+                    "model_metrics": store.model_call_metrics(
+                        OPERATIONS_METRICS_WINDOW_DAYS
+                    ),
+                    "performance": store.performance_summary(
+                        OPERATIONS_METRICS_WINDOW_DAYS
+                    ),
                     "state": store.state_stats(),
-                    "verification": store.verification_summary(),
+                    "verification": store.verification_summary(
+                        days=OPERATIONS_METRICS_WINDOW_DAYS
+                    ),
                 }
             except UsageStoreError:
                 return JSONResponse(

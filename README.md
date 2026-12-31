@@ -72,7 +72,7 @@ python scripts/start_console.py --port 8502
 - “依赖安全审计”工作流每周运行依赖策略测试，并使用 `pip-audit` 检查锁定依赖和测试工具依赖的已知漏洞，
   也可在 GitHub Actions 页面手动触发。
 
-涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 21 个测试脚本、Chromium 浏览器
+涉及网络、证书、图片处理或数据库驱动的升级仍应通过全部 22 个测试脚本、Chromium 浏览器
 测试和容器构建后再合并。
 
 持续集成使用 `coverage.py` 汇总各测试脚本导入的业务模块覆盖率，并以分支覆盖率 75% 作为
@@ -409,7 +409,7 @@ docker compose --profile api up --build -d
 错误响应不会包含供应商响应正文或密钥。`POST /v1/assistant/stream` 提供 SSE 流式响应，
 依次发送 `delta`、`done` 或 `error` 事件；`done` 包含最终模型、引用核验、耗时和尝试次数。
 
-`GET /v1/operations/metrics` 返回最近 30 天模型调用汇总、状态库记录数量和各案例现场验证次数，不包含问答正文或密钥。该接口沿用调用方鉴权、分钟/小时额度和并发限制。
+`GET /v1/operations/metrics` 返回 `window_days=30` 的模型调用、性能阶段和现场验证汇总，以及查询时点的状态库存量；不包含问答正文或密钥。模型、性能与验证统一使用最近 30 天滚动窗口，存量快照不套用时间窗口。该接口沿用调用方鉴权、分钟/小时额度和并发限制。
 
 接口检索、同步模型问答和流式模型回答还会记录不含正文的阶段耗时，指标中给出平均、P50、P95 和最大耗时。可使用以下命令接入外部定时任务，发现成功率或性能回归时返回非零退出码：
 
@@ -425,7 +425,7 @@ python scripts/check_metrics.py --min-success-rate 0.9 --max-average-ms 30000 --
 python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_report.md
 ```
 
-报告汇总模型成功率、延迟、反馈、现场确认/排除结果、性能 P95 和优先复审案例，适合作为下一轮知识修订与模型选择依据。
+报告中的模型、性能、反馈与现场验证统一使用相同的最近 N 天窗口，汇总成功率、延迟、反馈、已决确认率、未决占比、性能 P95 和优先复审案例，适合作为下一轮知识修订与模型选择依据。完整统计口径见《数据统计标准》（`docs/数据统计标准.md`）。
 
 多调用方部署可使用 `OPS_API_KEYS='{"client-a":"secret-a","client-b":"secret-b"}'` 配置独立
 密钥，旧的 `OPS_API_KEY` 仍可同时使用。也可在控制台“管理”页创建调用方：
@@ -475,6 +475,7 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 ├── image_input.py                  # 截图校验、元数据清理、缩放与多模态编码
 ├── diagnosis_ai_ui.py              # 故障诊断页的大模型综合研判与报告
 ├── usage_store.py                  # 服务端 SQLite 额度、API 密钥摘要、并发租约与反馈
+├── statistics_standards.py         # 时间窗口、比例、反馈与现场验证统一统计口径
 ├── ops_api.py                      # 独立诊断与模型问答 HTTP 服务
 ├── embedding_api.py                # 可选 Embeddings 配置与调用
 ├── hybrid_retrieval.py             # 可选语义检索及失败回退
@@ -512,7 +513,8 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 │   ├── fault_knowledge_base.csv    # 知识库 CSV 导出（utf-8-sig，多值以“；”分隔）
 │   └── vendor_device_profiles.json # 五家主流厂商的结构化设备配置知识包
 ├── docs/
-│   └── 企业组网案例故障排除手册.md  # 由脚本根据知识库自动生成
+│   ├── 企业组网案例故障排除手册.md  # 由脚本根据知识库自动生成
+│   └── 数据统计标准.md              # 运行指标、反馈、验证与报告口径
 ├── scripts/
 │   ├── start_console.ps1           # 一键启动主体：检测 Python、创建 .venv、安装依赖、启动控制台
 │   ├── kb_categories.py            # 分类定义（编号、名称、导语、排查重点）
@@ -529,6 +531,7 @@ python scripts/generate_pilot_report.py --days 30 --output evaluation/pilot_repo
 │   ├── test_access_control.py      # 远程监听判定与口令优先级测试
 │   ├── test_project_hygiene.py     # 凭据忽略、上传上限与认证安全默认值检查
 │   ├── test_usage_store.py         # 额度、API 限流、并发租约和吊销测试
+│   ├── test_statistics_standards.py # 统计口径、空样本、时间窗口与确认率测试
 │   ├── test_session_state.py       # 切换模型和知识库后的状态失效测试
 │   ├── test_app.py                 # AppTest 界面冒烟测试（公共页面与独立管理中心）
 │   ├── test_model_api.py           # 模型配置、请求、错误处理与上下文测试

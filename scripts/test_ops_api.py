@@ -112,6 +112,7 @@ class OpsApiTests(unittest.TestCase):
         self.assertFalse(body["retrieval"]["semantic_enabled"])
         with self.request("/v1/operations/metrics", key="api-test-key") as response:
             metrics = json.load(response)
+        self.assertEqual(metrics["window_days"], 30)
         self.assertIn("model_metrics", metrics)
         self.assertIn("performance", metrics)
         self.assertIn("state", metrics)

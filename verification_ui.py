@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from statistics_standards import format_rate, verification_rates
 from time_utils import local_datetime
 from usage_store import UsageStore, UsageStoreError
 
@@ -96,6 +97,10 @@ def render_verification_dashboard(administrator: bool) -> None:
     if not summary:
         st.caption("还没有现场验证记录。")
         return
+    st.caption(
+        "统计范围：全部历史现场验证；确认率仅以“确认 + 排除”为分母，"
+        "未决单独统计。"
+    )
     st.dataframe(
         [
             {
@@ -104,10 +109,13 @@ def render_verification_dashboard(administrator: bool) -> None:
                 "确认": item["confirmed"],
                 "排除": item["rejected"],
                 "未决": item["uncertain"],
-                "确认率": (
-                    f"{int(item['confirmed']) / int(item['total']):.1%}"
-                    if int(item["total"])
-                    else "—"
+                "确认率（已决）": format_rate(
+                    int(item["confirmed"]),
+                    int(verification_rates(item)["decided"]),
+                ),
+                "未决占比": format_rate(
+                    int(item["uncertain"]),
+                    int(item["total"]),
                 ),
                 "最近验证": local_datetime(
                     float(item["last_verified_at"])

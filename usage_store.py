@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from statistics_standards import rolling_window_cutoff
 from usage_maintenance import UsageMaintenanceMixin
 from usage_store_constants import (
     API_MINUTE_WINDOW_SECONDS,
@@ -1031,7 +1032,7 @@ class UsageStore(UsageMaintenanceMixin):
 
     def model_call_metrics(self, days: int = 30, *, now: float | None = None) -> list[dict[str, object]]:
         current = time.time() if now is None else now
-        cutoff = current - max(1, int(days)) * 86_400
+        cutoff = rolling_window_cutoff(days, current)
         try:
             with self._connection() as connection:
                 rows = connection.execute(
@@ -1178,14 +1179,30 @@ class UsageStore(UsageMaintenanceMixin):
             if connection is not None:
                 connection.close()
 
-    def feedback_summary(self) -> dict[str, int]:
+    def feedback_summary(
+        self,
+        *,
+        days: int | None = None,
+        now: float | None = None,
+    ) -> dict[str, int]:
+        where = ""
+        params: tuple[object, ...] = ()
+        if days is not None:
+            cutoff = rolling_window_cutoff(
+                days,
+                time.time() if now is None else now,
+            )
+            where = " WHERE created_at >= ?"
+            params = (cutoff,)
         try:
             with self._connection() as connection:
                 row = connection.execute(
-                    """
+                    f"""
                     SELECT COUNT(*), COALESCE(SUM(CASE WHEN helpful = 1 THEN 1 ELSE 0 END), 0)
                     FROM feedback
-                    """
+                    {where}
+                    """,
+                    params,
                 ).fetchone()
         except sqlite3.Error as exc:
             raise UsageStoreError(f"无法读取回答反馈：{exc}") from exc
@@ -1263,12 +1280,26 @@ class UsageStore(UsageMaintenanceMixin):
                 f"无法记录现场验证结果：{exc}"
             ) from exc
 
-    def verification_summary(self) -> list[dict[str, object]]:
-        """按案例汇总现场验证次数，供知识复审与运营面板使用。"""
+    def verification_summary(
+        self,
+        *,
+        days: int | None = None,
+        now: float | None = None,
+    ) -> list[dict[str, object]]:
+        """按案例汇总现场验证次数，可选滚动时间窗口。"""
+        where = ""
+        params: tuple[object, ...] = ()
+        if days is not None:
+            cutoff = rolling_window_cutoff(
+                days,
+                time.time() if now is None else now,
+            )
+            where = " WHERE created_at >= ?"
+            params = (cutoff,)
         try:
             with self._connection() as connection:
                 rows = connection.execute(
-                    """
+                    f"""
                     SELECT case_id,
                            COUNT(*) AS total,
                            SUM(CASE WHEN outcome = 'confirmed' THEN 1 ELSE 0 END),
@@ -1276,9 +1307,11 @@ class UsageStore(UsageMaintenanceMixin):
                            SUM(CASE WHEN outcome = 'uncertain' THEN 1 ELSE 0 END),
                            MAX(created_at)
                     FROM verification_records
+                    {where}
                     GROUP BY case_id
                     ORDER BY total DESC, case_id
-                    """
+                    """,
+                    params,
                 ).fetchall()
         except sqlite3.Error as exc:
             raise UsageStoreError(
@@ -1390,7 +1423,7 @@ class UsageStore(UsageMaintenanceMixin):
     ) -> list[dict[str, object]]:
         """按组件和操作汇总平均、P50、P95 与最大耗时。"""
         current = time.time() if now is None else now
-        cutoff = current - max(1, int(days)) * 86_400
+        cutoff = rolling_window_cutoff(days, current)
         try:
             with self._connection() as connection:
                 rows = connection.execute(

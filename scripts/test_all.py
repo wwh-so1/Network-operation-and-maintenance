@@ -14,6 +14,7 @@ TEST_SCRIPTS = [
     "test_diagnosis.py",
     "test_project_hygiene.py",
     "test_dependency_policy.py",
+    "test_statistics_standards.py",
     "test_compatibility.py",
     "test_image_input.py",
     "test_device_evidence.py",

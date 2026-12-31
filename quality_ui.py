@@ -11,6 +11,11 @@ from datetime import datetime
 
 import streamlit as st
 
+from statistics_standards import (
+    MODEL_METRICS_WINDOW_DAYS,
+    format_rate,
+    safe_rate,
+)
 from time_utils import local_datetime
 from usage_store import UsageStore, UsageStoreError
 
@@ -32,13 +37,13 @@ def summarize_model_metrics(
         float(item.get("avg_attempts", 0)) * int(item.get("calls", 0))
         for item in records
     )
-    success_rate = successful / calls if calls else 0.0
+    success_rate = safe_rate(successful, calls)
     average_duration = total_duration / calls if calls else 0.0
     average_attempts = total_attempts / calls if calls else 0.0
     alerts: list[str] = []
     if calls and success_rate < success_rate_threshold:
         alerts.append(
-            f"模型调用成功率 {success_rate:.1%} 低于阈值 "
+            f"模型调用成功率 {format_rate(successful, calls)} 低于阈值 "
             f"{success_rate_threshold:.1%}"
         )
     if calls and average_duration > slow_duration_ms:
@@ -107,11 +112,14 @@ def render_feedback_dashboard(administrator: bool) -> None:
         st.caption("还没有用户反馈。对话回答下方的“有帮助／未解决”会汇总到这里。")
         return
 
-    helpful_rate = summary["helpful"] / summary["total"]
     total_col, helpful_col, rate_col = st.columns(3)
     total_col.metric("反馈总数", summary["total"])
     helpful_col.metric("认为有帮助", summary["helpful"])
-    rate_col.metric("有帮助占比", f"{helpful_rate:.1%}")
+    rate_col.metric(
+        "有帮助占比",
+        format_rate(summary["helpful"], summary["total"]),
+    )
+    st.caption("统计范围：全部历史明确反馈；未评价回答不计入分母。")
 
     by_model: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for record in records:
@@ -126,7 +134,7 @@ def render_feedback_dashboard(administrator: bool) -> None:
                 "模型": model,
                 "反馈数": values[0],
                 "有帮助": values[1],
-                "有帮助占比": f"{values[1] / values[0]:.1%}",
+                "有帮助占比": format_rate(values[1], values[0]),
             }
             for model, values in sorted(by_model.items())
         ],
@@ -151,9 +159,7 @@ def render_feedback_dashboard(administrator: bool) -> None:
                     "被引用次数": values[0],
                     "有帮助": values[1],
                     "未解决": values[0] - values[1],
-                    "有帮助占比": f"{values[1] / values[0]:.1%}"
-                    if values[0]
-                    else "—",
+                    "有帮助占比": format_rate(values[1], values[0]),
                 }
                 for case_id, values in sorted(
                     by_reference.items(),
@@ -504,7 +510,9 @@ def render_model_metrics(administrator: bool, *, config=None) -> None:
         st.info("模型调用指标仅对管理员显示。")
         return
     try:
-        records = UsageStore().model_call_metrics(30)
+        records = UsageStore().model_call_metrics(
+            MODEL_METRICS_WINDOW_DAYS
+        )
     except UsageStoreError as exc:
         st.error(str(exc))
         return

@@ -234,11 +234,13 @@ class UsageStoreTests(unittest.TestCase):
             success=True,
             now=1_001,
         )
-        report = build_pilot_report(self.store)
+        report = build_pilot_report(self.store, 30, now=1_100)
         self.assertIn("DNS-01", report["review_priority"])
         markdown = render_pilot_markdown(report)
         self.assertIn("# 团队试运行汇总", markdown)
         self.assertIn("DNS-01", markdown)
+        self.assertIn("确认率（已决）：0.0%", markdown)
+        self.assertIn("未决占比：0.0%", markdown)
         self.assertNotIn("现场并未发现", markdown)
 
     def test_schema_migration_runs_once_per_database_path(self) -> None:
@@ -451,6 +453,53 @@ class UsageStoreTests(unittest.TestCase):
         self.assertIn("INET-01", exported)
         self.assertIn("未解决", exported)
         self.assertNotIn("回答正文", exported)
+
+    def test_feedback_and_verification_support_rolling_window(self) -> None:
+        now = 10_000_000.0
+        old = now - 31 * 86_400
+        recent = now - 2 * 86_400
+        self.store.save_feedback(
+            "message-old",
+            "alice",
+            True,
+            ["INET-01"],
+            "model-a",
+            now=old,
+        )
+        self.store.save_feedback(
+            "message-new",
+            "bob",
+            False,
+            ["DNS-01"],
+            "model-a",
+            now=recent,
+        )
+        self.store.record_verification(
+            "INET-01",
+            "alice",
+            "confirmed",
+            now=old,
+        )
+        self.store.record_verification(
+            "DNS-01",
+            "bob",
+            "rejected",
+            now=recent,
+        )
+
+        self.assertEqual(
+            self.store.feedback_summary(),
+            {"total": 2, "helpful": 1},
+        )
+        self.assertEqual(
+            self.store.feedback_summary(days=30, now=now),
+            {"total": 1, "helpful": 0},
+        )
+        self.assertEqual(len(self.store.verification_summary()), 2)
+        windowed = self.store.verification_summary(days=30, now=now)
+        self.assertEqual(len(windowed), 1)
+        self.assertEqual(windowed[0]["case_id"], "DNS-01")
+        self.assertEqual(windowed[0]["rejected"], 1)
 
     def test_knowledge_versions_are_deduplicated_and_downloadable(self) -> None:
         content = b'{"categories": [], "faults": []}'

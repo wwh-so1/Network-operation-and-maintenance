@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from statistics_standards import format_rate, safe_rate
+
 
 def evaluate_metric_alerts(
     model_metrics: list[dict[str, object]],
@@ -20,12 +22,13 @@ def evaluate_metric_alerts(
         float(item.get("avg_duration_ms", 0)) * int(item.get("calls", 0))
         for item in model_metrics
     )
-    success_rate = successful / calls if calls else 0.0
+    success_rate = safe_rate(successful, calls)
     average_ms = total_duration / calls if calls else 0.0
     alerts: list[str] = []
     if calls >= min_calls and success_rate < min_success_rate:
         alerts.append(
-            f"模型成功率 {success_rate:.1%} 低于阈值 {min_success_rate:.1%}"
+            f"模型成功率 {format_rate(successful, calls)} "
+            f"低于阈值 {min_success_rate:.1%}"
         )
     if calls >= min_calls and average_ms > max_avg_ms:
         alerts.append(
