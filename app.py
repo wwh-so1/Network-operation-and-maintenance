@@ -174,6 +174,7 @@ def init_state() -> None:
         "run_requested": False,
         "console_sync_done": False,
         "assistant_messages": [],
+        "assistant_history": [],
         "assistant_pending": "",
         "assistant_pending_images": [],
         "assistant_pending_mode": "standard",

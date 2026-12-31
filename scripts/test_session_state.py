@@ -11,8 +11,10 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 from session_state import (  # noqa: E402
+    archive_assistant_conversation,
     clear_assistant_conversation,
     clear_knowledge_dependent_state,
+    restore_assistant_conversation,
 )
 
 
@@ -25,6 +27,7 @@ class SessionStateTests(unittest.TestCase):
             "diagnosis_ai_result": {"answer": "旧研判"},
             "diagnosis_ai_error": "旧错误",
             "assistant_messages": [{"role": "assistant", "content": "旧回答"}],
+            "assistant_history": [{"id": "old-history", "messages": []}],
             "assistant_pending": "待重试",
             "assistant_pending_images": [{"filename": "screen.png"}],
             "assistant_pending_mode": "deep",
@@ -43,8 +46,64 @@ class SessionStateTests(unittest.TestCase):
         self.assertEqual(state["assistant_pending_images"], [])
         self.assertEqual(state["assistant_pending_mode"], "standard")
         self.assertEqual(state["assistant_error"], "")
+        self.assertEqual(state["assistant_history"], [])
         self.assertEqual(state["diagnosis_results"], ["旧案例"])
         self.assertEqual(state["assistant_request_times"], [1.0, 2.0])
+
+    def test_archive_and_restore_conversation_swaps_history_snapshots(
+        self,
+    ) -> None:
+        state = {
+            "assistant_messages": [
+                {"role": "user", "content": "能上内网不能上网，NAT可能有问题"},
+                {"role": "assistant", "content": "旧回答"},
+            ],
+            "assistant_history": [],
+            "assistant_pending": "",
+            "assistant_pending_images": [],
+            "assistant_pending_mode": "standard",
+            "assistant_error": "",
+        }
+        self.assertTrue(
+            archive_assistant_conversation(state, now=1_000)
+        )
+        history_id = state["assistant_history"][0]["id"]
+        self.assertIn(
+            "能上内网不能上网",
+            state["assistant_history"][0]["title"],
+        )
+        state["assistant_messages"] = [
+            {"role": "user", "content": "新会话"},
+            {"role": "assistant", "content": "新回答"},
+        ]
+        self.assertTrue(
+            restore_assistant_conversation(
+                state,
+                history_id,
+                now=2_000,
+            )
+        )
+        self.assertEqual(
+            state["assistant_messages"][0]["content"],
+            "能上内网不能上网，NAT可能有问题",
+        )
+        self.assertEqual(
+            state["assistant_history"][0]["title"],
+            "新会话",
+        )
+        self.assertEqual(state["assistant_pending"], "")
+        self.assertEqual(state["assistant_pending_images"], [])
+
+    def test_clear_can_preserve_history_when_archiving_new_diagnosis(
+        self,
+    ) -> None:
+        state = self.populated_state()
+        clear_assistant_conversation(state, preserve_history=True)
+        self.assertEqual(state["assistant_messages"], [])
+        self.assertEqual(
+            state["assistant_history"][0]["id"],
+            "old-history",
+        )
 
     def test_knowledge_switch_clears_results_and_conversation_but_not_quota(self) -> None:
         state = self.populated_state()

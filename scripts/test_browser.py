@@ -389,14 +389,14 @@ def main() -> int:
         )
         page.get_by_role("button", name="新建诊断").click()
         page.get_by_text(
-            "新建会清空当前对话、截图和诊断依据，无法恢复。",
+            "当前对话会归档到会话历史，并清空截图与待处理输入。",
             exact=True,
         ).wait_for()
         assert page.get_by_text(
             "能上内网不能上网，NAT可能有问题",
             exact=True,
         ).first.is_visible(), "打开新建诊断确认前不应清空当前对话"
-        page.get_by_role("button", name="清空并开始新诊断").click()
+        page.get_by_role("button", name="归档并开始新诊断").click()
         page.get_by_text(
             "你想让我们在 运维手册 中诊断什么？",
             exact=True,
@@ -407,6 +407,16 @@ def main() -> int:
         ).first
         old_question.wait_for(state="detached")
         assert not old_question.is_visible(), "确认新建诊断后才应清空当前对话"
+        page.get_by_role("button", name="历史诊断").click()
+        page.locator(
+            '[class*="st-key-assistant_history_load_"] button'
+        ).first.click()
+        restored_question = page.get_by_text(
+            "能上内网不能上网，NAT可能有问题",
+            exact=True,
+        ).first
+        restored_question.wait_for()
+        assert restored_question.is_visible(), "历史会话应可恢复原对话内容"
         page.get_by_text("知识库浏览", exact=True).click()
         page.get_by_role(
             "heading",

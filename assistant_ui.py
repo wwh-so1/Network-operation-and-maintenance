@@ -58,8 +58,13 @@ from quick_model_ui import (
     MODEL_TEST_COOLDOWN_SECONDS,
     render_quick_model_setup,
 )
-from session_state import clear_assistant_conversation
+from session_state import (
+    archive_assistant_conversation,
+    clear_assistant_conversation,
+    restore_assistant_conversation,
+)
 from state_helpers import finish_model_call_safely
+from time_utils import local_datetime
 from ui_theme import (
     apply_pending_scroll,
     queue_scroll_to_anchor,
@@ -596,29 +601,86 @@ def render_assistant(
         or st.session_state["assistant_pending"]
         or st.session_state.get("assistant_pending_images")
     )
+    history = list(st.session_state.get("assistant_history", []) or [])
     clear_clicked = False
-    if has_conversation:
-        header_col, clear_col = st.columns([5, 1])
+    load_history_id = ""
+    if has_conversation or history:
+        if has_conversation and history:
+            header_col, history_col, clear_col = st.columns([4, 1, 1])
+        elif history:
+            header_col, history_col = st.columns([5, 1])
+            clear_col = None
+        else:
+            header_col, clear_col = st.columns([5, 1])
+            history_col = None
         header_col.markdown("**智能故障诊断**")
-        with clear_col.popover(
-            "新建诊断",
-            key="assistant_clear",
-            width="stretch",
-        ):
-            st.caption(
-                "新建会清空当前对话、截图和诊断依据，无法恢复。"
-            )
-            clear_clicked = st.button(
-                "清空并开始新诊断",
-                key="assistant_clear_confirm",
+        if history_col is not None:
+            with history_col.popover(
+                "历史诊断",
+                key="assistant_history_panel",
                 width="stretch",
+            ):
+                st.caption(
+                    "历史仅保存在当前浏览器会话，最多 20 个；"
+                    "切换模型或知识库后会清空。"
+                )
+                for item in history:
+                    saved_at = local_datetime(
+                        float(item.get("saved_at", 0))
+                    ).strftime("%m-%d %H:%M")
+                    label = (
+                        f"历史诊断 · {item.get('title', '未命名诊断')} · "
+                        f"{len(item.get('messages', []))} 条 · {saved_at}"
+                    )
+                    if st.button(
+                        label,
+                        key=(
+                            "assistant_history_load_"
+                            f"{item.get('id', '')}"
+                        ),
+                        width="stretch",
+                    ):
+                        load_history_id = str(item.get("id", ""))
+        if clear_col is not None:
+            with clear_col.popover(
+                "新建诊断",
+                key="assistant_clear",
+                width="stretch",
+            ):
+                st.caption(
+                    "当前对话会归档到会话历史，并清空截图与待处理输入。"
+                )
+                clear_clicked = st.button(
+                    "归档并开始新诊断",
+                    key="assistant_clear_confirm",
+                    width="stretch",
+                )
+    if load_history_id:
+        if restore_assistant_conversation(
+            st.session_state,
+            load_history_id,
+        ):
+            restored_id = next(
+                (
+                    str(item.get("message_id", ""))
+                    for item in reversed(
+                        st.session_state.get("assistant_messages", [])
+                    )
+                    if item.get("message_id")
+                ),
+                "",
             )
+            if restored_id:
+                queue_scroll_to_anchor(
+                    f"assistant-message-{restored_id}"
+                )
+            st.rerun()
     if clear_clicked:
-        st.session_state["assistant_messages"] = []
-        st.session_state["assistant_pending"] = ""
-        st.session_state["assistant_pending_images"] = []
-        st.session_state["assistant_pending_mode"] = DEFAULT_ASSISTANT_MODE
-        st.session_state["assistant_error"] = ""
+        archive_assistant_conversation(st.session_state)
+        clear_assistant_conversation(
+            st.session_state,
+            preserve_history=True,
+        )
         st.rerun()
     if (
         not messages
