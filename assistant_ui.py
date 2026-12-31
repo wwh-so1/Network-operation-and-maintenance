@@ -759,7 +759,13 @@ def render_assistant(
                             f"引用核验通过：全部 {len(references)} 条均被引用"
                         )
                     else:
-                        metadata.append("引用核验通过：" + "、".join(valid))
+                        metadata.append(
+                            "引用核验通过：" + "、".join(valid)
+                        )
+                        if references and len(set(valid)) < len(references):
+                            metadata.append(
+                                f"候选覆盖：{len(set(valid))}/{len(references)}"
+                            )
                 elif references:
                     metadata.append("引用核验：模型未标注案例编号")
             if metadata:

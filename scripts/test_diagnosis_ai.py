@@ -128,6 +128,7 @@ class DiagnosisAIServiceTests(unittest.TestCase):
         self.assertIn("原始故障：能上内网不能上网", report)
         self.assertIn("[INET-01]", report)
         self.assertIn("引用核验通过：INET-01", report)
+        self.assertIn("候选覆盖：1/3", report)
         self.assertIn("证据一致性状态", report)
 
     def test_signature_changes_when_query_or_candidate_changes(self):
@@ -372,6 +373,11 @@ class DiagnosisAIUITests(unittest.TestCase):
         self.assertFalse(application.exception)
         page_text = "\n".join(item.value for item in application.markdown)
         self.assertIn("模型建议先检查出口 NAT", page_text)
+        captions = "\n".join(item.value for item in application.caption)
+        self.assertIn(
+            "回答覆盖：模型明确引用 1/3 个本地候选",
+            captions,
+        )
         self.assertNotIn("diagnosis-ui-secret", page_text)
         result = application.session_state["diagnosis_ai_result"]
         self.assertEqual(result["model"], "diagnosis-ui-model")

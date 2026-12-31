@@ -203,7 +203,17 @@ def diagnosis_report(
         for hit in list(hits)[:3]
     ]
     citation = result.get("citation_check", {})
-    valid = "、".join(citation.get("valid", [])) or "无"
+    valid_items = [
+        str(item) for item in citation.get("valid", [])
+    ]
+    reference_items = [
+        str(item)
+        for item in (
+            result.get("references")
+            or [hit.case.get("id", "") for hit in list(hits)[:3]]
+        )
+    ]
+    valid = "、".join(valid_items) or "无"
     invalid = "、".join(citation.get("invalid", [])) or "无"
     grounding = result.get("grounding_check", {})
     unsupported = "、".join(
@@ -223,6 +233,7 @@ def diagnosis_report(
         f"- 调用耗时：{result.get('duration_ms', 0)} 毫秒",
         f"- 引用核验通过：{valid}",
         f"- 引用核验异常：{invalid}",
+        f"- 候选覆盖：{len(set(valid_items))}/{len(reference_items)}",
         f"- 证据一致性状态：{grounding.get('status', '未检查')}",
         f"- 证据一致性强度：{grounding.get('confidence', 'none')}"
         f"（得分 {float(grounding.get('grounding_score', 0)):.3f}）",
@@ -416,6 +427,15 @@ def render_diagnosis_ai(
             )
         else:
             st.caption("模型回答未显式引用案例编号，请重点核对本地候选。")
+        references = [
+            str(item) for item in result.get("references", [])
+        ]
+        if valid and len(references) > 1 and len(set(valid)) < len(references):
+            st.caption(
+                f"回答覆盖：模型明确引用 {len(set(valid))}/{len(references)} "
+                "个本地候选；其余候选已在页面排序结果中列出，请同步核对，"
+                "不要把单一方向视为排除了其他可能。"
+            )
         if missing_sections:
             st.warning(
                 "模型回答结构不完整，缺少："
