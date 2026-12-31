@@ -19,6 +19,7 @@ sys.path.insert(0, str(PROJECT_DIR))
 from streamlit.testing.v1 import AppTest  # noqa: E402
 from PIL import Image  # noqa: E402
 
+from assistant_actions import _assistant_answer_markdown  # noqa: E402
 from assistant_ui import _validated_web_config, model_data_notice  # noqa: E402
 from model_api import ModelConfig, ModelConfigurationError  # noqa: E402
 from scripts.test_model_api import LocalModelHandler  # noqa: E402
@@ -50,6 +51,32 @@ MODEL_ENV_KEYS = (
 
 
 class AssistantUITests(unittest.TestCase):
+    def test_assistant_answer_markdown_preserves_question_and_sources(
+        self,
+    ) -> None:
+        content = _assistant_answer_markdown(
+            "能上内网不能上网",
+            {
+                "content": "**判断结果：** 优先检查 [INET-01]。",
+                "model": "本地知识库",
+                "answer_mode": "standard",
+                "references": ["INET-01", "WLAN-05"],
+                "citation_check": {
+                    "valid": ["INET-01"],
+                    "invalid": [],
+                },
+                "duration_ms": 1500,
+            },
+        )
+        self.assertIn("# 智能故障诊断回答", content)
+        self.assertIn("原始问题：能上内网不能上网", content)
+        self.assertIn("回答模型：本地知识库", content)
+        self.assertIn("回答方式：标准分析", content)
+        self.assertIn("参考案例：INET-01、WLAN-05", content)
+        self.assertIn("引用核验通过：INET-01", content)
+        self.assertIn("生成耗时：1.5 秒", content)
+        self.assertIn("## 回答正文", content)
+
     def test_model_data_notice_names_destination_without_exposing_key(
         self,
     ) -> None:

@@ -387,6 +387,22 @@ def main() -> int:
         assert page.get_by_role("button", name="继续深入").count() == 0, (
             "未配置模型时不应展示不可用的追问按钮"
         )
+        download_button = page.locator(
+            '[class*="st-key-assistant_answer_download_"] button'
+        ).first
+        download_button.wait_for()
+        with page.expect_download() as download_info:
+            download_button.click()
+        download = download_info.value
+        download_path = download.path()
+        assert download_path is not None
+        downloaded = Path(download_path).read_text(encoding="utf-8")
+        assert "# 智能故障诊断回答" in downloaded
+        assert "原始问题：能上内网不能上网，NAT可能有问题" in downloaded
+        assert "回答模型：本地知识库" in downloaded
+        assert "参考案例：INET-01、WLAN-05、T-03" in downloaded
+        assert "引用核验通过：" in downloaded
+        assert "## 回答正文" in downloaded
         page.get_by_role("button", name="新建诊断").click()
         page.get_by_text(
             "当前对话会归档到会话历史，并清空截图与待处理输入。",

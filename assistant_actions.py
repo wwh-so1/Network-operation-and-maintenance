@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import streamlit as st
 
 from diagnosis import DiagnosisHit
@@ -48,6 +50,60 @@ def _render_image_previews(images) -> None:
                 caption=caption,
                 width=240,
             )
+
+
+def _assistant_answer_markdown(
+    question: str,
+    message: Mapping[str, object],
+) -> str:
+    """生成可下载的单轮诊断回答 Markdown，保留来源与引用核验。"""
+    references = [str(item) for item in message.get("references", [])]
+    citation = message.get("citation_check", {})
+    valid = (
+        [str(item) for item in citation.get("valid", [])]
+        if isinstance(citation, Mapping)
+        else []
+    )
+    invalid = (
+        [str(item) for item in citation.get("invalid", [])]
+        if isinstance(citation, Mapping)
+        else []
+    )
+    model = str(message.get("model", "未知"))
+    answer_mode = str(message.get("answer_mode", "") or "")
+    mode_label = ASSISTANT_MODE_LABELS.get(answer_mode, answer_mode)
+    metadata = [
+        f"- 原始问题：{str(question or '图片故障诊断').strip()}",
+        f"- 回答模型：{model}",
+    ]
+    if mode_label:
+        metadata.append(f"- 回答方式：{mode_label}")
+    if references:
+        metadata.append("- 参考案例：" + "、".join(references))
+    if valid:
+        metadata.append("- 引用核验通过：" + "、".join(valid))
+    if invalid:
+        metadata.append("- 引用核验异常：" + "、".join(invalid))
+    if message.get("duration_ms") is not None:
+        metadata.append(
+            f"- 生成耗时：{float(message['duration_ms']) / 1000:.1f} 秒"
+        )
+    return "\n".join(
+        [
+            "# 智能故障诊断回答",
+            "",
+            *metadata,
+            "",
+            "## 回答正文",
+            "",
+            str(message.get("content", "")).strip(),
+            "",
+            "---",
+            "",
+            "> 本回答仅用于辅助排障，请结合实际设备状态、日志、变更审批和厂商文档验证。",
+            "",
+        ]
+    )
 
 
 def _queue_assistant_followup(question: str, mode: str) -> None:

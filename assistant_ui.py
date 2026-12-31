@@ -11,6 +11,7 @@ from pathlib import Path
 import streamlit as st
 
 from assistant_actions import (
+    _assistant_answer_markdown,
     _hits_from_saved_matches,
     _local_diagnosis_reply,
     _match_records,
@@ -979,6 +980,20 @@ def render_assistant(
                             ),
                         ):
                             st.rerun()
+                    st.download_button(
+                        "下载本轮回答（Markdown）",
+                        data=_assistant_answer_markdown(
+                            sample_query,
+                            message,
+                        ).encode("utf-8"),
+                        file_name="智能故障诊断回答.md",
+                        mime="text/markdown",
+                        key=(
+                            "assistant_answer_download_"
+                            f"{message_id}"
+                        ),
+                        width="stretch",
+                    )
 
     if st.session_state.get("assistant_feedback_error"):
         st.error(st.session_state["assistant_feedback_error"])
