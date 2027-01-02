@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: 检出代码
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 配置 Python
         uses: actions/setup-python@v6
@@ -50,7 +50,7 @@ jobs:
             lock-file: "requirements.lock"
     steps:
       - name: 检出代码
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 配置 Python
         uses: actions/setup-python@v6
@@ -72,7 +72,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: 检出代码
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 配置 Python
         uses: actions/setup-python@v6
@@ -101,7 +101,7 @@ jobs:
     needs: test
     steps:
       - name: 检出代码
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 验证容器镜像构建
         run: docker build --tag network-ops-console:ci .
@@ -119,7 +119,7 @@ jobs:
             lock-file: "requirements.lock"
     steps:
       - name: 检出代码
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 配置 Python
         uses: actions/setup-python@v6
@@ -150,7 +150,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: 检出代码
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 配置 Python
         uses: actions/setup-python@v6
@@ -172,7 +172,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: 检出代码
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: 配置 Python
         uses: actions/setup-python@v6
